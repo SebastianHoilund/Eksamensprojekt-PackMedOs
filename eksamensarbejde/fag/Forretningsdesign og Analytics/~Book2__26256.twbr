@@ -1,0 +1,2715 @@
+<?xml version='1.0' encoding='utf-8' ?>
+
+<!-- build 20262.26.0912.1023                               -->
+<workbook _.fcp.WorkbookFingerprinting.true...author-id='2350666abe269f61472817e97deeaedbead985ec66434f32f8ebfa6248df16d0' _.fcp.WorkbookFingerprinting.true...creator-author-id='2350666abe269f61472817e97deeaedbead985ec66434f32f8ebfa6248df16d0' _.fcp.WorkbookFingerprinting.true...creator-license-type='public' _.fcp.WorkbookFingerprinting.true...creator-machine-id='2350666abe269f61472817e97deeaedbead985ec66434f32f8ebfa6248df16d0' _.fcp.WorkbookFingerprinting.true...license-type='public' _.fcp.WorkbookFingerprinting.true...machine-id='2350666abe269f61472817e97deeaedbead985ec66434f32f8ebfa6248df16d0' original-version='18.1' source-build='2026.2.3 (20262.26.0912.1023)' source-platform='win' version='18.1' xmlns:user='http://www.tableausoftware.com/xml/user'>
+  <document-format-change-manifest>
+    <AccessibleZoneTabOrder />
+    <AnimationOnByDefault />
+    <AutoCreateAndUpdateDSDPhoneLayouts />
+    <_.fcp.DashboardRoundedCorners.true...DashboardRoundedCorners />
+    <IntuitiveSorting />
+    <IntuitiveSorting_SP2 />
+    <MapboxVectorStylesAndLayers />
+    <MarkAnimation />
+    <ObjectModelEncapsulateLegacy />
+    <ObjectModelExtractV2 />
+    <ObjectModelTableType />
+    <ParameterAction />
+    <ParameterActionClearSelection />
+    <SchemaViewerObjectModel />
+    <SetMembershipControl />
+    <SheetIdentifierTracking />
+    <SortTagCleanup />
+    <VConnDownstreamExtractsWithWarnings />
+    <WindowsPersistSimpleIdentifiers />
+    <_.fcp.WorkbookFingerprinting.true...WorkbookFingerprinting />
+    <ZoneBackgroundTransparency />
+  </document-format-change-manifest>
+  <preferences>
+    <preference name='ui.encoding.shelf.height' value='24' />
+    <preference name='ui.shelf.height' value='26' />
+  </preferences>
+  <datasources>
+    <datasource hasconnection='false' inline='true' name='Parameters' version='18.1'>
+      <aliases enabled='yes' />
+      <column caption='ColorCenter' datatype='real' name='[ColorCenter]' param-domain-type='any' role='measure' type='quantitative' value='2626.1399999999999'>
+        <calculation class='tableau' formula='2626.1399999999999' />
+      </column>
+    </datasource>
+    <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' inline='true' name='federated.18fqhyt04fhas81gpahls1e2pajx' version='18.1'>
+      <connection class='federated'>
+        <named-connections>
+          <named-connection caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='textscan.0c7vmy41ghsh491dpf8oi092ab1g'>
+            <connection class='textclean' cleaning='yes' compat='no' csvFile='C:/Users/Hunte/Documents/EK/3 Semester/Forretningsdesign og Analytics/10-Tableau-træningsdata;  EU Superstore(Orders).csv' dataRefreshTime='' directory='C:/Users/Hunte/Documents/EK/3 Semester/Forretningsdesign og Analytics' filename='C:/Users/Hunte/AppData/Local/Temp/TableauTemp/0to538c02hy4do166bmpa19v0qmu/10-Tableau-træningsdata;  EU Superstore(Orders).csv.xlsx' interpretationMode='8' password='' server='' validate='no' />
+          </named-connection>
+        </named-connections>
+        <relation connection='textscan.0c7vmy41ghsh491dpf8oi092ab1g' name='10-Tableau-træningsdata;  EU Superstore(Orders).csv' table='[10-Tableau-træningsdata; #csv$]' type='table'>
+          <columns character-set='UTF-8' gridOrigin='A1:T10001:no:A1:T10001:1' header='yes' locale='en_DK' separator=';'>
+            <column datatype='integer' name='Row ID' ordinal='0' />
+            <column datatype='string' name='Order ID' ordinal='1' />
+            <column datatype='date' name='Date' ordinal='2' />
+            <column datatype='date' name='Ship Date' ordinal='3' />
+            <column datatype='string' name='Ship Mode' ordinal='4' />
+            <column datatype='integer' name='Product ID' ordinal='5' />
+            <column datatype='string' name='Customer ID' ordinal='6' />
+            <column datatype='string' name='Customer Name' ordinal='7' />
+            <column datatype='string' name='Segment' ordinal='8' />
+            <column datatype='string' name='City' ordinal='9' />
+            <column datatype='string' name='State' ordinal='10' />
+            <column datatype='string' name='Country' ordinal='11' />
+            <column datatype='string' name='Region' ordinal='12' />
+            <column datatype='string' name='Category' ordinal='13' />
+            <column datatype='string' name='Sub-Category' ordinal='14' />
+            <column datatype='string' name='Product Name' ordinal='15' />
+            <column datatype='real' name='Sales' ordinal='16' />
+            <column datatype='integer' name='Quantity' ordinal='17' />
+            <column datatype='real' name='Discount' ordinal='18' />
+            <column datatype='real' name='Profit' ordinal='19' />
+          </columns>
+        </relation>
+        <metadata-records>
+          <metadata-record class='capability'>
+            <remote-name />
+            <remote-type>0</remote-type>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias />
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <attributes>
+              <attribute datatype='integer' name='context'>0</attribute>
+              <attribute datatype='string' name='gridOrigin'>&quot;A1:T10001:no:A1:T10001:1&quot;</attribute>
+              <attribute datatype='integer' name='lost'>0</attribute>
+              <attribute datatype='integer' name='outcome'>1</attribute>
+              <attribute datatype='integer' name='processed'>79992</attribute>
+            </attributes>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Row ID</remote-name>
+            <remote-type>20</remote-type>
+            <local-name>[Row ID]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Row ID</remote-alias>
+            <ordinal>0</ordinal>
+            <local-type>integer</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;I8&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Order ID</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[Order ID]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Order ID</remote-alias>
+            <ordinal>1</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <collation flag='1' name='LEN_RDK_S2' />
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;WSTR&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Date</remote-name>
+            <remote-type>7</remote-type>
+            <local-name>[Date]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Date</remote-alias>
+            <ordinal>2</ordinal>
+            <local-type>date</local-type>
+            <aggregation>Year</aggregation>
+            <contains-null>true</contains-null>
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;DATE&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Ship Date</remote-name>
+            <remote-type>7</remote-type>
+            <local-name>[Ship Date]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Ship Date</remote-alias>
+            <ordinal>3</ordinal>
+            <local-type>date</local-type>
+            <aggregation>Year</aggregation>
+            <contains-null>true</contains-null>
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;DATE&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Ship Mode</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[Ship Mode]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Ship Mode</remote-alias>
+            <ordinal>4</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <collation flag='1' name='LEN_RDK_S2' />
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;WSTR&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Product ID</remote-name>
+            <remote-type>20</remote-type>
+            <local-name>[Product ID]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Product ID</remote-alias>
+            <ordinal>5</ordinal>
+            <local-type>integer</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;I8&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Customer ID</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[Customer ID]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Customer ID</remote-alias>
+            <ordinal>6</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <collation flag='1' name='LEN_RDK_S2' />
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;WSTR&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Customer Name</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[Customer Name]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Customer Name</remote-alias>
+            <ordinal>7</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <collation flag='1' name='LEN_RDK_S2' />
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;WSTR&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Segment</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[Segment]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Segment</remote-alias>
+            <ordinal>8</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <collation flag='1' name='LEN_RDK_S2' />
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;WSTR&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>City</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[City]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>City</remote-alias>
+            <ordinal>9</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <collation flag='1' name='LEN_RDK_S2' />
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;WSTR&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>State</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[State]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>State</remote-alias>
+            <ordinal>10</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <collation flag='1' name='LEN_RDK_S2' />
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;WSTR&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Country</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[Country]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Country</remote-alias>
+            <ordinal>11</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <collation flag='1' name='LEN_RDK_S2' />
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;WSTR&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Region</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[Region]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Region</remote-alias>
+            <ordinal>12</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <collation flag='1' name='LEN_RDK_S2' />
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;WSTR&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Category</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[Category]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Category</remote-alias>
+            <ordinal>13</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <collation flag='1' name='LEN_RDK_S2' />
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;WSTR&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Sub-Category</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[Sub-Category]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Sub-Category</remote-alias>
+            <ordinal>14</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <collation flag='1' name='LEN_RDK_S2' />
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;WSTR&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Product Name</remote-name>
+            <remote-type>130</remote-type>
+            <local-name>[Product Name]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Product Name</remote-alias>
+            <ordinal>15</ordinal>
+            <local-type>string</local-type>
+            <aggregation>Count</aggregation>
+            <contains-null>true</contains-null>
+            <collation flag='1' name='LEN_RDK_S2' />
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;WSTR&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Sales</remote-name>
+            <remote-type>5</remote-type>
+            <local-name>[Sales]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Sales</remote-alias>
+            <ordinal>16</ordinal>
+            <local-type>real</local-type>
+            <aggregation>Sum</aggregation>
+            <precision>15</precision>
+            <contains-null>true</contains-null>
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;R8&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Quantity</remote-name>
+            <remote-type>20</remote-type>
+            <local-name>[Quantity]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Quantity</remote-alias>
+            <ordinal>17</ordinal>
+            <local-type>integer</local-type>
+            <aggregation>Sum</aggregation>
+            <contains-null>true</contains-null>
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;I8&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Discount</remote-name>
+            <remote-type>5</remote-type>
+            <local-name>[Discount]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Discount</remote-alias>
+            <ordinal>18</ordinal>
+            <local-type>real</local-type>
+            <aggregation>Sum</aggregation>
+            <precision>15</precision>
+            <contains-null>true</contains-null>
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;R8&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+          <metadata-record class='column'>
+            <remote-name>Profit</remote-name>
+            <remote-type>5</remote-type>
+            <local-name>[Profit]</local-name>
+            <parent-name>[10-Tableau-træningsdata;  EU Superstore(Orders).csv]</parent-name>
+            <remote-alias>Profit</remote-alias>
+            <ordinal>19</ordinal>
+            <local-type>real</local-type>
+            <aggregation>Sum</aggregation>
+            <precision>15</precision>
+            <contains-null>true</contains-null>
+            <attributes>
+              <attribute datatype='string' name='DebugRemoteType'>&quot;R8&quot;</attribute>
+            </attributes>
+            <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+          </metadata-record>
+        </metadata-records>
+      </connection>
+      <aliases enabled='yes' />
+      <column caption='Cost' datatype='real' name='[Calculation_1804356340244481]' role='measure' type='quantitative'>
+        <calculation class='tableau' formula='[Sales]-[Profit]' />
+      </column>
+      <column datatype='string' name='[City]' role='dimension' semantic-role='[City].[Name]' type='nominal' />
+      <column datatype='string' name='[Country]' role='dimension' semantic-role='[Country].[ISO3166_2]' type='nominal' />
+      <column datatype='string' datatype-customized='true' name='[Product ID]' role='dimension' type='nominal' />
+      <column datatype='real' name='[Profit]' role='measure' type='quantitative' />
+      <column datatype='integer' name='[Row ID]' role='dimension' type='ordinal' />
+      <column datatype='real' name='[Sales]' role='measure' type='quantitative' />
+      <column datatype='string' name='[State]' role='dimension' semantic-role='[State].[Name]' type='nominal' />
+      <column caption='10-Tableau-træningsdata;  EU Superstore(Orders).csv' datatype='table' name='[__tableau_internal_object_id__].[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]' role='measure' type='quantitative' />
+      <column-instance column='[Sales]' derivation='Count' name='[cnt:Sales:qk]' pivot='key' type='quantitative' />
+      <column-instance column='[Calculation_1804356340244481]' derivation='Sum' name='[sum:Calculation_1804356340244481:qk]' pivot='key' type='quantitative' />
+      <column-instance column='[Profit]' derivation='Sum' name='[sum:Profit:qk]' pivot='key' type='quantitative' />
+      <column-instance column='[Sales]' derivation='Sum' name='[sum:Sales:qk]' pivot='key' type='quantitative' />
+      <drill-paths>
+        <drill-path name='Country, State, City'>
+          <field>[Country]</field>
+          <field>[State]</field>
+          <field>[City]</field>
+        </drill-path>
+      </drill-paths>
+      <extract count='-1' enabled='true' object-id='' units='records' user-specific='false'>
+        <connection access_mode='readonly' author-locale='en_GB' class='hyper' dbname='Data/TableauTemp/#TableauTemp_075ifw303111ti1d1paof1dgvj43.hyper' default-settings='hyper' schema='Extract' sslmode='' tablename='Extract' update-time='10/20/2026 08:50:15 AM' username='tableau_internal_user'>
+          <relation name='Extract' table='[Extract].[Extract]' type='table' />
+          <metadata-records>
+            <metadata-record class='column'>
+              <remote-name>Row ID</remote-name>
+              <remote-type>20</remote-type>
+              <local-name>[Row ID]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Row ID</remote-alias>
+              <ordinal>0</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>integer</local-type>
+              <aggregation>Sum</aggregation>
+              <approx-count>10000</approx-count>
+              <contains-null>true</contains-null>
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Order ID</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[Order ID]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Order ID</remote-alias>
+              <ordinal>1</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>3220</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='LEN_RGB' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Date</remote-name>
+              <remote-type>133</remote-type>
+              <local-name>[Date]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Date</remote-alias>
+              <ordinal>2</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>date</local-type>
+              <aggregation>Year</aggregation>
+              <approx-count>1400</approx-count>
+              <contains-null>true</contains-null>
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Ship Date</remote-name>
+              <remote-type>133</remote-type>
+              <local-name>[Ship Date]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Ship Date</remote-alias>
+              <ordinal>3</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>date</local-type>
+              <aggregation>Year</aggregation>
+              <approx-count>1577</approx-count>
+              <contains-null>true</contains-null>
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Ship Mode</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[Ship Mode]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Ship Mode</remote-alias>
+              <ordinal>4</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>4</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='LEN_RGB' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Product ID</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[Product ID]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Product ID</remote-alias>
+              <ordinal>5</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>1787</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='binary' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Customer ID</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[Customer ID]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Customer ID</remote-alias>
+              <ordinal>6</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>1098</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='LEN_RGB' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Customer Name</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[Customer Name]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Customer Name</remote-alias>
+              <ordinal>7</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>1098</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='LEN_RGB' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Segment</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[Segment]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Segment</remote-alias>
+              <ordinal>8</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>3</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='LEN_RGB' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>City</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[City]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>City</remote-alias>
+              <ordinal>9</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>1050</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='LEN_RGB' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>State</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[State]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>State</remote-alias>
+              <ordinal>10</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>123</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='LEN_RGB' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Country</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[Country]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Country</remote-alias>
+              <ordinal>11</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>15</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='LEN_RGB' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Region</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[Region]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Region</remote-alias>
+              <ordinal>12</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>3</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='LEN_RGB' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Category</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[Category]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Category</remote-alias>
+              <ordinal>13</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>3</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='LEN_RGB' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Sub-Category</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[Sub-Category]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Sub-Category</remote-alias>
+              <ordinal>14</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>17</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='LEN_RGB' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Product Name</remote-name>
+              <remote-type>129</remote-type>
+              <local-name>[Product Name]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Product Name</remote-alias>
+              <ordinal>15</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>string</local-type>
+              <aggregation>Count</aggregation>
+              <approx-count>1964</approx-count>
+              <contains-null>true</contains-null>
+              <collation flag='0' name='LEN_RGB' />
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Sales</remote-name>
+              <remote-type>5</remote-type>
+              <local-name>[Sales]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Sales</remote-alias>
+              <ordinal>16</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>real</local-type>
+              <aggregation>Sum</aggregation>
+              <approx-count>3563</approx-count>
+              <contains-null>true</contains-null>
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Quantity</remote-name>
+              <remote-type>20</remote-type>
+              <local-name>[Quantity]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Quantity</remote-alias>
+              <ordinal>17</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>integer</local-type>
+              <aggregation>Sum</aggregation>
+              <approx-count>14</approx-count>
+              <contains-null>true</contains-null>
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Discount</remote-name>
+              <remote-type>5</remote-type>
+              <local-name>[Discount]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Discount</remote-alias>
+              <ordinal>18</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>real</local-type>
+              <aggregation>Sum</aggregation>
+              <approx-count>10</approx-count>
+              <contains-null>true</contains-null>
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+            <metadata-record class='column'>
+              <remote-name>Profit</remote-name>
+              <remote-type>5</remote-type>
+              <local-name>[Profit]</local-name>
+              <parent-name>[Extract]</parent-name>
+              <remote-alias>Profit</remote-alias>
+              <ordinal>19</ordinal>
+              <family>10-Tableau-træningsdata;  EU Superstore(Orders).csv</family>
+              <local-type>real</local-type>
+              <aggregation>Sum</aggregation>
+              <approx-count>2979</approx-count>
+              <contains-null>true</contains-null>
+              <object-id>[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]</object-id>
+            </metadata-record>
+          </metadata-records>
+        </connection>
+      </extract>
+      <layout dim-ordering='alphabetic' measure-ordering='alphabetic' show-structure='true' />
+      <style>
+        <style-rule element='mark'>
+          <encoding attr='color' field='[:Measure Names]' type='palette'>
+            <map to='#4e79a7'>
+              <bucket>&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]&quot;</bucket>
+            </map>
+            <map to='#59a14f'>
+              <bucket>&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[cnt:Sales:qk]&quot;</bucket>
+            </map>
+            <map to='#59a14f'>
+              <bucket>&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Calculation_1804356340244481:qk]:1&quot;</bucket>
+            </map>
+            <map to='#59a14f'>
+              <bucket>&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]&quot;</bucket>
+            </map>
+            <map to='#e15759'>
+              <bucket>&quot;[federated.18fqhyt04fhas81gpahls1e2pajx]&quot;</bucket>
+            </map>
+            <map to='#f28e2b'>
+              <bucket>&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Calculation_1804356340244481:qk]&quot;</bucket>
+            </map>
+          </encoding>
+        </style-rule>
+      </style>
+      <semantic-values>
+        <semantic-value key='[Country].[Name]' value='&quot;Denmark&quot;' />
+      </semantic-values>
+      <date-options start-of-week='monday' />
+      <object-graph>
+        <objects>
+          <object caption='10-Tableau-træningsdata;  EU Superstore(Orders).csv' id='10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0'>
+            <properties context=''>
+              <relation connection='textscan.0c7vmy41ghsh491dpf8oi092ab1g' name='10-Tableau-træningsdata;  EU Superstore(Orders).csv' table='[10-Tableau-træningsdata; #csv$]' type='table'>
+                <columns character-set='UTF-8' gridOrigin='A1:T10001:no:A1:T10001:1' header='yes' locale='en_DK' separator=';'>
+                  <column datatype='integer' name='Row ID' ordinal='0' />
+                  <column datatype='string' name='Order ID' ordinal='1' />
+                  <column datatype='date' name='Date' ordinal='2' />
+                  <column datatype='date' name='Ship Date' ordinal='3' />
+                  <column datatype='string' name='Ship Mode' ordinal='4' />
+                  <column datatype='integer' name='Product ID' ordinal='5' />
+                  <column datatype='string' name='Customer ID' ordinal='6' />
+                  <column datatype='string' name='Customer Name' ordinal='7' />
+                  <column datatype='string' name='Segment' ordinal='8' />
+                  <column datatype='string' name='City' ordinal='9' />
+                  <column datatype='string' name='State' ordinal='10' />
+                  <column datatype='string' name='Country' ordinal='11' />
+                  <column datatype='string' name='Region' ordinal='12' />
+                  <column datatype='string' name='Category' ordinal='13' />
+                  <column datatype='string' name='Sub-Category' ordinal='14' />
+                  <column datatype='string' name='Product Name' ordinal='15' />
+                  <column datatype='real' name='Sales' ordinal='16' />
+                  <column datatype='integer' name='Quantity' ordinal='17' />
+                  <column datatype='real' name='Discount' ordinal='18' />
+                  <column datatype='real' name='Profit' ordinal='19' />
+                </columns>
+              </relation>
+            </properties>
+            <properties context='extract'>
+              <relation name='Extract' table='[Extract].[Extract]' type='table' />
+            </properties>
+          </object>
+        </objects>
+      </object-graph>
+    </datasource>
+  </datasources>
+  <mapsources>
+    <mapsource name='Tableau' />
+  </mapsources>
+  <shared-views>
+    <shared-view name='federated.18fqhyt04fhas81gpahls1e2pajx'>
+      <datasources>
+        <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+      </datasources>
+      <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+        <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+        <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+        <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+        <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+      </datasource-dependencies>
+      <filter class='categorical' column='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]'>
+        <groupfilter function='level-members' level='[none:Category:nk]' user:ui-enumeration='all' user:ui-marker='enumerate' />
+      </filter>
+      <filter class='quantitative' column='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]' included-values='in-range'>
+        <min>#2015-01-01#</min>
+        <max>#2018-12-31#</max>
+      </filter>
+    </shared-view>
+  </shared-views>
+  <actions>
+    <edit-parameter-action caption='ParameterColorCenter1' name='[Action1_1AE860D6176C4415926FA7163C39813C]'>
+      <activation type='on-select' />
+      <source type='sheet' worksheet='Sales+Profit/sub-cat' />
+      <agg-type type='median' />
+      <clear-option type='do-nothing' value='i:1' />
+      <params>
+        <param name='source-field' value='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' />
+        <param name='target-parameter' value='[Parameters].[ColorCenter]' />
+      </params>
+    </edit-parameter-action>
+    <edit-parameter-action caption='ParameterColorCenter1 1' name='[Action2_8855392280D64AA0892640F94701900F]'>
+      <activation type='on-select' />
+      <source type='sheet' worksheet='Sales+Profit/sub-cat|filter-cat' />
+      <agg-type type='median' />
+      <clear-option type='do-nothing' value='i:1' />
+      <params>
+        <param name='source-field' value='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' />
+        <param name='target-parameter' value='[Parameters].[ColorCenter]' />
+      </params>
+    </edit-parameter-action>
+  </actions>
+  <worksheets>
+    <worksheet name='Cost+profit/momth(trend)'>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column caption='Cost' datatype='real' name='[Calculation_1804356340244481]' role='measure' type='quantitative'>
+              <calculation class='tableau' formula='[Sales]-[Profit]' />
+            </column>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='real' name='[Profit]' role='measure' type='quantitative' />
+            <column datatype='real' name='[Sales]' role='measure' type='quantitative' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Calculation_1804356340244481]' derivation='Sum' name='[sum:Calculation_1804356340244481:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Profit]' derivation='Sum' name='[sum:Profit:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Date]' derivation='Month-Trunc' name='[tmn:Date:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style>
+          <style-rule element='axis'>
+            <encoding attr='space' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' field-type='quantitative' fold='true' scope='rows' synchronized='true' type='space' />
+          </style-rule>
+        </style>
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' />
+            </encodings>
+          </pane>
+          <pane id='1' selection-relaxation-option='selection-relaxation-allow' y-axis-name='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Calculation_1804356340244481:qk]'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' />
+            </encodings>
+          </pane>
+          <pane id='2' selection-relaxation-option='selection-relaxation-allow' y-axis-name='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>([federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Calculation_1804356340244481:qk] + [federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk])</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[tmn:Date:qk]</cols>
+      </table>
+      <simple-id uuid='{14004D1D-6AE0-4D4A-81AE-1405DDB089DF}' />
+    </worksheet>
+    <worksheet name='Product sales overview'>
+      <layout-options>
+        <title>
+          <formatted-text>
+            <run>Product List</run>
+          </formatted-text>
+        </title>
+      </layout-options>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column caption='Cost' datatype='real' name='[Calculation_1804356340244481]' role='measure' type='quantitative'>
+              <calculation class='tableau' formula='[Sales]-[Profit]' />
+            </column>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='real' name='[Discount]' role='measure' type='quantitative' />
+            <column datatype='string' name='[Product Name]' role='dimension' type='nominal' />
+            <column datatype='real' name='[Profit]' role='measure' type='quantitative' />
+            <column datatype='integer' name='[Quantity]' role='measure' type='quantitative' />
+            <column datatype='real' name='[Sales]' role='measure' type='quantitative' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Product Name]' derivation='None' name='[none:Product Name:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Calculation_1804356340244481]' derivation='Sum' name='[sum:Calculation_1804356340244481:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Discount]' derivation='Sum' name='[sum:Discount:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Profit]' derivation='Sum' name='[sum:Profit:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Quantity]' derivation='Sum' name='[sum:Quantity:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Sales]' derivation='Sum' name='[sum:Sales:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <filter class='categorical' column='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]'>
+            <groupfilter function='union' user:op='manual'>
+              <groupfilter function='member' level='[:Measure Names]' member='&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Calculation_1804356340244481:qk]&quot;' />
+              <groupfilter function='member' level='[:Measure Names]' member='&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]&quot;' />
+              <groupfilter function='member' level='[:Measure Names]' member='&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Quantity:qk]&quot;' />
+              <groupfilter function='member' level='[:Measure Names]' member='&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]&quot;' />
+            </groupfilter>
+          </filter>
+          <manual-sort column='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' direction='ASC'>
+            <dictionary>
+              <bucket>&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Quantity:qk]&quot;</bucket>
+              <bucket>&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]&quot;</bucket>
+              <bucket>&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Calculation_1804356340244481:qk]&quot;</bucket>
+              <bucket>&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Discount:qk]&quot;</bucket>
+              <bucket>&quot;[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]&quot;</bucket>
+            </dictionary>
+          </manual-sort>
+          <shelf-sorts>
+            <shelf-sort-v2 dimension-to-sort='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Product Name:nk]' direction='DESC' is-on-innermost-dimension='true' measure-to-sort-by='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' shelf='rows' />
+          </shelf-sorts>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style>
+          <style-rule element='cell'>
+            <format attr='width' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' value='84' />
+            <format attr='text-format' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]' value='c#,##0.00&quot;$&quot;;-#,##0.00&quot;$&quot;' />
+            <format attr='text-format' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Calculation_1804356340244481:qk]' value='c#,##0.00&quot;$&quot;;-#,##0.00&quot;$&quot;' />
+            <format attr='text-format' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' value='c#,##0.00&quot;$&quot;;-#,##0.00&quot;$&quot;' />
+          </style-rule>
+          <style-rule element='header'>
+            <format attr='height' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' value='40' />
+          </style-rule>
+        </style>
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+            <encodings>
+              <text column='[federated.18fqhyt04fhas81gpahls1e2pajx].[Multiple Values]' />
+            </encodings>
+            <customized-label>
+              <formatted-text>
+                <run>&lt;</run>
+                <run>[federated.18fqhyt04fhas81gpahls1e2pajx].[Multiple Values]</run>
+                <run>&gt;</run>
+              </formatted-text>
+            </customized-label>
+            <style>
+              <style-rule element='mark'>
+                <format attr='mark-labels-show' value='true' />
+              </style-rule>
+              <style-rule element='pane'>
+                <format attr='minwidth' value='-1' />
+                <format attr='maxwidth' value='-1' />
+              </style-rule>
+            </style>
+          </pane>
+        </panes>
+        <rows>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Product Name:nk]</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]</cols>
+      </table>
+      <simple-id uuid='{3D9C888C-3E21-4E96-B064-99B3E43C762A}' />
+    </worksheet>
+    <worksheet name='Profit/cat+date(map)'>
+      <layout-options>
+        <title>
+          <formatted-text>
+            <run>Profit Across Europe&#10;</run>
+          </formatted-text>
+        </title>
+      </layout-options>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <mapsources>
+            <mapsource name='Tableau' />
+          </mapsources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='string' name='[Country]' role='dimension' semantic-role='[Country].[ISO3166_2]' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='real' name='[Profit]' role='measure' type='quantitative' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Country]' derivation='None' name='[none:Country:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Profit]' derivation='Sum' name='[sum:Profit:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style>
+          <style-rule element='axis'>
+            <encoding attr='space' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[Longitude (generated)]' field-type='quantitative' max='3360098.8322517015' min='-2232160.2142482735' projection='EPSG:3857' range-type='fixed' scope='cols' type='space' />
+            <encoding attr='space' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[Latitude (generated)]' field-type='quantitative' max='9638738.3889195714' min='5507225.4643748906' projection='EPSG:3857' range-type='fixed' scope='rows' type='space' />
+          </style-rule>
+          <style-rule element='mark'>
+            <encoding attr='color' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' palette='red_green_diverging_10_0' type='interpolated' />
+          </style-rule>
+          <style-rule element='map'>
+            <format attr='washout' value='0.0' />
+          </style-rule>
+        </style>
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Multipolygon' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' />
+              <lod column='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Country:nk]' />
+              <geometry column='[federated.18fqhyt04fhas81gpahls1e2pajx].[Geometry (generated)]' />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>[federated.18fqhyt04fhas81gpahls1e2pajx].[Latitude (generated)]</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[Longitude (generated)]</cols>
+      </table>
+      <simple-id uuid='{390D10B3-0DE7-4C12-B9F2-8E0FC69A1857}' />
+    </worksheet>
+    <worksheet name='Quantity+profit(map)'>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <mapsources>
+            <mapsource name='Tableau' />
+          </mapsources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='string' name='[Country]' role='dimension' semantic-role='[Country].[ISO3166_2]' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='real' name='[Discount]' role='measure' type='quantitative' />
+            <column datatype='integer' name='[Quantity]' role='measure' type='quantitative' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Country]' derivation='None' name='[none:Country:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Discount]' derivation='Sum' name='[sum:Discount:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Quantity]' derivation='Sum' name='[sum:Quantity:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style>
+          <style-rule element='axis'>
+            <encoding attr='space' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[Longitude (generated)]' field-type='quantitative' max='4894055.5582982581' min='-2813721.7738588727' projection='EPSG:3857' range-type='fixed' scope='cols' type='space' />
+            <encoding attr='space' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[Latitude (generated)]' field-type='quantitative' max='9399533.139516525' min='4243596.3404651722' projection='EPSG:3857' range-type='fixed' scope='rows' type='space' />
+          </style-rule>
+          <style-rule element='mark'>
+            <encoding attr='size' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Quantity:qk]' field-type='quantitative' max-size='1' min-size='0' type='quantsize' />
+            <encoding attr='color' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Discount:qk]' palette='sunrise_sunset_diverging_10_0' type='interpolated' />
+          </style-rule>
+          <style-rule element='map'>
+            <format attr='washout' value='0.0' />
+          </style-rule>
+        </style>
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Discount:qk]' />
+              <size column='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Quantity:qk]' />
+              <text column='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Country:nk]' />
+              <text column='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Discount:qk]' />
+            </encodings>
+            <customized-label>
+              <formatted-text>
+                <run>&lt;</run>
+                <run>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Country:nk]</run>
+                <run>&gt;&#10;&lt;</run>
+                <run>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Discount:qk]</run>
+                <run>&gt;</run>
+              </formatted-text>
+            </customized-label>
+            <style>
+              <style-rule element='mark'>
+                <format attr='mark-labels-show' value='true' />
+                <format attr='mark-labels-cull' value='true' />
+                <format attr='size' value='2.7304074764251709' />
+              </style-rule>
+            </style>
+          </pane>
+        </panes>
+        <rows>[federated.18fqhyt04fhas81gpahls1e2pajx].[Latitude (generated)]</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[Longitude (generated)]</cols>
+      </table>
+      <simple-id uuid='{449BCE60-D32B-41B4-BA84-A6C8A412FDCC}' />
+    </worksheet>
+    <worksheet name='Quantity+profit/month(Aggr)'>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='real' name='[Profit]' role='measure' type='quantitative' />
+            <column datatype='integer' name='[Quantity]' role='measure' type='quantitative' />
+            <column-instance column='[Quantity]' derivation='Avg' name='[avg:Quantity:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Date]' derivation='Month' name='[mn:Date:ok]' pivot='key' type='ordinal' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Profit]' derivation='Sum' name='[sum:Profit:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style>
+          <style-rule element='mark'>
+            <encoding attr='color' center='0.0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' palette='red_green_diverging_10_0' type='interpolated' />
+          </style-rule>
+        </style>
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Bar' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>[federated.18fqhyt04fhas81gpahls1e2pajx].[avg:Quantity:qk]</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[mn:Date:ok]</cols>
+      </table>
+      <simple-id uuid='{C669C997-215C-4CC7-BBE5-2809ADC7C4B8}' />
+    </worksheet>
+    <worksheet name='Sales+Profit/sub-cat'>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='real' name='[Profit]' role='measure' type='quantitative' />
+            <column datatype='real' name='[Sales]' role='measure' type='quantitative' />
+            <column datatype='string' name='[Sub-Category]' role='dimension' type='nominal' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Sub-Category]' derivation='None' name='[none:Sub-Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Profit]' derivation='Sum' name='[sum:Profit:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Sales]' derivation='Sum' name='[sum:Sales:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <shelf-sorts>
+            <shelf-sort-v2 dimension-to-sort='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]' direction='DESC' is-on-innermost-dimension='true' measure-to-sort-by='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]' shelf='rows' />
+          </shelf-sorts>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style>
+          <style-rule element='mark'>
+            <encoding attr='color' center='0.0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' num-steps='9' symmetric='false' type='custom-interpolated'>
+              <color-palette custom='true' name='' type='ordered-diverging'>
+                <color>#f28e2b</color>
+                <color>#ef953c</color>
+                <color>#ed9d4d</color>
+                <color>#eba45e</color>
+                <color>#e8ab6f</color>
+                <color>#e6b27f</color>
+                <color>#e4b98f</color>
+                <color>#e2c09e</color>
+                <color>#dfc6ad</color>
+                <color>#ddccbc</color>
+                <color>#dbd3ca</color>
+                <color>#d9d9d9</color>
+                <color>#cbd3ca</color>
+                <color>#becebb</color>
+                <color>#b1c9ad</color>
+                <color>#a4c4a0</color>
+                <color>#98bf93</color>
+                <color>#8cba86</color>
+                <color>#81b57a</color>
+                <color>#76b06e</color>
+                <color>#6cab63</color>
+                <color>#62a659</color>
+                <color>#59a14f</color>
+              </color-palette>
+            </encoding>
+          </style-rule>
+        </style>
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</cols>
+      </table>
+      <simple-id uuid='{8EBC9294-1055-40EB-979A-04F7B472C121}' />
+    </worksheet>
+    <worksheet name='Sales+Profit/sub-cat|filter-cat'>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='string' name='[Product Name]' role='dimension' type='nominal' />
+            <column datatype='real' name='[Profit]' role='measure' type='quantitative' />
+            <column datatype='real' name='[Sales]' role='measure' type='quantitative' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Product Name]' derivation='None' name='[none:Product Name:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Profit]' derivation='Sum' name='[sum:Profit:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Sales]' derivation='Sum' name='[sum:Sales:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <shelf-sorts>
+            <shelf-sort-v2 dimension-to-sort='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Product Name:nk]' direction='DESC' is-on-innermost-dimension='true' measure-to-sort-by='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]' shelf='rows' />
+          </shelf-sorts>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style>
+          <style-rule element='axis'>
+            <encoding attr='space' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]' field-type='quantitative' max='31920.470907547704' min='-6087.8994450810369' range-type='fixed' scope='cols' type='space' />
+          </style-rule>
+          <style-rule element='mark'>
+            <encoding attr='color' center='0.0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' num-steps='9' symmetric='false' type='custom-interpolated'>
+              <color-palette custom='true' name='' type='ordered-diverging'>
+                <color>#f28e2b</color>
+                <color>#ef953c</color>
+                <color>#ed9d4d</color>
+                <color>#eba45e</color>
+                <color>#e8ab6f</color>
+                <color>#e6b27f</color>
+                <color>#e4b98f</color>
+                <color>#e2c09e</color>
+                <color>#dfc6ad</color>
+                <color>#ddccbc</color>
+                <color>#dbd3ca</color>
+                <color>#d9d9d9</color>
+                <color>#c2cec6</color>
+                <color>#adc4b5</color>
+                <color>#99baa5</color>
+                <color>#86b095</color>
+                <color>#74a686</color>
+                <color>#649b78</color>
+                <color>#54916a</color>
+                <color>#46875e</color>
+                <color>#397d52</color>
+                <color>#2e7347</color>
+                <color>#24693d</color>
+              </color-palette>
+            </encoding>
+          </style-rule>
+        </style>
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' />
+              <text column='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]' />
+            </encodings>
+            <style>
+              <style-rule element='mark'>
+                <format attr='mark-labels-show' value='true' />
+                <format attr='mark-labels-cull' value='true' />
+              </style-rule>
+            </style>
+          </pane>
+        </panes>
+        <rows>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Product Name:nk]</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</cols>
+      </table>
+      <simple-id uuid='{4771B8D2-B1D2-4D83-9D05-D68AE5DC7F9C}' />
+    </worksheet>
+    <worksheet name='Sales+Profit/year(trend)'>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='real' name='[Profit]' role='measure' type='quantitative' />
+            <column datatype='real' name='[Sales]' role='measure' type='quantitative' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Profit]' derivation='Sum' name='[sum:Profit:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Sales]' derivation='Sum' name='[sum:Sales:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Date]' derivation='Year-Trunc' name='[tyr:Date:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style>
+          <style-rule element='axis'>
+            <encoding attr='space' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' field-type='quantitative' fold='true' scope='rows' synchronized='true' type='space' />
+          </style-rule>
+        </style>
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' />
+            </encodings>
+          </pane>
+          <pane id='1' selection-relaxation-option='selection-relaxation-allow' y-axis-name='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' />
+            </encodings>
+          </pane>
+          <pane id='2' selection-relaxation-option='selection-relaxation-allow' y-axis-name='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>([federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk] + [federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk])</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[tyr:Date:qk]</cols>
+      </table>
+      <simple-id uuid='{F89F92D4-7E58-4EA7-93E6-0B4C88ED53A1}' />
+    </worksheet>
+    <worksheet name='Sales/Sub-cat'>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='real' name='[Sales]' role='measure' type='quantitative' />
+            <column datatype='string' name='[Sub-Category]' role='dimension' type='nominal' />
+            <column caption='10-Tableau-træningsdata;  EU Superstore(Orders).csv' datatype='table' name='[__tableau_internal_object_id__].[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]' role='measure' type='quantitative' />
+            <column-instance column='[__tableau_internal_object_id__].[10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0]' derivation='Count' name='[__tableau_internal_object_id__].[cnt:10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Sub-Category]' derivation='None' name='[none:Sub-Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Sales]' derivation='Sum' name='[sum:Sales:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <filter class='quantitative' column='[federated.18fqhyt04fhas81gpahls1e2pajx].[__tableau_internal_object_id__].[cnt:10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0:qk]' included-values='in-range' />
+          <shelf-sorts>
+            <shelf-sort-v2 dimension-to-sort='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]' direction='DESC' is-on-innermost-dimension='true' measure-to-sort-by='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]' shelf='rows' />
+          </shelf-sorts>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[__tableau_internal_object_id__].[cnt:10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0:qk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style />
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+          </pane>
+        </panes>
+        <rows>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</cols>
+        <mark-labels>
+          <mark-label id='0' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Copiers&quot;</value>
+                <value>365128.61399999988</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='1' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Labels&quot;</value>
+                <value>15644.66399999999</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='2' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Fasteners&quot;</value>
+                <value>20330.361000000004</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='3' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Envelopes&quot;</value>
+                <value>40124.060999999914</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='4' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Paper&quot;</value>
+                <value>42450.860999999975</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='5' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Supplies&quot;</value>
+                <value>52782.753000000033</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='6' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Furnishings&quot;</value>
+                <value>81215.006999999925</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='7' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Binders&quot;</value>
+                <value>99762.69000000009</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='8' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Tables&quot;</value>
+                <value>105381.3765</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='9' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Art&quot;</value>
+                <value>160088.18399999992</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='10' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Accessories&quot;</value>
+                <value>163073.46299999993</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='11' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Machines&quot;</value>
+                <value>223164.87900000002</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='12' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Chairs&quot;</value>
+                <value>228980.96700000015</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='13' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Appliances&quot;</value>
+                <value>275439.18300000002</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='14' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Storage&quot;</value>
+                <value>339684.26700000116</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='15' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Phones&quot;</value>
+                <value>361312.03200000006</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+          <mark-label id='16' label-state='on'>
+            <tuple-reference>
+              <tuple-descriptor>
+                <pane-descriptor>
+                  <x-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                  </x-fields>
+                  <y-fields>
+                    <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  </y-fields>
+                </pane-descriptor>
+                <columns>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</field>
+                  <field>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</field>
+                </columns>
+              </tuple-descriptor>
+              <tuple>
+                <value>&quot;Bookcases&quot;</value>
+                <value>363525.69899999996</value>
+              </tuple>
+            </tuple-reference>
+          </mark-label>
+        </mark-labels>
+      </table>
+      <simple-id uuid='{9937E01F-693C-4788-8DB1-1B7D7B48DF75}' />
+    </worksheet>
+    <worksheet name='Sales/cat+subcat'>
+      <layout-options>
+        <title>
+          <formatted-text>
+            <run>Product Category By Sales</run>
+          </formatted-text>
+        </title>
+      </layout-options>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='real' name='[Profit]' role='measure' type='quantitative' />
+            <column datatype='real' name='[Sales]' role='measure' type='quantitative' />
+            <column datatype='string' name='[Sub-Category]' role='dimension' type='nominal' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Sub-Category]' derivation='None' name='[none:Sub-Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Profit]' derivation='Sum' name='[sum:Profit:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Sales]' derivation='Sum' name='[sum:Sales:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <shelf-sorts>
+            <shelf-sort-v2 dimension-to-sort='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]' direction='DESC' is-on-innermost-dimension='true' measure-to-sort-by='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]' shelf='rows' />
+          </shelf-sorts>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style>
+          <style-rule element='axis'>
+            <encoding attr='space' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]' field-type='quantitative' max='525249.32782766363' min='-38987.311230239255' range-type='fixed' scope='cols' type='space' />
+            <format attr='title' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]' scope='cols' value='' />
+          </style-rule>
+          <style-rule element='mark'>
+            <encoding attr='color' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' palette='red_green_diverging_10_0' type='interpolated' />
+          </style-rule>
+        </style>
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' />
+            </encodings>
+          </pane>
+        </panes>
+        <rows>([federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk] / [federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk])</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</cols>
+      </table>
+      <simple-id uuid='{37091684-6252-4B8B-8B7F-355DC49A0E37}' />
+    </worksheet>
+    <worksheet name='Sales/month(trend)'>
+      <layout-options>
+        <title>
+          <formatted-text>
+            <run>Sales Over Time</run>
+          </formatted-text>
+        </title>
+      </layout-options>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='real' name='[Sales]' role='measure' type='quantitative' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Sales]' derivation='Sum' name='[sum:Sales:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Date]' derivation='Month-Trunc' name='[tmn:Date:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style>
+          <style-rule element='axis'>
+            <encoding attr='space' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[tmn:Date:qk]' field-type='quantitative' major-origin='#2016-12-16 00:00:00#' major-spacing='1.0' major-units='years' scope='cols' type='space' />
+            <format attr='auto-subtitle' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[tmn:Date:qk]' scope='cols' value='false' />
+            <format attr='title' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[tmn:Date:qk]' scope='cols' value='' />
+          </style-rule>
+        </style>
+        <panes>
+          <pane id='2' selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+          </pane>
+        </panes>
+        <rows>[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[tmn:Date:qk]</cols>
+      </table>
+      <simple-id uuid='{D18FC05C-6547-4C13-B74C-C07737699D49}' />
+    </worksheet>
+    <worksheet name='Sheet 12'>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='real' name='[Profit]' role='measure' type='quantitative' />
+            <column datatype='real' name='[Sales]' role='measure' type='quantitative' />
+            <column datatype='string' name='[Sub-Category]' role='dimension' type='nominal' />
+            <column-instance column='[Sales]' derivation='Count' name='[cnt:Sales:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Sub-Category]' derivation='None' name='[none:Sub-Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Profit]' derivation='Sum' name='[sum:Profit:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Sales]' derivation='Sum' name='[sum:Sales:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <shelf-sorts>
+            <shelf-sort-v2 dimension-to-sort='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]' direction='DESC' is-on-innermost-dimension='true' measure-to-sort-by='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]' shelf='rows' />
+          </shelf-sorts>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style>
+          <style-rule element='axis'>
+            <encoding attr='space' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[cnt:Sales:qk]' field-type='quantitative' max='1657' min='-37' range-type='fixed' scope='cols' type='space' />
+          </style-rule>
+          <style-rule element='mark'>
+            <encoding attr='color' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' palette='red_green_diverging_10_0' type='interpolated' />
+          </style-rule>
+        </style>
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Automatic' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' />
+              <text column='[federated.18fqhyt04fhas81gpahls1e2pajx].[cnt:Sales:qk]' />
+            </encodings>
+            <style>
+              <style-rule element='mark'>
+                <format attr='mark-labels-show' value='true' />
+                <format attr='mark-labels-cull' value='true' />
+              </style-rule>
+            </style>
+          </pane>
+        </panes>
+        <rows>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Sub-Category:nk]</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[cnt:Sales:qk]</cols>
+      </table>
+      <simple-id uuid='{099A10E4-63F0-4E5F-9A55-6C1DE3B13182}' />
+    </worksheet>
+    <worksheet name='sales+profit/month(Trend)'>
+      <table>
+        <view>
+          <datasources>
+            <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+          </datasources>
+          <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+            <column caption='Cost' datatype='real' name='[Calculation_1804356340244481]' role='measure' type='quantitative'>
+              <calculation class='tableau' formula='[Sales]-[Profit]' />
+            </column>
+            <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+            <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+            <column datatype='real' name='[Profit]' role='measure' type='quantitative' />
+            <column datatype='real' name='[Sales]' role='measure' type='quantitative' />
+            <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+            <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Calculation_1804356340244481]' derivation='Sum' name='[sum:Calculation_1804356340244481:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Profit]' derivation='Sum' name='[sum:Profit:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Sales]' derivation='Sum' name='[sum:Sales:qk]' pivot='key' type='quantitative' />
+            <column-instance column='[Date]' derivation='Month-Trunc' name='[tmn:Date:qk]' pivot='key' type='quantitative' />
+          </datasource-dependencies>
+          <slices>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]</column>
+            <column>[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]</column>
+          </slices>
+          <aggregation value='true' />
+        </view>
+        <style>
+          <style-rule element='axis'>
+            <encoding attr='space' class='0' field='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]' field-type='quantitative' fold='true' scope='rows' synchronized='true' type='space' />
+          </style-rule>
+        </style>
+        <panes>
+          <pane selection-relaxation-option='selection-relaxation-allow'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Line' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' />
+            </encodings>
+          </pane>
+          <pane id='1' selection-relaxation-option='selection-relaxation-allow' y-axis-name='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Line' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' />
+            </encodings>
+            <style>
+              <style-rule element='mark'>
+                <format attr='mark-labels-show' value='true' />
+                <format attr='mark-labels-cull' value='true' />
+              </style-rule>
+            </style>
+          </pane>
+          <pane id='2' selection-relaxation-option='selection-relaxation-allow' y-axis-name='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk]'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Line' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' />
+            </encodings>
+            <style>
+              <style-rule element='mark'>
+                <format attr='mark-labels-show' value='true' />
+                <format attr='mark-labels-cull' value='true' />
+              </style-rule>
+            </style>
+          </pane>
+          <pane id='3' selection-relaxation-option='selection-relaxation-allow' y-axis-name='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Calculation_1804356340244481:qk]'>
+            <view>
+              <breakdown value='auto' />
+            </view>
+            <mark class='Line' />
+            <encodings>
+              <color column='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' />
+            </encodings>
+            <style>
+              <style-rule element='mark'>
+                <format attr='mark-labels-show' value='true' />
+                <format attr='mark-labels-cull' value='true' />
+              </style-rule>
+            </style>
+          </pane>
+        </panes>
+        <rows>([federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk] + ([federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Sales:qk] + [federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Calculation_1804356340244481:qk]))</rows>
+        <cols>[federated.18fqhyt04fhas81gpahls1e2pajx].[tmn:Date:qk]</cols>
+      </table>
+      <simple-id uuid='{2BC47535-1AAA-4B7F-B83E-6200C6F4CA88}' />
+    </worksheet>
+  </worksheets>
+  <dashboards>
+    <dashboard enable-sort-zone-taborder='true' name='Dashboard 2'>
+      <style />
+      <size sizing-mode='automatic' />
+      <datasources>
+        <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+      </datasources>
+      <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+        <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+        <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+        <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+        <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+      </datasource-dependencies>
+      <zones>
+        <zone h='100000' id='4' type-v2='layout-basic' w='100000' x='0' y='0'>
+          <zone h='5308' id='3' param='horz' type-v2='layout-flow' w='98570' x='715' y='1117'>
+            <zone fixed-size='202' h='4470' id='8' is-fixed='true' mode='dropdown' name='Profit/cat+date(map)' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]' type-v2='filter' w='18767' x='983' y='1536'>
+              <zone-style>
+                <format attr='border-color' value='#000000' />
+                <format attr='border-style' value='none' />
+                <format attr='border-width' value='0' />
+                <format attr='margin' value='4' />
+              </zone-style>
+            </zone>
+            <zone h='4470' id='9' name='Profit/cat+date(map)' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]' show-domain='false' show-null-ctrls='false' type-v2='filter' w='39633' x='19750' y='1536'>
+              <zone-style>
+                <format attr='border-color' value='#000000' />
+                <format attr='border-style' value='none' />
+                <format attr='border-width' value='0' />
+                <format attr='margin' value='4' />
+              </zone-style>
+            </zone>
+            <zone h='4470' id='10' name='Profit/cat+date(map)' pane-specification-id='0' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' type-v2='color' w='39633' x='59383' y='1536'>
+              <zone-style>
+                <format attr='border-color' value='#000000' />
+                <format attr='border-style' value='none' />
+                <format attr='border-width' value='0' />
+                <format attr='margin' value='4' />
+              </zone-style>
+            </zone>
+            <zone-style>
+              <format attr='border-color' value='#4e79a7' />
+              <format attr='border-style' value='solid' />
+              <format attr='border-width' value='3' />
+              <_.fcp.DashboardRoundedCorners.true...format attr='corner-radius' value='10' />
+              <format attr='background-color' value='#ddebf0' />
+            </zone-style>
+          </zone>
+          <zone h='32263' id='6' param='horz' type-v2='layout-flow' w='98570' x='715' y='66620'>
+            <zone h='32263' id='12' name='Sales/month(trend)' w='51832' x='715' y='66620'>
+              <layout-cache minwidth='166' type-h='fixed' type-w='scalable' />
+              <zone-style>
+                <format attr='border-color' value='#000000' />
+                <format attr='border-style' value='none' />
+                <format attr='border-width' value='0' />
+                <format attr='margin' value='4' />
+              </zone-style>
+            </zone>
+            <zone h='32263' id='13' name='Product sales overview' w='46738' x='52547' y='66620'>
+              <layout-cache fixed-size-h='37204' fixed-size-w='515' type-h='fixed' type-w='fixed' />
+              <zone-style>
+                <format attr='border-color' value='#000000' />
+                <format attr='border-style' value='none' />
+                <format attr='border-width' value='0' />
+                <format attr='margin' value='4' />
+              </zone-style>
+            </zone>
+          </zone>
+          <zone h='60195' id='5' param='horz' type-v2='layout-flow' w='98570' x='715' y='6425'>
+            <zone h='60195' id='7' name='Profit/cat+date(map)' w='46604' x='715' y='6425'>
+              <layout-cache minwidth='202' type-h='fixed' type-w='scalable' />
+              <zone-style>
+                <format attr='border-color' value='#000000' />
+                <format attr='border-style' value='none' />
+                <format attr='border-width' value='0' />
+                <format attr='margin' value='4' />
+              </zone-style>
+            </zone>
+            <zone h='60195' id='11' name='Sales/cat+subcat' w='51966' x='47319' y='6425'>
+              <layout-cache minwidth='262' type-h='fixed' type-w='scalable' />
+              <zone-style>
+                <format attr='border-color' value='#000000' />
+                <format attr='border-style' value='none' />
+                <format attr='border-width' value='0' />
+                <format attr='margin' value='4' />
+              </zone-style>
+            </zone>
+          </zone>
+          <zone-style>
+            <format attr='border-color' value='#000000' />
+            <format attr='border-style' value='none' />
+            <format attr='border-width' value='0' />
+            <format attr='margin' value='8' />
+            <format attr='background-color' value='#f3faf9' />
+          </zone-style>
+        </zone>
+      </zones>
+      <devicelayouts>
+        <devicelayout auto-generated='true' name='Phone'>
+          <size maxheight='700' minheight='700' sizing-mode='vscroll' />
+          <zones>
+            <zone h='100000' id='2' type-v2='layout-basic' w='100000' x='0' y='0'>
+              <zone h='84000' id='1' param='vert' type-v2='layout-flow' w='84000' x='8000' y='8000' />
+              <zone-style>
+                <format attr='border-color' value='#000000' />
+                <format attr='border-style' value='none' />
+                <format attr='border-width' value='0' />
+                <format attr='margin' value='8' />
+              </zone-style>
+            </zone>
+          </zones>
+        </devicelayout>
+      </devicelayouts>
+      <simple-id uuid='{236E1D50-0046-453C-9299-DE6253A13DF1}' />
+    </dashboard>
+    <dashboard enable-sort-zone-taborder='true' name='Sales Overview'>
+      <style />
+      <size sizing-mode='automatic' />
+      <datasources>
+        <datasource caption='10-Tableau-træningsdata;  EU Superstore(Orders)' name='federated.18fqhyt04fhas81gpahls1e2pajx' />
+      </datasources>
+      <datasource-dependencies datasource='federated.18fqhyt04fhas81gpahls1e2pajx'>
+        <column datatype='string' name='[Category]' role='dimension' type='nominal' />
+        <column datatype='date' name='[Date]' role='dimension' type='ordinal' />
+        <column-instance column='[Category]' derivation='None' name='[none:Category:nk]' pivot='key' type='nominal' />
+        <column-instance column='[Date]' derivation='None' name='[none:Date:qk]' pivot='key' type='quantitative' />
+      </datasource-dependencies>
+      <zones>
+        <zone h='100000' id='4' type-v2='layout-basic' w='100000' x='0' y='0'>
+          <zone h='58113' id='5' name='Profit/cat+date(map)' w='49282' x='715' y='8499'>
+            <zone-style>
+              <format attr='border-color' value='#000000' />
+              <format attr='border-style' value='none' />
+              <format attr='border-width' value='0' />
+              <_.fcp.DashboardRoundedCorners.true...format attr='corner-radius' value='16' />
+              <format attr='margin' value='4' />
+              <format attr='padding' value='10' />
+              <format attr='background-color' value='#ddebf0' />
+            </zone-style>
+          </zone>
+          <zone h='32271' id='10' param='horz' type-v2='layout-flow' w='49288' x='49997' y='66612'>
+            <zone h='32271' id='16' name='Product sales overview' w='49288' x='49997' y='66612'>
+              <layout-cache fixed-size-h='37204' fixed-size-w='475' type-h='fixed' type-w='fixed' />
+              <zone-style>
+                <format attr='border-color' value='#000000' />
+                <format attr='border-style' value='none' />
+                <format attr='border-width' value='0' />
+                <_.fcp.DashboardRoundedCorners.true...format attr='corner-radius' value='16' />
+                <format attr='margin' value='4' />
+                <format attr='background-color' value='#ddebf0' />
+              </zone-style>
+            </zone>
+          </zone>
+          <zone h='32271' id='11' param='vert' type-v2='layout-flow' w='49282' x='715' y='66612'>
+            <zone h='32271' id='13' name='Sales/month(trend)' w='49282' x='715' y='66612'>
+              <layout-cache minheight='173' type-h='scalable' type-w='fixed' />
+              <zone-style>
+                <format attr='border-color' value='#000000' />
+                <format attr='border-style' value='none' />
+                <format attr='border-width' value='0' />
+                <_.fcp.DashboardRoundedCorners.true...format attr='corner-radius' value='16' />
+                <format attr='margin' value='4' />
+                <format attr='background-color' value='#ddebf0' />
+              </zone-style>
+            </zone>
+          </zone>
+          <zone h='58113' id='17' name='Sales/cat+subcat' w='49288' x='49997' y='8499'>
+            <zone-style>
+              <format attr='border-color' value='#000000' />
+              <format attr='border-style' value='none' />
+              <format attr='border-width' value='0' />
+              <_.fcp.DashboardRoundedCorners.true...format attr='corner-radius' value='16' />
+              <format attr='margin' value='4' />
+              <format attr='padding' value='10' />
+              <format attr='background-color' value='#ddebf0' />
+            </zone-style>
+          </zone>
+          <zone h='7382' id='8' name='Profit/cat+date(map)' pane-specification-id='0' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' type-v2='color' w='32858' x='66427' y='1117'>
+            <zone-style>
+              <format attr='border-color' value='#000000' />
+              <format attr='border-style' value='none' />
+              <format attr='border-width' value='0' />
+              <format attr='margin' value='4' />
+              <format attr='background-color' value='#ddebf0' />
+            </zone-style>
+          </zone>
+          <zone h='7382' id='6' mode='dropdown' name='Profit/cat+date(map)' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]' type-v2='filter' w='32854' x='715' y='1117'>
+            <zone-style>
+              <format attr='border-color' value='#000000' />
+              <format attr='border-style' value='none' />
+              <format attr='border-width' value='0' />
+              <format attr='margin' value='4' />
+              <format attr='background-color' value='#ddebf0' />
+            </zone-style>
+          </zone>
+          <zone h='7382' id='7' name='Profit/cat+date(map)' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]' show-domain='false' show-null-ctrls='false' type-v2='filter' w='32858' x='33569' y='1117'>
+            <zone-style>
+              <format attr='border-color' value='#000000' />
+              <format attr='border-style' value='none' />
+              <format attr='border-width' value='0' />
+              <format attr='margin' value='4' />
+              <format attr='background-color' value='#ddebf0' />
+            </zone-style>
+          </zone>
+          <zone-style>
+            <format attr='border-color' value='#000000' />
+            <format attr='border-style' value='none' />
+            <format attr='border-width' value='0' />
+            <format attr='margin' value='8' />
+            <format attr='background-color' value='#e9f3f2' />
+          </zone-style>
+        </zone>
+      </zones>
+      <devicelayouts>
+        <devicelayout auto-generated='true' name='Phone'>
+          <size maxheight='700' minheight='700' sizing-mode='vscroll' />
+          <zones>
+            <zone h='100000' id='2' type-v2='layout-basic' w='100000' x='0' y='0'>
+              <zone h='84000' id='1' param='vert' type-v2='layout-flow' w='84000' x='8000' y='8000' />
+              <zone-style>
+                <format attr='border-color' value='#000000' />
+                <format attr='border-style' value='none' />
+                <format attr='border-width' value='0' />
+                <format attr='margin' value='8' />
+              </zone-style>
+            </zone>
+          </zones>
+        </devicelayout>
+      </devicelayouts>
+      <simple-id uuid='{F0B9BCD3-C1B0-4A02-B439-B49B0A05423B}' />
+    </dashboard>
+  </dashboards>
+  <windows source-height='30'>
+    <window class='worksheet' name='Sales/Sub-cat'>
+      <cards>
+        <edge name='left'>
+          <strip size='130'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+        <edge name='right'>
+          <strip size='160'>
+            <card param='[federated.18fqhyt04fhas81gpahls1e2pajx].[__tableau_internal_object_id__].[cnt:10-Tableau-træningsdata;  EU Superstore(Orders).csv_E29046CA5F794221BED8C485DB4047E0:qk]' show-domain='false' show-null-ctrls='false' type='filter' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{6378AA1D-70D5-4D91-8953-0DDB8DE5FBBF}' />
+    </window>
+    <window class='worksheet' name='Sales+Profit/sub-cat'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+        <edge name='right'>
+          <strip size='160'>
+            <card param='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]' type='filter' />
+            <card pane-specification-id='0' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' type='color' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{33E805CB-1E81-4CA5-B7D8-76B6630D03B3}' />
+    </window>
+    <window class='worksheet' name='Sales+Profit/sub-cat|filter-cat'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+        <edge name='right'>
+          <strip size='160'>
+            <card mode='dropdown' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]' type='filter' />
+            <card pane-specification-id='0' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' type='color' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{6E81E6F3-8CE1-4B6F-AAB3-F67ED53AB48E}' />
+    </window>
+    <window class='worksheet' name='Quantity+profit/month(Aggr)'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+        <edge name='right'>
+          <strip size='160'>
+            <card pane-specification-id='0' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' type='color' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{0A65924B-6388-4D90-895A-DE5DA7C23810}' />
+    </window>
+    <window class='worksheet' name='Sales/month(trend)'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{CF052D8C-14F0-4D16-9201-340B1635CE48}' />
+    </window>
+    <window class='worksheet' name='sales+profit/month(Trend)'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+        <edge name='right'>
+          <strip size='160'>
+            <card mode='dropdown' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]' type='filter' />
+            <card pane-specification-id='1' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' type='color' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{67314B91-A969-434B-B432-E9A22896B6BD}' />
+    </window>
+    <window class='worksheet' name='Cost+profit/momth(trend)'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+        <edge name='right'>
+          <strip size='160'>
+            <card pane-specification-id='1' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' type='color' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{EF22F478-C620-4937-A5AB-A7A99A97B3A1}' />
+    </window>
+    <window class='worksheet' name='Sales+Profit/year(trend)'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+        <edge name='right'>
+          <strip size='160'>
+            <card mode='dropdown' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]' type='filter' />
+            <card pane-specification-id='2' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[:Measure Names]' type='color' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{63F4354C-68BC-47FF-8DDE-A8BDA9F9EC6A}' />
+    </window>
+    <window class='worksheet' name='Quantity+profit(map)'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+        <edge name='right'>
+          <strip size='160'>
+            <card pane-specification-id='0' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Discount:qk]' type='color' />
+            <card pane-specification-id='0' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Quantity:qk]' type='size' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{A423A961-6752-4D15-93FF-678B16E3F65D}' />
+    </window>
+    <window class='worksheet' name='Profit/cat+date(map)'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+        <edge name='right'>
+          <strip size='160'>
+            <card mode='dropdown' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]' type='filter' />
+            <card param='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Date:qk]' show-domain='false' show-null-ctrls='false' type='filter' />
+            <card pane-specification-id='0' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' type='color' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{EA0AC245-37F2-4E1B-8DE8-01BB8778A5B6}' />
+    </window>
+    <window class='worksheet' name='Product sales overview'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+            <card type='measures' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+        <edge name='right'>
+          <strip size='160'>
+            <card mode='dropdown' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[none:Category:nk]' type='filter' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{8090B1F2-2DAD-470D-872E-FD6D38696433}' />
+    </window>
+    <window class='worksheet' name='Sheet 12'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+        <edge name='right'>
+          <strip size='160'>
+            <card pane-specification-id='0' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' type='color' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{1B765A7B-9715-415A-8F29-9A87F95354B4}' />
+    </window>
+    <window class='worksheet' name='Sales/cat+subcat'>
+      <cards>
+        <edge name='left'>
+          <strip size='160'>
+            <card type='pages' />
+            <card type='filters' />
+            <card type='marks' />
+          </strip>
+        </edge>
+        <edge name='top'>
+          <strip size='2147483647'>
+            <card type='columns' />
+          </strip>
+          <strip size='2147483647'>
+            <card type='rows' />
+          </strip>
+          <strip size='31'>
+            <card type='title' />
+          </strip>
+        </edge>
+        <edge name='right'>
+          <strip size='160'>
+            <card pane-specification-id='0' param='[federated.18fqhyt04fhas81gpahls1e2pajx].[sum:Profit:qk]' type='color' />
+          </strip>
+        </edge>
+      </cards>
+      <simple-id uuid='{AC93066C-447E-468A-9418-578C69730863}' />
+    </window>
+    <window class='dashboard' name='Sales Overview'>
+      <viewpoints>
+        <viewpoint name='Product sales overview' />
+        <viewpoint name='Profit/cat+date(map)'>
+          <zoom type='entire-view' />
+        </viewpoint>
+        <viewpoint name='Sales/cat+subcat' />
+        <viewpoint name='Sales/month(trend)'>
+          <zoom type='entire-view' />
+        </viewpoint>
+      </viewpoints>
+      <active id='13' />
+      <simple-id uuid='{9DBD9161-DC0D-4F9E-BBC2-386E35947E2E}' />
+    </window>
+    <window class='dashboard' maximized='true' name='Dashboard 2'>
+      <viewpoints>
+        <viewpoint name='Product sales overview' />
+        <viewpoint name='Profit/cat+date(map)'>
+          <zoom type='entire-view' />
+        </viewpoint>
+        <viewpoint name='Sales/cat+subcat' />
+        <viewpoint name='Sales/month(trend)'>
+          <zoom type='entire-view' />
+        </viewpoint>
+      </viewpoints>
+      <active id='-1' />
+      <simple-id uuid='{F3171542-DD39-428C-AF21-6A248DE39DE8}' />
+    </window>
+  </windows>
+</workbook>
