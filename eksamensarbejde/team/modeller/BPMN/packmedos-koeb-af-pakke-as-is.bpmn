@@ -1,0 +1,409 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="Definitions_PackMedOs_ASIS"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="Camunda Modeler"
+                  exporterVersion="5.28.0"
+                  modeler:executionPlatform="Camunda Platform"
+                  modeler:executionPlatformVersion="7.22.0">
+  <bpmn:collaboration id="Collaboration_PackMedOs_ASIS">
+    <bpmn:participant id="Participant_Kunde" name="Kunde" />
+    <bpmn:participant id="Participant_PackMedOs" name="Pack Med Os" processRef="Process_PackMedOs_ASIS" />
+    <bpmn:messageFlow id="Flow_Msg_Ordre" name="Køb af pakke (Shopify)" sourceRef="Participant_Kunde" targetRef="StartEvent_OrdreModtaget" />
+    <bpmn:messageFlow id="Flow_Msg_LiveStream" name="Live-åbning (Twitch)" sourceRef="Task_AabnPakke" targetRef="Participant_Kunde" />
+    <bpmn:messageFlow id="Flow_Msg_PakkeSendt" name="Forsendelse sendt" sourceRef="Task_SendPakke" targetRef="Participant_Kunde" />
+  </bpmn:collaboration>
+
+  <bpmn:process id="Process_PackMedOs_ASIS" name="Køb og åbning af pakke (AS-IS)" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_PackMedOs">
+      <bpmn:lane id="Lane_Admin" name="Hjemmeside-admin">
+        <bpmn:flowNodeRef>StartEvent_OrdreModtaget</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_SkrivOrdre</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Streamer" name="Streamer">
+        <bpmn:flowNodeRef>Event_VentTilStream</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_StartStream</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_AabnPakke</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Hits_Split</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_SleeveHits</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Hits_Merge</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_IdentificerKort</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_LaegIZiplock</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Lager" name="Lager / operationsmanager">
+        <bpmn:flowNodeRef>Task_FindPakker</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gateway_Sendes</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_SendPakke</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_Sendt</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_LaegPaaLager</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>EndEvent_Lager</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+
+    <bpmn:startEvent id="StartEvent_OrdreModtaget" name="Ordre modtaget">
+      <bpmn:outgoing>Flow_1</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDef_Ordre" />
+    </bpmn:startEvent>
+
+    <bpmn:userTask id="Task_SkrivOrdre" name="Skriv ordre ind i åbningskø">
+      <bpmn:incoming>Flow_1</bpmn:incoming>
+      <bpmn:outgoing>Flow_2</bpmn:outgoing>
+      <bpmn:dataOutputAssociation id="DataAssoc_Shopify">
+        <bpmn:targetRef>DataStoreRef_Shopify</bpmn:targetRef>
+      </bpmn:dataOutputAssociation>
+    </bpmn:userTask>
+
+    <bpmn:dataStoreReference id="DataStoreRef_Shopify" name="Shopify / Åbningskø" />
+
+    <bpmn:manualTask id="Task_FindPakker" name="Find ordrens pakker klar og læg i pose">
+      <bpmn:incoming>Flow_2</bpmn:incoming>
+      <bpmn:outgoing>Flow_3</bpmn:outgoing>
+    </bpmn:manualTask>
+
+    <bpmn:intermediateCatchEvent id="Event_VentTilStream" name="Vent til næste stream">
+      <bpmn:incoming>Flow_3</bpmn:incoming>
+      <bpmn:outgoing>Flow_4</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="TimerEventDef_Stream" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:userTask id="Task_StartStream" name="Start stream på Twitch">
+      <bpmn:incoming>Flow_4</bpmn:incoming>
+      <bpmn:outgoing>Flow_5</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:manualTask id="Task_AabnPakke" name="Åbn pakke live fra ordre">
+      <bpmn:incoming>Flow_5</bpmn:incoming>
+      <bpmn:outgoing>Flow_6</bpmn:outgoing>
+    </bpmn:manualTask>
+
+    <bpmn:exclusiveGateway id="Gateway_Hits_Split" name="Er der hits i pakken?">
+      <bpmn:incoming>Flow_6</bpmn:incoming>
+      <bpmn:outgoing>Flow_Hits_Ja</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Hits_Nej</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:manualTask id="Task_SleeveHits" name="Sleeve hits">
+      <bpmn:incoming>Flow_Hits_Ja</bpmn:incoming>
+      <bpmn:outgoing>Flow_7</bpmn:outgoing>
+    </bpmn:manualTask>
+
+    <bpmn:exclusiveGateway id="Gateway_Hits_Merge">
+      <bpmn:incoming>Flow_7</bpmn:incoming>
+      <bpmn:incoming>Flow_Hits_Nej</bpmn:incoming>
+      <bpmn:outgoing>Flow_8</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:manualTask id="Task_IdentificerKort" name="⚡ Identificér, vurder og upload kort manuelt">
+      <bpmn:incoming>Flow_8</bpmn:incoming>
+      <bpmn:outgoing>Flow_9</bpmn:outgoing>
+    </bpmn:manualTask>
+
+    <bpmn:manualTask id="Task_LaegIZiplock" name="Læg kort i ziplock-pose">
+      <bpmn:incoming>Flow_9</bpmn:incoming>
+      <bpmn:outgoing>Flow_10</bpmn:outgoing>
+    </bpmn:manualTask>
+
+    <bpmn:exclusiveGateway id="Gateway_Sendes" name="Vil kunden have det sendt?">
+      <bpmn:incoming>Flow_10</bpmn:incoming>
+      <bpmn:outgoing>Flow_Send_Ja</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Send_Nej</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:manualTask id="Task_SendPakke" name="Pak og send forsendelse">
+      <bpmn:incoming>Flow_Send_Ja</bpmn:incoming>
+      <bpmn:outgoing>Flow_11</bpmn:outgoing>
+    </bpmn:manualTask>
+
+    <bpmn:endEvent id="EndEvent_Sendt" name="Pakke sendt til kunde">
+      <bpmn:incoming>Flow_11</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:manualTask id="Task_LaegPaaLager" name="⚡ Læg pose på fysisk lager">
+      <bpmn:incoming>Flow_Send_Nej</bpmn:incoming>
+      <bpmn:outgoing>Flow_12</bpmn:outgoing>
+    </bpmn:manualTask>
+
+    <bpmn:endEvent id="EndEvent_Lager" name="Kort opbevaret på lager (Saml til bunke)">
+      <bpmn:incoming>Flow_12</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="StartEvent_OrdreModtaget" targetRef="Task_SkrivOrdre" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Task_SkrivOrdre" targetRef="Task_FindPakker" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="Task_FindPakker" targetRef="Event_VentTilStream" />
+    <bpmn:sequenceFlow id="Flow_4" sourceRef="Event_VentTilStream" targetRef="Task_StartStream" />
+    <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_StartStream" targetRef="Task_AabnPakke" />
+    <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_AabnPakke" targetRef="Gateway_Hits_Split" />
+    <bpmn:sequenceFlow id="Flow_Hits_Ja" name="Ja (~25%)" sourceRef="Gateway_Hits_Split" targetRef="Task_SleeveHits" />
+    <bpmn:sequenceFlow id="Flow_Hits_Nej" name="Nej (~75%)" sourceRef="Gateway_Hits_Split" targetRef="Gateway_Hits_Merge" />
+    <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_SleeveHits" targetRef="Gateway_Hits_Merge" />
+    <bpmn:sequenceFlow id="Flow_8" sourceRef="Gateway_Hits_Merge" targetRef="Task_IdentificerKort" />
+    <bpmn:sequenceFlow id="Flow_9" sourceRef="Task_IdentificerKort" targetRef="Task_LaegIZiplock" />
+    <bpmn:sequenceFlow id="Flow_10" sourceRef="Task_LaegIZiplock" targetRef="Gateway_Sendes" />
+    <bpmn:sequenceFlow id="Flow_Send_Ja" name="Ja (~20%)" sourceRef="Gateway_Sendes" targetRef="Task_SendPakke" />
+    <bpmn:sequenceFlow id="Flow_Send_Nej" name="Nej (~80%)" sourceRef="Gateway_Sendes" targetRef="Task_LaegPaaLager" />
+    <bpmn:sequenceFlow id="Flow_11" sourceRef="Task_SendPakke" targetRef="EndEvent_Sendt" />
+    <bpmn:sequenceFlow id="Flow_12" sourceRef="Task_LaegPaaLager" targetRef="EndEvent_Lager" />
+
+    <bpmn:textAnnotation id="TextAnnotation_Flaskehals">
+      <bpmn:text>⚡ Flaskehals (Waste): Tidskrævende manuel identifikation, vurdering og upload uden samlet digitalt system.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Assoc_Flaskehals" sourceRef="Task_IdentificerKort" targetRef="TextAnnotation_Flaskehals" />
+
+    <bpmn:textAnnotation id="TextAnnotation_Lager">
+      <bpmn:text>⚡ Intet digitalt kortlager — risiko for fejlplacering og manglende kundeoverblik.</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Assoc_Lager" sourceRef="Task_LaegPaaLager" targetRef="TextAnnotation_Lager" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_PackMedOs_ASIS">
+    <bpmndi:BPMNPlane id="BPMNPlane_PackMedOs_ASIS" bpmnElement="Collaboration_PackMedOs_ASIS">
+      <!-- External Pool: Kunde -->
+      <bpmndi:BPMNShape id="Participant_Kunde_di" bpmnElement="Participant_Kunde" isHorizontal="true">
+        <dc:Bounds x="160" y="60" width="1840" height="70" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+
+      <!-- Internal Pool: Pack Med Os -->
+      <bpmndi:BPMNShape id="Participant_PackMedOs_di" bpmnElement="Participant_PackMedOs" isHorizontal="true">
+        <dc:Bounds x="160" y="190" width="1840" height="690" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+
+      <!-- Lanes -->
+      <bpmndi:BPMNShape id="Lane_Admin_di" bpmnElement="Lane_Admin" isHorizontal="true">
+        <dc:Bounds x="190" y="190" width="1810" height="180" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Streamer_di" bpmnElement="Lane_Streamer" isHorizontal="true">
+        <dc:Bounds x="190" y="370" width="1810" height="220" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Lager_di" bpmnElement="Lane_Lager" isHorizontal="true">
+        <dc:Bounds x="190" y="590" width="1810" height="290" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+
+      <!-- Lane 1 Shapes -->
+      <bpmndi:BPMNShape id="StartEvent_OrdreModtaget_di" bpmnElement="StartEvent_OrdreModtaget">
+        <dc:Bounds x="242" y="262" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="221" y="305" width="78" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SkrivOrdre_di" bpmnElement="Task_SkrivOrdre">
+        <dc:Bounds x="330" y="240" width="110" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="DataStoreRef_Shopify_di" bpmnElement="DataStoreRef_Shopify">
+        <dc:Bounds x="490" y="255" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="488" y="312" width="54" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Flaskehals_di" bpmnElement="TextAnnotation_Flaskehals">
+        <dc:Bounds x="1270" y="235" width="200" height="70" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+
+      <!-- Lane 2 Shapes -->
+      <bpmndi:BPMNShape id="Event_VentTilStream_di" bpmnElement="Event_VentTilStream">
+        <dc:Bounds x="612" y="442" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="596" y="485" width="68" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_StartStream_di" bpmnElement="Task_StartStream">
+        <dc:Bounds x="690" y="420" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_AabnPakke_di" bpmnElement="Task_AabnPakke">
+        <dc:Bounds x="830" y="420" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Hits_Split_di" bpmnElement="Gateway_Hits_Split" isMarkerVisible="true">
+        <dc:Bounds x="975" y="435" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="970" y="400" width="60" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SleeveHits_di" bpmnElement="Task_SleeveHits">
+        <dc:Bounds x="1080" y="420" width="100" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Hits_Merge_di" bpmnElement="Gateway_Hits_Merge" isMarkerVisible="true">
+        <dc:Bounds x="1220" y="435" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_IdentificerKort_di" bpmnElement="Task_IdentificerKort">
+        <dc:Bounds x="1310" y="420" width="120" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_LaegIZiplock_di" bpmnElement="Task_LaegIZiplock">
+        <dc:Bounds x="1470" y="420" width="110" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+
+      <!-- Lane 3 Shapes -->
+      <bpmndi:BPMNShape id="Task_FindPakker_di" bpmnElement="Task_FindPakker">
+        <dc:Bounds x="440" y="625" width="120" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_Sendes_di" bpmnElement="Gateway_Sendes" isMarkerVisible="true">
+        <dc:Bounds x="1595" y="680" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1532" y="646" width="80" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_SendPakke_di" bpmnElement="Task_SendPakke">
+        <dc:Bounds x="1700" y="605" width="110" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_Sendt_di" bpmnElement="EndEvent_Sendt">
+        <dc:Bounds x="1892" y="627" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1873" y="670" width="74" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_LaegPaaLager_di" bpmnElement="Task_LaegPaaLager">
+        <dc:Bounds x="1700" y="725" width="110" height="80" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_Lager_di" bpmnElement="EndEvent_Lager">
+        <dc:Bounds x="1892" y="747" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1867" y="790" width="86" height="40" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_Lager_di" bpmnElement="TextAnnotation_Lager">
+        <dc:Bounds x="1635" y="822" width="240" height="46" />
+        <bpmndi:BPMNLabel />
+      </bpmndi:BPMNShape>
+
+      <!-- Sequence Flows -->
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="278" y="280" />
+        <di:waypoint x="330" y="280" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="DataAssoc_Shopify_di" bpmnElement="DataAssoc_Shopify">
+        <di:waypoint x="440" y="280" />
+        <di:waypoint x="490" y="280" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="385" y="320" />
+        <di:waypoint x="385" y="665" />
+        <di:waypoint x="440" y="665" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="560" y="665" />
+        <di:waypoint x="585" y="665" />
+        <di:waypoint x="585" y="460" />
+        <di:waypoint x="612" y="460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_4_di" bpmnElement="Flow_4">
+        <di:waypoint x="648" y="460" />
+        <di:waypoint x="690" y="460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_5_di" bpmnElement="Flow_5">
+        <di:waypoint x="790" y="460" />
+        <di:waypoint x="830" y="460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_6_di" bpmnElement="Flow_6">
+        <di:waypoint x="930" y="460" />
+        <di:waypoint x="975" y="460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Hits_Ja_di" bpmnElement="Flow_Hits_Ja">
+        <di:waypoint x="1025" y="460" />
+        <di:waypoint x="1080" y="460" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1027" y="442" width="50" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Hits_Nej_di" bpmnElement="Flow_Hits_Nej">
+        <di:waypoint x="1000" y="485" />
+        <di:waypoint x="1000" y="545" />
+        <di:waypoint x="1245" y="545" />
+        <di:waypoint x="1245" y="485" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1095" y="527" width="56" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_7_di" bpmnElement="Flow_7">
+        <di:waypoint x="1180" y="460" />
+        <di:waypoint x="1220" y="460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_8_di" bpmnElement="Flow_8">
+        <di:waypoint x="1270" y="460" />
+        <di:waypoint x="1310" y="460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_9_di" bpmnElement="Flow_9">
+        <di:waypoint x="1430" y="460" />
+        <di:waypoint x="1470" y="460" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_10_di" bpmnElement="Flow_10">
+        <di:waypoint x="1525" y="500" />
+        <di:waypoint x="1525" y="705" />
+        <di:waypoint x="1595" y="705" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Send_Ja_di" bpmnElement="Flow_Send_Ja">
+        <di:waypoint x="1620" y="680" />
+        <di:waypoint x="1620" y="645" />
+        <di:waypoint x="1700" y="645" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1632" y="627" width="50" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Send_Nej_di" bpmnElement="Flow_Send_Nej">
+        <di:waypoint x="1620" y="730" />
+        <di:waypoint x="1620" y="765" />
+        <di:waypoint x="1700" y="765" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1630" y="747" width="56" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_11_di" bpmnElement="Flow_11">
+        <di:waypoint x="1810" y="645" />
+        <di:waypoint x="1892" y="645" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_12_di" bpmnElement="Flow_12">
+        <di:waypoint x="1810" y="765" />
+        <di:waypoint x="1892" y="765" />
+      </bpmndi:BPMNEdge>
+
+      <!-- Associations -->
+      <bpmndi:BPMNEdge id="Assoc_Flaskehals_di" bpmnElement="Assoc_Flaskehals">
+        <di:waypoint x="1370" y="420" />
+        <di:waypoint x="1370" y="305" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Assoc_Lager_di" bpmnElement="Assoc_Lager">
+        <di:waypoint x="1755" y="805" />
+        <di:waypoint x="1755" y="822" />
+      </bpmndi:BPMNEdge>
+
+      <!-- Message Flows -->
+      <bpmndi:BPMNEdge id="Flow_Msg_Ordre_di" bpmnElement="Flow_Msg_Ordre">
+        <di:waypoint x="260" y="130" />
+        <di:waypoint x="260" y="262" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="268" y="150" width="84" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Msg_LiveStream_di" bpmnElement="Flow_Msg_LiveStream">
+        <di:waypoint x="880" y="420" />
+        <di:waypoint x="880" y="130" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="888" y="150" width="84" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Msg_PakkeSendt_di" bpmnElement="Flow_Msg_PakkeSendt">
+        <di:waypoint x="1755" y="605" />
+        <di:waypoint x="1755" y="130" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1763" y="150" width="88" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
