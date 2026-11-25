@@ -1,9 +1,19 @@
-# Projektgrundlag og Eksamensplan — Pack Med Os (3. semester ITAR)
+# Projektgrundlag og Eksamensplan — PackMedOs (3. semester ITAR)
 
-> **Case-virksomhed:** **Pack Med Os** (Jonas / *AmaZimA* og Lars) — livestream "rip and ship" af Pokémon-kort på Twitch  
+> **Case-virksomhed:** **PackMedOs (Pack Med Os)** (Jonas / *AmaZimA* og Lars) — livestream "rip and ship" af Pokémon-kort på Twitch  
 > **Gruppe:** Elliot, Rosalina, Sebastian og Oscar  
 > **Afleveringsfrist:** **Onsdag d. 16. december 2026 kl. 12:00 i Wiseflow** *(OBS: På første møde blev 18/12 nævnt — ret dette over for Jonas og Lars ved næste kontakt!)*  
 > **Formelt omfang:** Maks. **30 normalsider** (à 2.400 anslag) ekskl. forside, indholdsfortegnelse, litteraturliste, referencer og bilag + offentligt/tilgængeligt **GitHub-repository** med kode, `docker-compose.yml` og GitHub Spec Kit-filer.
+
+---
+
+## Casebeskrivelse
+
+I dette projekt samarbejder vi med den mindre danske virksomhed PackMedOs ("Pack Med Os"), der drives af Jonas og Lars som et hobbyprojekt, hvor overskuddet geninvesteres i virksomheden. Forretningsmodellen bygger på *rip and ship*-konceptet: Kunder køber Pokémon-kortpakker via `packmedos.dk`, hvorefter pakkerne altid åbnes live på Twitch.tv (typisk mandag og torsdag samt fredag i ulige uger). Efter åbningen vælger mange kunder at samle til bunke, hvor PackMedOs opbevarer kortene fysisk i mærkede ziplock-poser og kundekasser, indtil kunden køber fragt.
+
+Konceptet udgør et nichemarked i Danmark med få lokale konkurrenter (ca. seks danske aktører samt internationale platforme). PackMedOs differentierer sig ikke på laveste pris, men gennem et bredt udvalg, to værter med tæt ping-pong, åbenhed om driften og et stærkt, aktivt community omkring deres streams på Twitch og Discord.
+
+Salg og checkout håndteres via en Shopify-webshop, og ordrerne vises automatisk i en streamkø i OBS. Når pakken er åbnet, er der dog ikke noget samlet digitalt system til virksomhedens egne og kundernes åbnede kort: Hver kundes kort ligger i en håndmærket pose i en kasse på reolen, og ejerne ved hverken, hvor mange kort eller kunder de har på lager. For at undgå fejl dobbelttjekkes kortene manuelt mange gange. Manglen på et digitalt kortlager giver dermed manglende overblik, ekstra manuel kontrol, besværliggør uformel byttehandel på Discord og bremser ambitionen om digitale kundeporteføljer og opkøb af kort for *store credit*. Projektet fokuserer derfor på et MVP, der digitaliserer det interne kortlager, kan spille sammen med OBS og udstiller et API til kundeporteføljer. Casen er valgt, fordi disse interne proces-, data- og integrationsudfordringer naturligt binder projektets tre fagområder sammen: forretningsdesign og analytics, systemudvikling samt softwarearkitektur og IT-infrastruktur.
 
 ---
 
