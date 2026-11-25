@@ -1,46 +1,43 @@
-# Diskussion om kort‑bytte, community‑vækst og kommende demo
+# Opsummering af ekspertinterview – Pack Med Os
 
-Mødet gik primært på, hvordan data om kort‑bytte skal indsamles i realtid, muligheden for at opkøbe kort og give kredit, samt hvordan community‑et kan vokse trods stigende omkostninger. Der blev også drøftet finansiering via donationer/subscriptions, og der blev aftalt at afholde en demo‑præsentation på en kommende torsdag.
+Interviewet dækkede virksomhedens roller, daglige arbejdsgange (AS-IS), nuværende systemlandskab, data/overblik samt fremtidige muligheder som bytte/store credit og kortgenkendelse. Nedenfor er både de rettede punkter fra den automatiske mødeopsummering og de væsentligste eksamensrelevante pointer fra transskription og interviewnoter.
 
-## Real‑time dataindsamling
-- Lars understregede, at data skal registreres i det øjeblik, brugerne bytter eller foretager handlinger, så systemet altid er opdateret.  
-- **Decision:** Implementering af et API (kartmærke‑api eller price‑sharing.com) til løbende dataindsamling.
+## 1. Virksomhed, roller og forretningsmodel (AS-IS)
+- **Hobbyprojekt uden lønudtag:** Jonas (*AmaZimA*) og Lars driver Pack Med Os som et hobbyprojekt — alt overskud geninvesteres i virksomheden/lageret.
+- **Rollefordeling:** Jonas står for SoMe, content og stream-optimering; Lars står for indkøb, regnskab og revisor; begge er streamværter og har community-moderatorer tilknyttet.
+- **Streamfrekvens & volumen:** Streamer 1–2 timer mandag og torsdag (samt fredag i ulige uger). En stor dag er ca. 17 pakker; de ønsker ikke at skalere meget større eller streame mere pga. hovedpine.
+- **Differentiering:** Skiller sig ud fra ca. 6 danske konkurrenter, Whatnot og Cardmarket ved at være 2 værter (ping-pong med hinanden og chatten), åbenhed om ikke at trække løn ud, største sortiment, Instagram-stories og egne koncepter som *packpot*.
 
-## Opkøb af kort og kredit‑system
-- Jonas (AmaZimA) foreslog, at i stedet for at lade brugerne bytte kort, kan virksomheden opkøbe kort og give brugerne en større kredit.  
-- Diskussion om, hvorvidt dette vil reducere antallet af gentagne bytter og lette processen for brugerne.  
-- **Decision:** Undersøge muligheden for et opkøbs‑og‑kredit‑program.
+## 2. AS-IS proces, lager og uformel byttehandel
+- **Flow:** Kunden ser stream → køber på hjemmesiden (`Shopify`) → vælger evt. live mellem flere af samme pakke → navn skrives på pose → pakke åbnes → kort lægges i ziplock med kundenavn (fornavn + forbogstav pga. GDPR), Twitch-brugernavn og ordrenummer → opbevares alfabetisk i Billy-reol og plastikkasser (hver kunde har egen kasse) → fragt købes på hjemmesiden → sendes i papkasse med bobleplast (sleeves / toploader til særlige kort).
+- **Lager & fejlhåndtering:** Intet digitalt lager i dag. De dobbelttjekker manuelt mange gange for at undgå fejl; kunderne kan ikke selv se deres beholdning i dag. Omkring 7/10 kort er under 10 øre værd (kunder kan live i chatten vælge at donere kort til Julemærkehjemmet/Hjerteforeningen). Bruger ca. 20 min. efter stream på sortering/opslag.
+- **Uformel byttehandel på Discord:** Kunder ved til dels, hvad de har liggende, skriver sammen på Discord og beder derefter Lars/Jonas live i stream-chatten om at lægge et trukket kort over i en anden kundes bunke/ordre.
 
-## Community‑udvikling og indhold
-- Jonas fremhævede ønsket om at udvide community‑et og skabe mere indhold, fx via Instagram‑historier og “ribbon‑chips”.  
-- Der blev nævnt, at de ønsker at motivere brugerne til at købe park‑kort i stedet for at bruge penge på “sops”.
+## 3. Systemer, integrationer og krav
+- **Nuværende systemlandskab:** `OBS`, `Shopify` (valgt fordi det er mest populært og nemmest, altid åbent under stream), landing page, `e-conomic`, `IEX` (`iix`), samt `shaft` (køsystem bygget af en ven, hvor overlay forsvinder, når ordren er klargjort).
+- **Tekniske krav & konventioner:** Eneste hårde krav til et nyt system er, at det kan **arbejde sammen med OBS**. Af hensyn til GDPR bruges kun **fornavn og forbogstav** på poser/mærkning.
+- **Data og overblik:** De følger ikke aktivt KPI'er og **ønsker ikke et salgs-/KPI-dashboard**, da det skal handle om hygge og ikke skabe stress over tal. Et **anonymiseret ordreudtræk** fra Shopify kan godt lade sig gøre.
 
-## Finansielle udfordringer
-- Lars beskrev stigende udgifter (husleje, kontor) og en vækst i månedlige omkostninger fra 300 kr. til omkring 2000 kr.  
-- Diskussion om, hvordan donationer og Twitch‑subscriptions kan bidrage til økonomien, men ingen konkret beslutning blev truffet.
+## 4. Økonomi, Twitch-subs og kortgenkendelse (Make-or-buy)
+- **Omkostninger:** Husleje/kontor og gebyrer er de største omkostninger. **e-conomic** er steget fra ca. 300 kr./md. til ca. **2.000 kr./md.** pga. mange ordrer/transaktioner.
+- **Twitch-subs og donationer:** Ud af 100 kr. i Twitch-subs/donationer er der efter Twitchs andel og skat kun ca. **10 kr.** tilbage. Alt fra Twitch bruges derfor på **giveaways** (fx *Marbles* og juletiltag). De har ca. 40 subs (har tidligere haft 200) og foretrækker, at folk køber **pakker** i shoppen frem for subs.
+- **Kortgenkendelse (~400 kr./md.):** De har **ikke** købt det og ønsker det ikke, når man kan udvikle det selv — 400 kr./md. er for dyrt i forhold til deres øvrige basisomkostninger/husleje.
 
-## Donationer og Twitch‑subscriptions
-- Elliot spurgte om mulighederne for at indsamle donationer og abonnementer på Twitch.  
-- Jonas svarede, at de foretrækker at brugerne køber park‑kort i stedet for at give “sops”.
+## 5. Fremtid: Store credit vs. byttegebyr (LEAP)
+- Jonas vurderer, at **opkøb af kunders kort mod store credit** (for derefter selv at videresælge kortene) giver mere mening end et P2P-byttesystem med gebyr (10 % af et 20 kr.-kort giver næsten ingenting, og der forventes ikke mange direkte bytter).
+- Lars understregede, at kortværdier svinger konstant, så ved evt. bytte/opkøb skal prisen hentes i det øjeblik handlen foregår via et opdateret API (fx **Cardmarket API** eller **PriceCharting**).
 
-## Planlagt demo‑præsentation
-- Elliot foreslog at vise et prototype‑udkast på en torsdag.  
-- **Decision:** Afholde en demo‑præsentation på en torsdag (forslået den 12.) for at vise den aktuelle udvikling.
-
-## Oprettelse af Q&A‑kanal
-- Elliot foreslog at oprette en kanal (navngivet “Christian Ansers”) til løbende spørgsmål fra community‑et.  
-- **Decision:** Kanal oprettes, så spørgsmål kan stilles og besvares asynkront.
-
-## Kommunikation og opfølgning
-- Elliot tilbød at kontakte Jonas privat på Messenger for at følge op på ubesvarede spørgsmål.  
+## 6. Scope-afstemning, demo og opfølgning
+- **MVP-afgrænsning:** Elliot afstemte forventninger med Jonas og Lars om, at eksamensgruppen bygger en **MVP** (digitalisering af kortlager + kundeportefølje/overblik over egne kort), som deres eksterne udvikler senere kan integrere med resten af deres setup.
+- **Planlagt demo:** Aftalt til at vise et udkast/prototype **torsdag d. 3.** (december), da de alligevel er på kontoret for at streame torsdag (fredag har Lars børn).
+- **Q&A-kanal og opfølgning:** Gruppen bruger Discord-kanalen **Questions and Answers** til løbende opklarende spørgsmål mellem gruppen og Jonas/Lars, så man undgår for mange møder. Elliot må gerne **poke Jonas privat på Messenger**, hvis spørgsmål ligger ubesvarede, da han ikke tjekker Discord hele tiden.
 
 ## Action Items
-- **Elliot** — kontakte Jonas på Messenger for at følge op på eventuelle ubesvarede spørgsmål.  
-- **Elliot** — arrangere og afholde demo‑præsentation på en torsdag (forslået den 12.).  
-- **Jonas** — undersøge og udarbejde et forslag til opkøbs‑og‑kredit‑program for kort.  
-- **Teamet** — oprette Q&A‑kanalen “Christian Ansers” og informere community‑et om dens formål.  
+- **Elliot / Teamet** — stille løbende opklarende spørgsmål i Discord-kanalen *Questions and Answers* og poke Jonas på Messenger ved behov.
+- **Elliot / Teamet** — forberede og afholde demo/udkast-fremvisning **torsdag d. 3. december**.
+- **Teamet** — indhente anonymiseret ordreudtræk fra Shopify (hvis relevant til test/analyse).
 
 ## Open Questions
-- Hvor præcis skal grænsen for kredit‑beløb sættes ved opkøb af kort?  
-- Hvilken konkret model for donationer/subscriptions vil være mest effektiv for virksomheden?  
-- Hvornår kan den nye real‑time data‑API implementeres fuldt ud?
+- Hvor går den konkrete grænse for MVP'ens integration op mod deres eksterne udviklers arbejde?
+- Hvordan og i hvilket format udtrækkes anonymiserede ordredata fra Shopify til test/analyse?
+- Hvordan skal evt. OBS-integration (fx visning af seneste træk) fungere teknisk?
