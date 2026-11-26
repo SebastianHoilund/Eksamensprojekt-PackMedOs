@@ -124,7 +124,7 @@
       <bpmn:outgoing>Flow_C_WatchNo</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
-    <bpmn:userTask id="Task_WatchStream" name="Watch pack opening on twitch.tv/Packmedos">
+    <bpmn:userTask id="Task_WatchStream" name="Watch Twitch stream (pick pack, donate bulk, or trade via Discord)">
       <bpmn:incoming>Flow_C_WatchYes</bpmn:incoming>
       <bpmn:outgoing>Flow_C_WatchDone</bpmn:outgoing>
     </bpmn:userTask>
@@ -233,7 +233,7 @@
         <bpmn:flowNodeRef>EndEvent_CheckoutAbandoned_PM</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>Task_CreateOrderConfirm</bpmn:flowNodeRef>
       </bpmn:lane>
-      <bpmn:lane id="Lane_Ops" name="Operations &amp; Live Stream (Jonas &amp; Lars / Twitch)">
+      <bpmn:lane id="Lane_Ops" name="Operations &amp; Live Stream (Jonas &amp; Lars / Twitch / OBS &amp; shaft)">
         <bpmn:flowNodeRef>Task_ReservePack</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>Event_WaitStream</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>Task_OpenPackLive</bpmn:flowNodeRef>
@@ -303,7 +303,7 @@
     </bpmn:serviceTask>
 
     <!-- Lane 2C: Operations & Live Stream -->
-    <bpmn:userTask id="Task_ReservePack" name="Reserve pack(s) in customer's name">
+    <bpmn:userTask id="Task_ReservePack" name="Monitor Shopify &amp; shaft OBS queue; label bag (first name + initial)">
       <bpmn:incoming>Flow_PM_08</bpmn:incoming>
       <bpmn:outgoing>Flow_PM_09</bpmn:outgoing>
     </bpmn:userTask>
@@ -314,7 +314,7 @@
       <bpmn:timerEventDefinition id="TimerEventDef_Stream" />
     </bpmn:intermediateCatchEvent>
 
-    <bpmn:manualTask id="Task_OpenPackLive" name="Open pack LIVE on twitch.tv/Packmedos">
+    <bpmn:manualTask id="Task_OpenPackLive" name="Open pack LIVE on Twitch (pack pick &amp; optional charity bulk donation)">
       <bpmn:incoming>Flow_PM_10</bpmn:incoming>
       <bpmn:outgoing>Flow_PM_11</bpmn:outgoing>
     </bpmn:manualTask>
@@ -325,7 +325,7 @@
       <bpmn:outgoing>Flow_PM_ShipYes</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
-    <bpmn:manualTask id="Task_StoreCards" name="Store opened cards indefinitely (Saml til bunke)">
+    <bpmn:manualTask id="Task_StoreCards" name="Store in ziplock (name, Twitch, order#) in Billy-reol &amp; customer box">
       <bpmn:incoming>Flow_PM_ShipNo</bpmn:incoming>
       <bpmn:outgoing>Flow_PM_12</bpmn:outgoing>
     </bpmn:manualTask>
@@ -334,7 +334,7 @@
       <bpmn:incoming>Flow_PM_12</bpmn:incoming>
     </bpmn:endEvent>
 
-    <bpmn:manualTask id="Task_ProtectPack" name="Sleeve, protect &amp; pack all cards">
+    <bpmn:manualTask id="Task_ProtectPack" name="Pack in box with bubble wrap (sleeves / toploaders for hits)">
       <bpmn:incoming>Flow_PM_ShipYes</bpmn:incoming>
       <bpmn:outgoing>Flow_PM_13</bpmn:outgoing>
     </bpmn:manualTask>
@@ -392,7 +392,7 @@
     <bpmn:association id="Association_ShippingGap" sourceRef="Task_FetchDelivery" targetRef="TextAnnotation_ShippingGap" />
 
     <bpmn:textAnnotation id="TextAnnotation_TwitchGap">
-      <bpmn:text>AS-IS Gap: No Twitch username field in cart or checkout. Schedule: Mon &amp; Thu 17:00; Fri 18:30 (even weeks).</bpmn:text>
+      <bpmn:text>AS-IS Gaps &amp; Schedule: No Twitch username field in checkout. Schedule: Mon &amp; Thu (1-2h), Fri in odd weeks. Uses 'shaft' OBS queue; no digital inventory (ziplock + Billy-reol/boxes); informal Discord trades moved manually.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Association_TwitchGap" sourceRef="Task_OpenPackLive" targetRef="TextAnnotation_TwitchGap" />
   </bpmn:process>
@@ -720,7 +720,7 @@
         <dc:Bounds x="1310" y="742" width="245" height="68" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Shape_TextAnnotation_TwitchGap" bpmnElement="TextAnnotation_TwitchGap">
-        <dc:Bounds x="1975" y="990" width="235" height="68" />
+        <dc:Bounds x="1950" y="980" width="285" height="90" />
       </bpmndi:BPMNShape>
 
       <!-- ==================== EXTERNAL PROVIDERS SHAPES ==================== -->
