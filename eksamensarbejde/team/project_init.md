@@ -13,7 +13,60 @@ I dette projekt samarbejder vi med den mindre danske virksomhed PackMedOs ("Pack
 
 Konceptet udgør et nichemarked i Danmark med få lokale konkurrenter (ca. seks danske aktører samt internationale platforme). PackMedOs differentierer sig ikke på laveste pris, men gennem et bredt udvalg, to værter med tæt ping-pong, åbenhed om driften og et stærkt, aktivt community omkring deres streams på Twitch og Discord.
 
-Salg og checkout håndteres via en Shopify-webshop, og ordrerne vises automatisk i en streamkø i OBS. Når pakken er åbnet, er der dog ikke noget samlet digitalt system til virksomhedens egne og kundernes åbnede kort: Hver kundes kort ligger i en håndmærket pose i en kasse på reolen, og ejerne ved hverken, hvor mange kort eller kunder de har på lager. For at undgå fejl dobbelttjekkes kortene manuelt mange gange. Manglen på et digitalt kortlager giver dermed manglende overblik, ekstra manuel kontrol, besværliggør uformel byttehandel på Discord og bremser ambitionen om digitale kundeporteføljer og opkøb af kort for *store credit*. Projektet fokuserer derfor på et MVP, der digitaliserer det interne kortlager, kan spille sammen med OBS og udstiller et API til kundeporteføljer. Casen er valgt, fordi disse interne proces-, data- og integrationsudfordringer naturligt binder projektets tre fagområder sammen: forretningsdesign og analytics, systemudvikling samt softwarearkitektur og IT-infrastruktur.
+Salg og checkout håndteres via en Shopify-webshop, og ordrerne vises automatisk i en streamkø i OBS. Når pakken er åbnet, er der dog ikke noget samlet digitalt system til virksomhedens egne og kundernes åbnede kort: Hver kundes kort ligger i en håndmærket pose i en kasse på reolen, og ejerne ved hverken, hvor mange kort eller kunder de har på lager. For at undgå fejl dobbelttjekkes kortene manuelt mange gange. Manglen på et digitalt kortlager giver dermed manglende overblik, ekstra manuel kontrol, besværliggør uformel byttehandel på Discord og bremser ambitionen om digitale kundeporteføljer og opkøb af kort for *store credit*. Projektet fokuserer derfor på et MVP, der digitaliserer det interne kortlager, kan spille sammen med OBS, udforsker kortgenkendelse som et lokalt værktøj (da ejerne fravælger betalte abonnementstjenester) og udstiller et API til kundeporteføljer. Casen er valgt, fordi disse interne proces-, data- og integrationsudfordringer naturligt binder projektets tre fagområder sammen: forretningsdesign og analytics, systemudvikling samt softwarearkitektur og IT-infrastruktur.
+
+---
+
+## Problemformulering
+
+### Problemfelt
+PackMedOs sælger Pokémon-kortpakker via deres Shopify-webshop og åbner dem live på Twitch. De fleste kunder vælger at få kortene opbevaret, indtil de køber fragt. Salg og ordrekø (`shaft` i OBS) er digitaliseret, men når pakken er åbnet, findes der intet digitalt system til kortene. Kortene ligger i håndmærkede poser (fornavn og forbogstav pga. GDPR, Twitch-brugernavn og ordrenummer) i kundekasser på en reol, og ejerne ved hverken, hvor mange kort eller kunder de har på lager. For at undgå fejl dobbelttjekkes kortene gentagne gange. Manglen på et digitalt kortlager giver derfor manglende overblik og ekstra manuel kontrol, besværliggør uformel byttehandel på Discord og bremser samtidig ejernes ambition om digitale kundeporteføljer og opkøb af kort for *store credit*.
+
+### Hovedspørgsmål
+Hvordan kan PackMedOs gennem et digitalt kortlager, der registrerer de åbnede kort på kunde og ordre under streamen, få overblik over deres lager og reducere manuel mærkning og kontrol, og samtidig skabe grundlag for et fremtidigt byttesystem og opkøb af kort for *store credit*?
+
+### Underspørgsmål (samt metoder)
+1. **Hvordan ser PackMedOs' nuværende forretningsmodel og omverden ud, og hvilke strategiske muligheder giver et digitalt kortlager?**  
+   *(Forretningsdesign: omverdensanalyse, SWOT/TOWS, BMC AS-IS/TO-BE, VPC)*
+2. **Hvordan forløber processen fra køb af pakke til opbevaring og forsendelse i dag, og hvor opstår der spild og manglende overblik?**  
+   *(Forretningsdesign: SIPOC, BPMN AS-IS, waste, digital modenhed)*
+3. **Hvordan kan en IT-understøttet TO-BE-proces se ud, og hvilke gaps skal lukkes for at nå dertil?**  
+   *(Forretningsdesign: BPMN TO-BE, gap-analyse)*
+4. **Hvilke touchpoints og pains oplever streamerne under registreringen af kort og den lageransvarlige i håndteringen af lageret, og hvordan kan de forbedres?**  
+   *(Systemudvikling: brugerrejse)*
+5. **Hvilke arkitekturbeslutninger, grænseflader og konventioner har PackMedOs i dag (`Shopify`, `IEX` / `e-conomic`, `OBS` og køsystemet `shaft`), og hvordan skal løsningen integreres med dem?**  
+   *(Softwarearkitektur)*
+6. **Hvordan kan løsningen bygges som en 3-lags applikation med et dokumenteret REST API, der kører i Docker og virker sammen med OBS, så den er klar til produktion?**  
+   *(Softwarearkitektur og IT-infrastruktur, udviklet med GitHub Spec Kit)*
+
+### Målgrupper
+- **Streamerne (Jonas og Lars):** Skal kunne registrere kort på kunde og ordre hurtigt under en live stream (med OBS-samspil).
+- **Lager (Lars og Jonas):** Har brug for overblik over, hvilke kort og kunder der ligger på lager.
+- **Lagerindkøb og Regnskab (Lars):** Står for indkøb til lager samt regnskab og revisor.
+- **SoMe Manager (Jonas):** Driver kunde-engagement, content, stream-optimering og community-kontakt.
+- **Kunder (sekundær visning):** Kundernes digitale portefølje er en sekundær, kundevendt read-only visning af de samme lagerdata via REST API.
+
+### Afgrænsning
+- Moms, regnskab og udskiftning af Shopify eller `e-conomic` er ikke med i løsningsscopet.
+- Opkøb af kort for *store credit* og byttefunktion behandles i TO-BE og LEAP, men bygges ikke i MVP'en. Ejerne prioriterer *store credit* frem for direkte bytte; databaselogikken forberedes dog til at kunne understøtte fremtidig udvidelse.
+- Kortgenkendelse udforskes som et **lokalt værktøj** (bag en udskiftelig Port/Adapter), da ejerne ikke ønsker en ekstern abonnementsservice (~400 kr./md.). I MVP'en er manuel registrering fortsat den deterministiske kerne og fallback.
+- Der laves ikke et KPI-dashboard eller en Tableau-analyse, fordi ejerne bevidst fravælger at styre efter tal. Derfor bruges emneområde 1 og 2 i Forretningsdesign og Analytics.
+
+### Opsummerende metode-, model- og værktøjsoversigt
+*(Oversigten bygger på et potentielt udvalg, da vi trinvist vil tilpasse scope.)*
+
+- **Forretningsdesign og Analytics** *(Emneområde 1 & 2, Emne 3/Tableau udelukket)*:
+  - *Forretningsudvikling & strategi:* BMC (AS-IS & TO-BE/LEAP), Omverdensanalyse/BME (PESTEL, Porter's Five Forces), SWOT & TOWS-matrix, Value Proposition Canvas (VPC), Business Model Patterns.
+  - *Proces & optimering:* BPM (4 faser), BPMN 2.0 (AS-IS & TO-BE inkl. RACI), Scoping-skema, SIPOC (VA/NNVA/NVA), Lean spildanalyse (*Muda/Mura/Muri*), Digital modenhed (Gen 1–5 & CMMI), Gap-analyse.
+  - *Værktøjer:* FigJam / Camunda.
+- **Systemudvikling**:
+  - *Brugerresearch & analyse:* Brugerrejse (Fase 0–5), ekspertinterview, passiv observation (live stream), service safari (Shopify), desk research.
+  - *Krav & modellering:* User Stories (Three Cs, INVEST, MoSCoW), Domænemodel (analyse), UML Klassediagram (design).
+  - *Udvikling, QA & Go-live:* GitHub Spec Kit (`constitution → converge`), Go-live-tjekliste (ITIL-begreber).
+- **Softwarearkitektur og IT-infrastruktur**:
+  - *Arkitektur & design:* AS-IS arkitekturanalyse (`decisions`, `boundaries`, `conventions`), 6-felts QA-scenarier, 3-lags modulær arkitektur, Ports & Adapters.
+  - *API, data & drift:* REST API, OpenAPI/Swagger UI, Insomnia/kontrakt-tests, Docker & Docker Compose *(databasetype er ikke valgt endnu)*.
+  - *Sikkerhed & AI-governance:* Rolleadgang (RBAC), `.env`/secret-håndtering, prompt-log.
 
 ---
 
@@ -68,9 +121,9 @@ Jonas udtrykte på mødet (`[5:38]`, `[11:17]`) bekymring for overlap med de ca.
 
 Eksamensrapporten vurderes på **den røde tråd mellem fagområderne**. Alt arbejde skal hænge sammen i en ubrudt kæde:
 
-> **Forretningsdesign & Analytics** *(Hvorfor + Proces: BMC, Omverden, SWOT/TOWS, SIPOC, BPMN AS-IS, Waste/5 Whys, Capabilities, Modenhed, Gap → BPMN TO-BE & BMC TO-BE)*  
-> $\rightarrow$ **Systemudvikling** *(Hvad + Hvordan med AI-disciplin: Brugerrejse Fase 0–5 → FURPS+/User Stories/MoSCoW → Manuel Domænemodel → GitHub Spec Kit + QA-gates → Klassediagram → V-model QA & Go-live)*  
-> $\rightarrow$ **Softwarearkitektur & IT-infrastruktur** *(Bygget til produktion: Claus' 10 fokusområder — AS-IS arkitektur, 6-felts QA-scenarier, C4-diagrammer, 3-lags modulær monolit + Ports & Adapters, ADRs, REST + OpenAPI/Swagger, Relationel DB + Expand–Contract, Docker Compose, Sikkerhed/AuthN vs. AuthZ/STRIDE, Prompts & Ejerskab)*
+> **Forretningsdesign & Analytics** *(Hvorfor + Proces: BMC, Omverden, SWOT/TOWS, Scoping-skema, SIPOC, BPMN AS-IS, Lean/Waste, Modenhed, Gap → BPMN TO-BE & BMC TO-BE/LEAP)*  
+> $\rightarrow$ **Systemudvikling** *(Hvad + Hvordan med AI-disciplin: Brugerrejse Fase 0–5 → User Stories/MoSCoW → Domænemodel → GitHub Spec Kit + QA-gates → UML Klassediagram → Go-live-tjekliste/ITIL)*  
+> $\rightarrow$ **Softwarearkitektur & IT-infrastruktur** *(Bygget til produktion: Claus' 10 fokusområder — AS-IS arkitektur, 6-felts QA-scenarier, 3-lags modulær arkitektur + Ports & Adapters, REST + OpenAPI/Swagger, valgt database, Docker Compose, RBAC/`.env`, Prompts & Ejerskab)*
 
 ### 2.1 Forretningsdesign og Analytics
 **Formelt krav:** Inddrag teori, metode eller modeller fra **mindst 2 af 3 emneområder**, og begrund valget i metodeafsnittet.
@@ -78,7 +131,7 @@ Eksamensrapporten vurderes på **den røde tråd mellem fagområderne**. Alt arb
 - **Anbefalet valg af emneområder:**
   1. **Emneområde 2 – Forretningsprocesser og optimering (Kernen):** Matcher direkte casens interne flaskehals (manglende lager- og forsendelsesstyring).
   2. **Emneområde 1 – Forretningsudvikling og innovation (Strategisk overbygning):** Matcher Jonas og Lars' ambitioner om community-differentiering, højere pakkepriser og fremtidige indtægtsstrømme (byttegebyrer, *store credit*, auktion).
-  3. **Emneområde 3 – Forretningsanalyse / Tableau (Valgfri):** Kun meningsfuld, hvis I får et **anonymiseret ordreudtræk** fra Shopify eller laver et mindre driftsdashboard over jeres eget kortlager/forsendelsesflow. Drop det hellere end at fylde rapporten med tynde data — I skal kun bruge 2 af 3 emneområder, og maksgrænsen er 30 sider.
+  3. **Emneområde 3 – Forretningsanalyse / Tableau (Udelukket):** Fravalgt efter ekspertinterviewet, da ejerne bevidst ikke ønsker KPI-dashboards eller at styre efter tal — vi bruger emneområde 1 og 2.
 
 **Konkrete teorier og metoder fra `@fag`:**
 - **Emne 2 (Processer):**
@@ -135,16 +188,16 @@ Brug denne tjekliste løbende i projektet, i rapporten og til forberedelse af de
 
 | # | Fokusområde | Konkret plan for Pack Med Os |
 |---|---|---|
-| **1** | **Virksomhedens nuværende arkitektur** | Kortlæg `decisions`, `boundaries` og `conventions` for Shopify, IEX → e-conomic, Twitch/OBS, Discord, nuværende kortgenkendelses-app (~400 kr./md.) og eksterne udviklere. Verificér fundene via interview + observation af shop/stream. |
+| **1** | **Virksomhedens nuværende arkitektur** | Kortlæg `decisions`, `boundaries` og `conventions` for Shopify, IEX → `e-conomic`, Twitch/OBS, køsystemet `shaft`, Discord og eksterne udviklere (samt fravalget af betalt kortgenkendelses-app til ~400 kr./md.). Verificér fundene via interview + observation af shop/stream. |
 | **2** | **Kvalitetsattributter & "klar til produktion"** | Vælg 2–3 vigtigste QA'er: fx **Performance** (hurtig registrering under live-stream), **Sikkerhed/Dataintegritet** (kun rigtige roller må ændre ejerskab/forsendelse) og **Vedligeholdbarhed** (udskiftelige integrationer). Forklar fravalg/trade-offs (fx skalerbarhed til tusindvis af samtidige brugere nedprioriteres i MVP). Skriv målbare **6-felts QA-scenarier** (`source → stimulus → environment → artefact → response → response measure`, fx *"Streameren registrerer et kort i systemet under aktiv stream, og databasen bekræfter gemt lagerpost på < 500 ms p95"*). |
-| **3** | **Arkitekturdiagram & et request** | Tegn **C4 Context (Level 1)** og **C4 Container (Level 2)** (+ evt. Component L3). Følg ét konkret request hele vejen (fx *"Streamer registrerer kort fra åbnet pakke"*): Browser → API/Presentation → Application/Domain → Persistence/DB → svar tilbage til UI. |
-| **4** | **Valg af arkitektur** | Byg en **3-lags arkitektur** (*Presentation → Application/Domain → Persistence*) som en **modulær monolit** (begrænset team, delt transaktion/FK på kortlager, undgår netværks-overhead og *distributed monolith*-fælden). Overhold **downward dependency rule** (verificér imports!). Isolér eksterne systemer (kort-API/Shopify) bag **Ports & Adapters** (interfaces i kernen, adaptere udenfor). Gem beslutninger som **ADRs** i `docs/adr/`. |
-| **5** | **Integration med virksomhedens systemer** | Definér klar **boundary** og **Source of Truth**: Shopify ejer ordrer/betaling; vores system ejer kortlager, fysisk placering og forsendelsesanmodninger. Beskriv dataudveksling (REST API/webhook eller ordreimport + eksport-API til kundeportefølje) og vis hvilke adaptere der berøres — og hvad der forbliver uberørt — hvis Shopify eller kort-API skiftes ud. |
-| **6** | **REST-design & API-kontrakt** | Substantiver i flertal (`/api/v1/orders`, `/api/v1/customers/{id}/cards`, `/api/v1/shipments`), korrekte HTTP-metoder og statuskoder (inkl. fejl: `400`, `401`, `403`, `404`, `409`, `422`, `502`). Dokumentér kontrakten i **OpenAPI (`spec/swagger.json`)** og servér **Swagger UI** som service i `docker-compose.yml`. Verificér match mellem spec og kode (fx via Insomnia/kontrakt-tests), og beskriv versionering (`/v1/`) og *tilføj, fjern aldrig* (non-breaking ændringer). |
-| **7** | **Data & valg af database** | Vælg **relationel database** (PostgreSQL eller MySQL) pga. stærk konsistens (ACID), fremmednøgler og entydigt ejerskab over fysiske kort. Begrund normalisering vs. read/write-asymmetri, anvend **expand–contract**-sikre migrations, persistér data via **Docker named volumes**, og dokumentér + test **backup og restore**. |
-| **8** | **Infrastruktur, Docker & netværk** | Multi-container `docker-compose.yml` (frontend/UI, backend API, relationel DB, Swagger UI — evt. lokal cache). Intern kommunikation via **servicenavne** (Docker DNS); kun nødvendige porte eksponeres udadtil (DB lukkes udadtil). Håndtér opstart med `healthcheck` + `depends_on` + retry. Beskriv **graceful degradation** ved netværksfejl (timeout/fallback hvis eksternt kort-API fejler; tydelig fejl ved DB-nedbrud). Begrund **Cloud PaaS** (opex, automatisk drift/backup, ingen egen serveradmin for 2-mands virksomhed) vs. on-prem. |
-| **9** | **Sikkerhed & secrets** | Ingen secrets i kode, compose-fil, logs eller git-historik — brug `.env` (i `.gitignore`) + `.env.example` i Git. Skeln skarpt mellem **autentificering (`401 Unauthorized`)** og **autorisation (`403 Forbidden`)** med **default-deny / RBAC** mellem *Streamer*, *Lager/Admin* og evt. *Kunde (read-only)*. Kortlæg **trust boundaries**, **OWASP Top 10** og lav en let **STRIDE**-trusselsmodel samt plan for **secret-rotation ved læk**. |
-| **10** | **AI, prompts & ejerskab** | Kobl Spec Kit-artefakter (`constitution`, `spec`, `plan`, `tasks`) direkte til ADRs. Vedligehold løbende en **prompt-log (`eksamensarbejde/team/prompt_log.md`)**, så I kan udvælge de mest sigende prompts til rapporten. Dokumentér mindst én **arkitekturbeslutning foreslået af AI**, som I enten rettede eller verificerede kritisk, og vær ærlige om **arkitekturens største nuværende svaghed**. |
+| **3** | **Arkitekturdiagram & et request** | Tegn arkitekturoversigt/diagram og følg ét konkret request hele vejen (fx *"Streamer registrerer kort fra åbnet pakke"*): Browser → API/Presentation → Application/Domain → Persistence/DB → svar tilbage til UI. |
+| **4** | **Valg af arkitektur** | Byg en **3-lags modulær arkitektur** (*Presentation → Application/Domain → Persistence*) med **downward dependency rule** (verificér imports!). Isolér eksterne systemer (kortgenkendelse/kortkatalog/Shopify) bag **Ports & Adapters** (interfaces i kernen, adaptere udenfor). |
+| **5** | **Integration med virksomhedens systemer** | Definér klar **boundary** og **Source of Truth**: Shopify ejer ordrer/betaling; vores system ejer kortlager, fysisk placering og forsendelsesanmodninger. Beskriv dataudveksling (REST API/webhook eller ordreimport + eksport-API til kundeportefølje) og vis hvilke adaptere der berøres — og hvad der forbliver uberørt — hvis Shopify, OBS eller lokal kortgenkendelse skiftes ud. |
+| **6** | **REST-design & API-kontrakt** | Substantiver i flertal (`/api/v1/orders`, `/api/v1/customers/{id}/cards`, `/api/v1/shipments`), korrekte HTTP-metoder og statuskoder (inkl. fejl: `400`, `401`, `403`, `404`, `409`, `422`, `502`). Dokumentér kontrakten i **OpenAPI (`spec/swagger.json`)** og servér **Swagger UI** som service i `docker-compose.yml`. Verificér match mellem spec og kode via **Insomnia/kontrakt-tests**, og beskriv versionering (`/v1/`) og *tilføj, fjern aldrig* (non-breaking ændringer). |
+| **7** | **Data & valg af database** | *Databasetype er ikke valgt endnu* — vælges og begrundes ved `/plan` ud fra behovet for stærk konsistens, entydigt ejerskab over fysiske kort, normalisering vs. read/write-asymmetri, persistens via **Docker named volumes** samt backup/restore. |
+| **8** | **Infrastruktur, Docker & netværk** | Multi-container `docker-compose.yml` (frontend/UI, backend API, valgt DB, Swagger UI — evt. lokal kortgenkendelse). Intern kommunikation via **servicenavne** (Docker DNS); kun nødvendige porte eksponeres udadtil (DB lukkes udadtil). Håndtér opstart med `healthcheck` + `depends_on` + retry. Beskriv **graceful degradation** ved netværksfejl (timeout/fallback hvis eksternt kort-API fejler; tydelig fejl ved DB-nedbrud). |
+| **9** | **Sikkerhed & secrets** | Ingen secrets i kode, compose-fil, logs eller git-historik — brug `.env` (i `.gitignore`) + `.env.example` i Git. Skeln skarpt mellem **autentificering (`401 Unauthorized`)** og **autorisation (`403 Forbidden`)** med **rolleadgang (RBAC)** mellem *Streamer*, *Lager/Admin* og evt. *Kunde (read-only)*. |
+| **10** | **AI, prompts & ejerskab** | Kobl Spec Kit-artefakter (`constitution`, `spec`, `plan`, `tasks`) til arkitekturbeslutningerne. Vedligehold løbende en **prompt-log (`eksamensarbejde/team/prompt_log.md`)**, så I kan udvælge de mest sigende prompts til rapporten. Dokumentér mindst én **arkitekturbeslutning foreslået af AI**, som I enten rettede eller verificerede kritisk, og vær ærlige om **arkitekturens største nuværende svaghed**. |
 
 ---
 
@@ -197,8 +250,8 @@ Brug denne tjekliste løbende i projektet, i rapporten og til forberedelse af de
 ### Uge 49 — Specifikation, Design & Byg af Kerne-MVP
 - **Man 30/11 – Tirs 1/12 (Spec Kit `specify → clarify → plan → checklist → tasks → analyze`):**
   - Kør `/specify` og `/clarify` for kerne-MVP + REST API.
-  - Kør `/plan` med fastlagt stack: **3-lags modulær monolit + Ports & Adapters**, **relationel DB (Postgres/MySQL)**, **Docker Compose**, **OpenAPI (`spec/swagger.json`) + Swagger UI**.
-  - Sammenlign Spec Kits `data-model.md` med jeres manuelle domænemodel, tegn **UML Klassediagram**, **C4 Context + Container**, og opret de første **ADRs** i `docs/adr/`.
+  - Kør `/plan` med fastlagt stack: **3-lags modulær arkitektur + Ports & Adapters**, **valgt database (besluttes ved `/plan`)**, **Docker Compose**, **OpenAPI (`spec/swagger.json`) + Swagger UI**.
+  - Sammenlign Spec Kits `data-model.md` med jeres domænemodel og tegn **UML Klassediagram**.
   - Kør `checklist` (menneskelig godkendelse), `/tasks` og `analyze` for at sikre konsistens før kode.
 - **Ons 2/12 – Fre 4/12 (Spec Kit `implement`):**
   - Implementér kerne-MVP i lodrette skiver: DB-schema/migrations + named volume, auth (AuthN/AuthZ med `401`/`403` og 2 roller), live-registrering (Streamer), lager-/forsendelsesoverblik (Lager/Admin), read-only kundeportefølje-endpoint (`/api/v1/...`), samt kortkatalog-port med lokal cache + manuel fallback.
