@@ -15,6 +15,7 @@
     <bpmn:participant id="Participant_PackMedOs" name="Pack Med Os" processRef="Process_PackMedOs_ASIS" />
     <bpmn:messageFlow id="Flow_Msg_Ordre" name="Køb af pakke (Shopify)" sourceRef="Participant_Kunde" targetRef="StartEvent_OrdreModtaget" />
     <bpmn:messageFlow id="Flow_Msg_LiveStream" name="Live-åbning (Twitch)" sourceRef="Task_AabnPakke" targetRef="Participant_Kunde" />
+    <bpmn:messageFlow id="Flow_Msg_Fragt" name="Kunden køber fragt på hjemmesiden" sourceRef="Participant_Kunde" targetRef="Event_FragtKoebt" />
     <bpmn:messageFlow id="Flow_Msg_PakkeSendt" name="Forsendelse sendt" sourceRef="Task_SendPakke" targetRef="Participant_Kunde" />
   </bpmn:collaboration>
 
@@ -37,6 +38,7 @@
       <bpmn:lane id="Lane_Lager" name="Lager / operationsmanager">
         <bpmn:flowNodeRef>Task_FindPakker</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>Gateway_Sendes</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Event_FragtKoebt</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>Task_SendPakke</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>EndEvent_Sendt</bpmn:flowNodeRef>
         <bpmn:flowNodeRef>Task_LaegPaaLager</bpmn:flowNodeRef>
@@ -49,15 +51,15 @@
       <bpmn:messageEventDefinition id="MessageEventDef_Ordre" />
     </bpmn:startEvent>
 
-    <bpmn:userTask id="Task_SkrivOrdre" name="Skriv ordre ind i åbningskø">
+    <bpmn:serviceTask id="Task_SkrivOrdre" name="Opdatér køsystem (shaft) og OBS-overlay">
       <bpmn:incoming>Flow_1</bpmn:incoming>
       <bpmn:outgoing>Flow_2</bpmn:outgoing>
       <bpmn:dataOutputAssociation id="DataAssoc_Shopify">
         <bpmn:targetRef>DataStoreRef_Shopify</bpmn:targetRef>
       </bpmn:dataOutputAssociation>
-    </bpmn:userTask>
+    </bpmn:serviceTask>
 
-    <bpmn:dataStoreReference id="DataStoreRef_Shopify" name="Shopify / Åbningskø" />
+    <bpmn:dataStoreReference id="DataStoreRef_Shopify" name="Shopify / Køsystem &amp; Overlay" />
 
     <bpmn:manualTask id="Task_FindPakker" name="Find ordrens pakker klar og læg i pose">
       <bpmn:incoming>Flow_2</bpmn:incoming>
@@ -97,7 +99,7 @@
       <bpmn:outgoing>Flow_8</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
-    <bpmn:manualTask id="Task_IdentificerKort" name="⚡ Identificér, vurder og upload kort manuelt">
+    <bpmn:manualTask id="Task_IdentificerKort" name="⚡ Mærk pose og dobbelttjek manuelt">
       <bpmn:incoming>Flow_8</bpmn:incoming>
       <bpmn:outgoing>Flow_9</bpmn:outgoing>
     </bpmn:manualTask>
@@ -113,8 +115,14 @@
       <bpmn:outgoing>Flow_Send_Nej</bpmn:outgoing>
     </bpmn:exclusiveGateway>
 
-    <bpmn:manualTask id="Task_SendPakke" name="Pak og send forsendelse">
+    <bpmn:intermediateCatchEvent id="Event_FragtKoebt" name="Fragt købt på hjemmesiden">
       <bpmn:incoming>Flow_Send_Ja</bpmn:incoming>
+      <bpmn:outgoing>Flow_FragtTilSend</bpmn:outgoing>
+      <bpmn:messageEventDefinition id="MessageEventDef_Fragt" />
+    </bpmn:intermediateCatchEvent>
+
+    <bpmn:manualTask id="Task_SendPakke" name="Pak og send forsendelse">
+      <bpmn:incoming>Flow_FragtTilSend</bpmn:incoming>
       <bpmn:outgoing>Flow_11</bpmn:outgoing>
     </bpmn:manualTask>
 
@@ -137,19 +145,20 @@
     <bpmn:sequenceFlow id="Flow_4" sourceRef="Event_VentTilStream" targetRef="Task_StartStream" />
     <bpmn:sequenceFlow id="Flow_5" sourceRef="Task_StartStream" targetRef="Task_AabnPakke" />
     <bpmn:sequenceFlow id="Flow_6" sourceRef="Task_AabnPakke" targetRef="Gateway_Hits_Split" />
-    <bpmn:sequenceFlow id="Flow_Hits_Ja" name="Ja (~25%)" sourceRef="Gateway_Hits_Split" targetRef="Task_SleeveHits" />
-    <bpmn:sequenceFlow id="Flow_Hits_Nej" name="Nej (~75%)" sourceRef="Gateway_Hits_Split" targetRef="Gateway_Hits_Merge" />
+    <bpmn:sequenceFlow id="Flow_Hits_Ja" name="Ja" sourceRef="Gateway_Hits_Split" targetRef="Task_SleeveHits" />
+    <bpmn:sequenceFlow id="Flow_Hits_Nej" name="Nej" sourceRef="Gateway_Hits_Split" targetRef="Gateway_Hits_Merge" />
     <bpmn:sequenceFlow id="Flow_7" sourceRef="Task_SleeveHits" targetRef="Gateway_Hits_Merge" />
     <bpmn:sequenceFlow id="Flow_8" sourceRef="Gateway_Hits_Merge" targetRef="Task_IdentificerKort" />
     <bpmn:sequenceFlow id="Flow_9" sourceRef="Task_IdentificerKort" targetRef="Task_LaegIZiplock" />
     <bpmn:sequenceFlow id="Flow_10" sourceRef="Task_LaegIZiplock" targetRef="Gateway_Sendes" />
-    <bpmn:sequenceFlow id="Flow_Send_Ja" name="Ja (~20%)" sourceRef="Gateway_Sendes" targetRef="Task_SendPakke" />
-    <bpmn:sequenceFlow id="Flow_Send_Nej" name="Nej (~80%)" sourceRef="Gateway_Sendes" targetRef="Task_LaegPaaLager" />
+    <bpmn:sequenceFlow id="Flow_Send_Ja" name="Ja" sourceRef="Gateway_Sendes" targetRef="Event_FragtKoebt" />
+    <bpmn:sequenceFlow id="Flow_FragtTilSend" sourceRef="Event_FragtKoebt" targetRef="Task_SendPakke" />
+    <bpmn:sequenceFlow id="Flow_Send_Nej" name="Nej" sourceRef="Gateway_Sendes" targetRef="Task_LaegPaaLager" />
     <bpmn:sequenceFlow id="Flow_11" sourceRef="Task_SendPakke" targetRef="EndEvent_Sendt" />
     <bpmn:sequenceFlow id="Flow_12" sourceRef="Task_LaegPaaLager" targetRef="EndEvent_Lager" />
 
     <bpmn:textAnnotation id="TextAnnotation_Flaskehals">
-      <bpmn:text>⚡ Flaskehals (Waste): Tidskrævende manuel identifikation, vurdering og upload uden samlet digitalt system.</bpmn:text>
+      <bpmn:text>⚡ Flaskehals (Waste): Tidskrævende manuel mærkning af pose (navn, Twitch-brugernavn, ordrenr.) og gentagne dobbelttjek uden digitalt system.</bpmn:text>
     </bpmn:textAnnotation>
     <bpmn:association id="Assoc_Flaskehals" sourceRef="Task_IdentificerKort" targetRef="TextAnnotation_Flaskehals" />
 
@@ -201,11 +210,11 @@
       <bpmndi:BPMNShape id="DataStoreRef_Shopify_di" bpmnElement="DataStoreRef_Shopify">
         <dc:Bounds x="490" y="255" width="50" height="50" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="488" y="312" width="54" height="27" />
+          <dc:Bounds x="478" y="312" width="74" height="40" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="TextAnnotation_Flaskehals_di" bpmnElement="TextAnnotation_Flaskehals">
-        <dc:Bounds x="1270" y="235" width="200" height="70" />
+        <dc:Bounds x="1270" y="235" width="210" height="70" />
         <bpmndi:BPMNLabel />
       </bpmndi:BPMNShape>
 
@@ -252,13 +261,19 @@
         <bpmndi:BPMNLabel />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Gateway_Sendes_di" bpmnElement="Gateway_Sendes" isMarkerVisible="true">
-        <dc:Bounds x="1595" y="680" width="50" height="50" />
+        <dc:Bounds x="1555" y="680" width="50" height="50" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1532" y="646" width="80" height="27" />
+          <dc:Bounds x="1450" y="685" width="95" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Event_FragtKoebt_di" bpmnElement="Event_FragtKoebt">
+        <dc:Bounds x="1632" y="627" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1615" y="670" width="70" height="27" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_SendPakke_di" bpmnElement="Task_SendPakke">
-        <dc:Bounds x="1700" y="605" width="110" height="80" />
+        <dc:Bounds x="1710" y="605" width="110" height="80" />
         <bpmndi:BPMNLabel />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="EndEvent_Sendt_di" bpmnElement="EndEvent_Sendt">
@@ -268,7 +283,7 @@
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_LaegPaaLager_di" bpmnElement="Task_LaegPaaLager">
-        <dc:Bounds x="1700" y="725" width="110" height="80" />
+        <dc:Bounds x="1710" y="725" width="110" height="80" />
         <bpmndi:BPMNLabel />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="EndEvent_Lager_di" bpmnElement="EndEvent_Lager">
@@ -278,7 +293,7 @@
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="TextAnnotation_Lager_di" bpmnElement="TextAnnotation_Lager">
-        <dc:Bounds x="1635" y="822" width="240" height="46" />
+        <dc:Bounds x="1645" y="822" width="240" height="46" />
         <bpmndi:BPMNLabel />
       </bpmndi:BPMNShape>
 
@@ -318,7 +333,7 @@
         <di:waypoint x="1025" y="460" />
         <di:waypoint x="1080" y="460" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1027" y="442" width="50" height="14" />
+          <dc:Bounds x="1046" y="442" width="13" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_Hits_Nej_di" bpmnElement="Flow_Hits_Nej">
@@ -327,7 +342,7 @@
         <di:waypoint x="1245" y="545" />
         <di:waypoint x="1245" y="485" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1095" y="527" width="56" height="14" />
+          <dc:Bounds x="1114" y="527" width="18" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_7_di" bpmnElement="Flow_7">
@@ -345,30 +360,34 @@
       <bpmndi:BPMNEdge id="Flow_10_di" bpmnElement="Flow_10">
         <di:waypoint x="1525" y="500" />
         <di:waypoint x="1525" y="705" />
-        <di:waypoint x="1595" y="705" />
+        <di:waypoint x="1555" y="705" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_Send_Ja_di" bpmnElement="Flow_Send_Ja">
-        <di:waypoint x="1620" y="680" />
-        <di:waypoint x="1620" y="645" />
-        <di:waypoint x="1700" y="645" />
+        <di:waypoint x="1580" y="680" />
+        <di:waypoint x="1580" y="645" />
+        <di:waypoint x="1632" y="645" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1632" y="627" width="50" height="14" />
+          <dc:Bounds x="1596" y="627" width="13" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_FragtTilSend_di" bpmnElement="Flow_FragtTilSend">
+        <di:waypoint x="1668" y="645" />
+        <di:waypoint x="1710" y="645" />
+      </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_Send_Nej_di" bpmnElement="Flow_Send_Nej">
-        <di:waypoint x="1620" y="730" />
-        <di:waypoint x="1620" y="765" />
-        <di:waypoint x="1700" y="765" />
+        <di:waypoint x="1580" y="730" />
+        <di:waypoint x="1580" y="765" />
+        <di:waypoint x="1710" y="765" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1630" y="747" width="56" height="14" />
+          <dc:Bounds x="1636" y="747" width="18" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_11_di" bpmnElement="Flow_11">
-        <di:waypoint x="1810" y="645" />
+        <di:waypoint x="1820" y="645" />
         <di:waypoint x="1892" y="645" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_12_di" bpmnElement="Flow_12">
-        <di:waypoint x="1810" y="765" />
+        <di:waypoint x="1820" y="765" />
         <di:waypoint x="1892" y="765" />
       </bpmndi:BPMNEdge>
 
@@ -378,8 +397,8 @@
         <di:waypoint x="1370" y="305" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Assoc_Lager_di" bpmnElement="Assoc_Lager">
-        <di:waypoint x="1755" y="805" />
-        <di:waypoint x="1755" y="822" />
+        <di:waypoint x="1765" y="805" />
+        <di:waypoint x="1765" y="822" />
       </bpmndi:BPMNEdge>
 
       <!-- Message Flows -->
@@ -397,11 +416,18 @@
           <dc:Bounds x="888" y="150" width="84" height="27" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Msg_PakkeSendt_di" bpmnElement="Flow_Msg_PakkeSendt">
-        <di:waypoint x="1755" y="605" />
-        <di:waypoint x="1755" y="130" />
+      <bpmndi:BPMNEdge id="Flow_Msg_Fragt_di" bpmnElement="Flow_Msg_Fragt">
+        <di:waypoint x="1650" y="130" />
+        <di:waypoint x="1650" y="627" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1763" y="150" width="88" height="14" />
+          <dc:Bounds x="1552" y="146" width="90" height="40" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Msg_PakkeSendt_di" bpmnElement="Flow_Msg_PakkeSendt">
+        <di:waypoint x="1765" y="605" />
+        <di:waypoint x="1765" y="130" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1773" y="150" width="88" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
