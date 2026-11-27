@@ -11,7 +11,7 @@ MVP’en er et internt digitalt kortlager, hvor hver pose får et Inventar ID, o
 | Rolle | Hvem | Behov | Rettigheder |
 | --- | --- | --- | --- |
 | Streamer | Jonas og Lars under stream | Registrere kort hurtigt uden at forstyrre streamen | Oprette poser, registrere kort, scanne Inventar ID |
-| Lageransvarlig | Lars (indkøb, regnskab og lager) | Overblik over poser, kort, kunder og placeringer; håndtere forsendelse og donation | Alt som streamer + placering, forsendelse, donation og lageroverblik |
+| Lageransvarlig | Lars (indkøb, regnskab og lager) | Overblik over aktive poser, kort og kunder; finde poser via Inventar ID og håndtere forsendelse og donation | Alt som streamer + finde poser via Inventar ID, forsendelse, donation og lageroverblik |
 | Kunde (sekundær) | Købere på packmedos.dk | Se egne kort på lager | Ingen kundevendt brugerflade i MVP’en – backend kan levere kundens kort (FR-10) |
 
 ## Funktionelle krav
@@ -28,7 +28,7 @@ MoSCoW: Must = MVP virker ikke uden · Should = vigtigt, men der findes en nødl
 | FR-06 | Som lageransvarlig vil jeg lægge poser på lager i den nyeste åbne fysiske kasse ud fra et fortløbende Inventar ID, så fysisk placering er implicit uden manuel registrering i databasen. | Poser placeres i rækkefølge efter det fortløbende `InventarID` direkte i den nyeste, åbne fysiske kasse (fx `256-`) – aldrig efter kunde. Der gemmes bevidst intet `placering`- eller `box_id`-felt på `InventoryBag` i databasen (implicit fysisk sortering, så halvtomme nabokasser kan komprimeres fysisk uden IT-synkronisering). | Must | C |
 | FR-07 | Som lageransvarlig vil jeg søge en pose frem via Inventar ID eller kunde og se posens status, indhold og ejere. | Søgning viser posens `InventarID` (som deterministisk angiver kassen på reolen), `OriginalOrderID`, posestatus (`ACTIVE`/`EMPTY`) samt alle tilknyttede kort (`CardItem` joinet med `CardCatalog`) med ejer og status. Målsætning: hurtigt svar – ikke et afgørende krav. | Must | C, D |
 | FR-08 | Som lageransvarlig vil jeg se et enkelt lageroverblik: antal aktive poser, kort og kunder på lager samt poser, der har ligget længe. | Liste/tal uden grafer – ikke et dashboard. Viser `ACTIVE` poser (ikke `EMPTY`) og kan filtreres på "ligget mere end X dage" via `created_at`. | Must | C |
-| FR-09 | Som lageransvarlig vil jeg markere hele eller dele af en poses indhold som sendt eller doneret og danne en plukliste, så ejerskab og status er sporbare. | Ved forsendelse oprettes `Shipment` og `ShipmentItem`, og valgte kort skifter status til `PENDING_SHIPMENT` og ved afsendelse til `SHIPPED` (slettes aldrig). Pluklisten grupperes efter `InventarID` og viser enten *"Tag hele pose #ID"* eller de specifikke kort med navn, sæt, nummer, variant og billede fra `CardCatalog`. Når sidste kort forlader en pose, markeres posen automatisk som `EMPTY`. Historik logges i `OwnershipLog`. | Must (sendt) / Should (doneret) | D |
+| FR-09 | Som lageransvarlig vil jeg markere hele eller dele af en poses indhold som sendt eller doneret og danne en plukliste, så ejerskab og status er sporbare. | Ved **donation** skifter valgte korts `current_owner_id` til donationskontoen (`SYSTEM_DONATION`) med `OwnershipLog.type = 'DONATION'` i én ACID-transaktion, mens status forbliver `IN_VAULT`. Ved **forsendelse** (både til kunder og af donerede kort) oprettes `Shipment` og `ShipmentItem`, og valgte kort skifter status til `PENDING_SHIPMENT` og ved afsendelse til `SHIPPED` (slettes aldrig). Pluklisten grupperes efter `InventarID` og viser enten *"Tag hele pose #ID"* eller de specifikke kort med navn, sæt, nummer, variant og billede fra `CardCatalog`. Når sidste kort forlader en pose, markeres posen automatisk som `EMPTY`. Historik logges i `OwnershipLog`. | Must (sendt) / Should (doneret) | D |
 | FR-10 | Systemet kan levere en kundes kort på lager (grundlag for en fremtidig kundeportefølje). | Backend/REST-endpoint returnerer kun den valgte kundes kort (`current_owner_id` og `status = 'IN_VAULT'`) på tværs af poser, joinet med `CardCatalog`. Ingen kundevendt brugerflade i MVP’en. | Should (kun backend) | E |
 | FR-11 | Som lageransvarlig vil jeg registrere en anmodning (bytte, store credit, donation, forsendelse) på en pose eller udvalgte kort. | Backend kan registrere en anmodning (`PENDING_SHIPMENT` / `LOCKED_IN_TRADE`) og føre den videre til ejerskabsændring eller udtagning. Bruges internt – ingen kundevendt brugerflade. | Must (kun backend) | D |
 | FR-12 | Ejerskab kan overdrages til en anden kunde eller markeres som solgt til store credit uden fysisk håndtering. | `current_owner_id` opdateres (ved salg til store credit til virksomhedens systemkonto `SYSTEM_COMPANY`), og ændringen logges i `OwnershipLog` i én samlet ACID-databasetransaktion. Ingen fysisk håndtering eller ændring af posen. | Should (kun backend logik) | F |
@@ -41,8 +41,8 @@ De tre vigtigste kvalitetsattributter er brugbarhed under stream, sikkerhed og p
 | ID | Krav | Målbart kriterium | Kilde |
 | --- | --- | --- | --- |
 | NFR-01 | Virker sammen med OBS og forstyrrer ikke streamen | Kan bruges i et browservindue ved siden af OBS. Målsætning: registrering skal være hurtig nok til ikke at forstyrre streamen – tid er ikke et afgørende krav. | Interview: eneste krav fra ejerne |
-| NFR-02 | Autentificering og to roller | Login kræves; uden login 401, forkert rolle 403. Kunden ser kun egne data | Opgavekrav, fokusområde 9 |
-| NFR-03 | Persondata minimeres (GDPR) | Kun fornavn + forbogstav og Twitch navn gemmes om kunden | Interview: konvention i dag |
+| NFR-02 | Autentificering og roller | Login kræves for interne brugere (Streamer og Lageransvarlig); uden login 401, forkert rolle 403. Der er intet kundelogin eller kundevendt frontend i MVP’en; backend-endpoints til kundedata returnerer kun den forespurgte kundes egne kort | Opgavekrav, fokusområde 9 |
+| NFR-03 | Persondata minimeres (GDPR) | Kun fornavn + forbogstav, Twitch-navn og e-mail gemmes om kunden | Interview: konvention i dag |
 | NFR-04 | Secrets ligger uden for koden | Passwords og API nøgler i .env, ikke i git eller compose filen | Fokusområde 9 |
 | NFR-05 | Pålidelighed og sporbarhed | Ingen ændring af ejerskab uden log (hvem, hvad, hvornår). Data overlever genstart af containere (volume) | Waste: tryghed og dobbelttjek |
 | NFR-06 | Klar til produktion | Validering af input, fejlhåndtering med forståelige beskeder, automatiske tests af kernefunktioner | Opgavekrav |
@@ -57,7 +57,7 @@ Tilrettet efter inventar- og databasekonceptet (Single Source of Truth / vaultin
 
 | Entitet | Vigtige felter | Relationer |
 | --- | --- | --- |
-| `User` | `user_id`, `name` (fornavn + forbogstav / Twitch navn), `email`, `store_credit`, `role` (`CUSTOMER`, `ADMIN`, `SYSTEM_COMPANY`) | Afgiver ordrer og forsendelser; ejer `CardItem` (inkl. virksomhedens `SYSTEM_COMPANY`-konto) |
+| `User` | `user_id`, `name` (fornavn + forbogstav / Twitch navn), `email`, `store_credit`, `role` (`CUSTOMER`, `ADMIN`, `SYSTEM_COMPANY`, `SYSTEM_DONATION`) | Afgiver ordrer og forsendelser; ejer `CardItem` (inkl. virksomhedens `SYSTEM_COMPANY`-konto og `SYSTEM_DONATION`-kontoen) |
 | `Order` | `order_id`, `user_id`, `created_at` (evt. Shopify ordrenummer, antal pakker) | Tilhører én `User`; producerer `1..*` `InventoryBag` |
 | `InventoryBag` | `inventar_id` *(auto-increment, fortløbende)*, `original_order_id`, `status` (`ACTIVE`, `EMPTY`), `created_at` *(intet `placering`/`box_id`-felt)* | Oprettet fra én `Order`; indeholder `1..*` `CardItem` |
 | `CardCatalog` | `univ_kort_id`, `cardmarket_product_id`, `name`, `set_code`, `card_number`, `variant`, `image_url`, `cached_price`, `price_updated_at` | Beskriver `0..*` `CardItem` (normaliserede kortdata + kortlevet pris-cache) |
@@ -85,7 +85,7 @@ Rækkefølgen i spec-kit er constitution → specify → plan → tasks → impl
 3. Ingen ændring af ejerskab uden append-only log i `OwnershipLog` (hvem, hvad, hvornår) og samlede ACID-databasetransaktioner; virksomhedens egne opkøbte kort ejes af systemkontoen `SYSTEM_COMPANY`.
 4. 3-lags arkitektur med afhængigheder, der kun peger nedad, og et dokumenteret REST API (OpenAPI).
 5. Klar til produktion: input valideres, fejl håndteres, kernefunktioner testes, og secrets ligger i .env.
-6. Dataminimering: kun fornavn + forbogstav og Twitch-navn om kunder.
+6. Dataminimering: kun fornavn + forbogstav, Twitch-navn og e-mail om kunder.
 7. Kører med docker compose up, og data overlever genstart.
 8. Vi ændrer ikke eksisterende systemer (Shopify, e-conomic, køsystem) – vi integrerer med dem.
 

@@ -32,6 +32,7 @@ Kernen i systemet er at **adskille fysisk placering fra logisk ejerskab** (et s�
 ### B. Digitale ejerskift (byt, salg til PackMedOs, donation)
 * **Byt mellem brugere:** Systemet opdaterer `current_owner_id` på de involverede kort og skriver hændelsen i historiktabellen (`OwnershipLog`) – alt sammen i én samlet **ACID-databasetransaktion**, så enten gennemføres hele byttet, eller også rulles alt tilbage.
 * **Salg til PackMedOs (storecredit):** Ejerskabet på kortet skifter til virksomhedens egen systemkonto (`role = SYSTEM_COMPANY`), samtidig med at kundens `store_credit` opskrives i samme transaktion. Kortet forbliver fysisk urørt i sin oprindelige pose.
+* **Donation (fx til Julemærkehjemmene):** Ejerskabet på kortet skifter til en dedikeret donationskonto (`role = SYSTEM_DONATION`), og hændelsen logges i `OwnershipLog` med `type = 'DONATION'` i én ACID-transaktion. Kortets `status` forbliver `IN_VAULT`, så det senere kan indgå i en samlet `Shipment` (`PENDING_SHIPMENT` → `SHIPPED`), når donationen pakkes og sendes afsted.
 
 ### C. Kundens digitale portefølje
 * Frontend kan til enhver tid vise en brugers samlede portefølje på tværs af alle poser med en enkel og hurtig SQL-forespørgsel på `current_owner_id` og `status = 'IN_VAULT'`, joinet med `CardCatalog` for kortnavn, sæt, billede og aktuel cached pris:
@@ -62,7 +63,7 @@ WHERE c.current_owner_id = 42
 
 | Tabel | Primærnøgle | Vigtigste felter | Ansvar |
 | :--- | :--- | :--- | :--- |
-| **`User`** | `user_id` | `name`, `email`, `store_credit`, `role` (`CUSTOMER`, `ADMIN`, `SYSTEM_COMPANY`) | Kunder samt PackMedOs' egen systemkonto til opkøbte kort |
+| **`User`** | `user_id` | `name`, `email`, `store_credit`, `role` (`CUSTOMER`, `ADMIN`, `SYSTEM_COMPANY`, `SYSTEM_DONATION`) | Kunder, PackMedOs' systemkonto til opkøbte kort samt donationskonto |
 | **`Order`** | `order_id` | `user_id`, `created_at` | Original købsordre (`1..*` poser) |
 | **`InventoryBag`** | `inventar_id` *(auto-increment)* | `original_order_id`, `status` (`ACTIVE`, `EMPTY`), `created_at` | Den fysiske pose. Det sekventielle ID styrer placeringen i kasser |
 | **`CardCatalog`** | `univ_kort_id` | `cardmarket_product_id`, `name`, `set_code`, `card_number`, `variant`, `image_url`, `cached_price`, `price_updated_at` | Komplet opslagstabel over Pokémon-kort + kortlevet pris-cache |
@@ -124,9 +125,9 @@ Vi overvejede at lade databasen styre de fysiske kasser (`Box#1`, `Box#2`, osv.)
 * Fysiske Pokémon-kort har ikke vores interne `UnikKortID` trykt på sig. Derfor er det afgørende, at pluklisten viser de visuelle metadata fra `CardCatalog` (navn, sæt, nummer, variant og billede).
 * Hvis en pose indeholder to 100 % identiske kort (samme `univ_kort_id`), håndteres de som ombyttelige (fungible) via en simpel **lagerregel** (medarbejderen tager blot det første eksemplar i posen) – dette kræver derfor ikke ekstra felter som f.eks. en `is_fungible`-boolean i databasen.
 
-### 7. Ensartet ejerskab for virksomhedens eget lager (`SYSTEM_COMPANY`)
+### 7. Ensartet ejerskab for virksomhedens eget lager (`SYSTEM_COMPANY`) og donationer (`SYSTEM_DONATION`)
 * Når PackMedOs opkøber kort fra brugere for storecredit, repræsenteres virksomheden som en fast systemkonto i `User`-tabellen med rollen `SYSTEM_COMPANY`.
-* Det gør virksomhedens ejerskab tydeligt adskilt fra almindelige kunder i UI og rapportering, samtidig med at vi undgår særlogik eller parallelle lagertabeller.
+* Når kort doneres (fx til Julemærkehjemmene), overføres `current_owner_id` i stedet til en dedikeret donationskonto (`role = SYSTEM_DONATION`), frem for at opfinde en `DONATED`-status på `CardItem`. Dermed forbliver `CardItem.status` udelukkende en fysisk/operationel tilstand (`IN_VAULT` → `PENDING_SHIPMENT` → `SHIPPED`), virksomhedens kommercielle lager blandes ikke sammen med donationer, og donationer kan genbruge det almindelige `Shipment`- og pluklisteflow.
 
 ### 8. Bevidst fravalg af kortstand (`condition`)
 * Vi udelader et `condition`-felt på `CardItem` i første version baseret på en klar domæneantagelse: Alle kort åbnes af PackMedOs selv, lægges direkte i beskyttende inventarposer og håndteres ikke fysisk igen før afsendelse. Samtlige kort antages derfor at være *Pack Fresh / Near Mint*.
