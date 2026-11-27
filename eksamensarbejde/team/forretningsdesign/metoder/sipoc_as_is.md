@@ -1,4 +1,4 @@
-# SIPOC (AS-IS) — Pack Med Os: fra køb af pakke til opbevaring og forsendelse (opdateret efter interview 26/11)
+# SIPOC (AS-IS) — Pack Med Os: fra køb af pakke til opbevaring og forsendelse (opdateret efter interview 25/11)
 
 > **Grundlag:** Bygger på interviewnoterne 25/11. Farver: grøn = værditilføjende (`Value Added`), rød = ikke-værditilføjende / spild (`Non-Value Added`), gul = nødvendig, men ikke værditilføjende (`Necessary Non-Value Added`). Bulk-kort doneres til Julemærkehjemmene efter afstemning i chatten.  
 > **Proces:** Fra køb af pakke på Shopify til live-åbning på Twitch, opbevaring i Billy-reol og forsendelse (`AS-IS`)  

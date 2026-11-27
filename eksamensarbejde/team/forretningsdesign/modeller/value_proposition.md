@@ -15,7 +15,7 @@
 - 🟨 Stærkt og aktivt dansk Pokémon-community
 - 🟨 Gratis opbevaring af åbnede kort (*Saml til bunke*)
 - 🟨 Sikker og beskyttet forsendelse (*sleeves* og emballage)
-- 🟦 Digitalt overblik over egne opbevarede kort (kundeportefølje)
+- 🟪 Digitalt overblik over egne opbevarede kort (kundeportefølje) *(backend i MVP)*
 - 🟦 Hurtig og fejlfri registrering af kort efter åbning *(intern værdi)*
 - 🟪 Fremtidig intern bytte-, salgs- og auktionsplatform *(LEAP)*
 
@@ -57,17 +57,17 @@
 
 ### Gain Creators *(Hvordan ekstra værdi skabes)*
 - 🟨 Faste Twitch-streams med tæt dialog og community-fokus
-- 🟦 Online read-only kundeportefølje via REST API
+- 🟪 Online read-only kundeportefølje via REST API *(backend i MVP)*
 - 🟨 Professionel *sleeving* + 🟦 fuld digital sporbarhed
 - 🟨 Kurateret og bredt sortiment på `packmedos.dk`
-- 🟪 Datamodel og API forberedt til intern byttehandel og *store credit*
+- 🟪 Datamodel og API forberedt til intern byttehandel og *store credit* *(backend i MVP)*
 
 ### Products & Services *(Konkrete tilbud)*
 - 🟨 Twitch.tv live *rip and ship*-streams
 - 🟨 Webshop på `packmedos.dk` (Shopify)
 - 🟨 *Saml til bunke*-opbevaring og samlet forsendelse
 - 🟦 Internt digitalt kortlagersystem *(projektets kerne-MVP)*
-- 🟦 Digital kundeportefølje via REST API *(projektets integration)*
+- 🟪 Digital kundeportefølje via REST API *(backend i MVP)*
 
 ---
 
@@ -75,7 +75,7 @@
 
 - **Jobs → Products & Services:** Alle 5 jobs dækkes af Twitch-streams, webshop, *Saml til bunke*, internt kortlager og kundeportefølje.
 - **Pains → Pain Relievers:** Alle 5 pains matches direkte — `AS-IS` løser fragt/prisdifferentiering, mens `TO-BE` løser overblik, fejlrisiko og registreringsbesvær.
-- **Gains → Gain Creators:** Alle 5 gains matches — `AS-IS` leverer community/udvalg/beskyttelse, `TO-BE` leverer digital portefølje/sporbarhed, og `LEAP` forbereder bytte/auktion.
+- **Gains → Gain Creators:** Alle 5 gains matches — `AS-IS` leverer community/udvalg/beskyttelse, `TO-BE` leverer sporbarhed, og portefølje, store credit og bytte findes i backend i MVP'en, mens den kundevendte del og auktion er fremtid (`LEAP`).
 
 ---
 
