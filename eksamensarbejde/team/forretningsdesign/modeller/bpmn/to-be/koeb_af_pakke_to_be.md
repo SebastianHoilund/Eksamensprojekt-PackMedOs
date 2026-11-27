@@ -9,7 +9,7 @@
 
 | Pool | Lane | Ansvar |
 |---|---|---|
-| **Kunde** *(sort pool, kollapset)* | – | Køber pakke, ser live-åbning, køber fragt, ser kundeportefølje |
+| **Kunde** *(sort pool, kollapset)* | – | Køber pakke, ser live-åbning, køber fragt |
 | **PackMedOs** | Hjemmeside-admin | Modtager ordre, opdaterer køsystem/OBS, opretter ordre og kunde i kortlageret |
 | | Streamer | Live-stream, åbning af pakker, sleeves, registrering og scanning |
 | | Lager/operationsmanager | Klargør poser, lægger på lager, finder og sender poser |
@@ -50,7 +50,7 @@ flowchart LR
             G3{"Vil kunden<br/>have det sendt?"}
             M1(("✉ Fragt købt på<br/>hjemmesiden"))
             C2["✋ Find posen via Inventar ID,<br/>pak og send"]
-            C3["🟩 ✋ Læg posen på lager efter<br/>Inventar ID og registrér placering"]
+            C3["🟩 ✋ Læg posen i nyeste åbne<br/>kasse efter Inventar ID"]
             E1((("Pakke sendt<br/>til kunde")))
             E2((("Pose på lager – ejerskab<br/>registreret i kortlageret")))
         end
@@ -69,7 +69,7 @@ flowchart LR
     G2 --> B4 --> B5
     B4 -.-> DB2
     B5 -.-> DB2
-    B5 -. "Kortene vises i kundeporteføljen" .-> K
+    B5 -. "Kundens kort kan leveres af backend (FR-10)" .-> K
     B5 --> G3
     G3 -- Ja --> M1
     K -. "Kunden køber fragt på hjemmesiden" .-> M1
@@ -90,7 +90,7 @@ flowchart LR
 
 - 🟩 **NYT:** Inventar ID erstatter håndskrevet mærkning *(ved "Find ordrens pakker og klargør pose")*
 - 🟩 **NYT:** Registrering + scanning erstatter dobbelttjek op til 10 gange *(ved "Registrér hits" / "Læg kortene i posen")*
-- 🟩 **Ejerskab er logisk:** poser sorteres ikke efter kunde *(ved "Læg posen på lager")*
+- 🟩 **Ejerskab er logisk:** poser sorteres ikke efter kunde *(ved "Læg posen i nyeste åbne kasse")*
 
 ---
 
@@ -105,14 +105,16 @@ flowchart LR
 - **Hver pose får et nyt Inventar ID (label).** Hvorfor: Erstatter den håndskrevne mærkning med navn, Twitch-navn og ordrenummer (waste: overprocessering).
 - **Hits og antal bulk-kort registreres på posens Inventar ID.** Hvorfor: Kun hits enkeltvis, fordi 7 ud af 10 kort er under 10 øre værd – det holder streamen hurtig og hyggelig.
 - **Posen scannes, og kunden registreres som ejer af alt indhold.** Hvorfor: Scanning erstatter dobbelttjek op til 10 gange (største waste) og bevarer trygheden.
-- **Poser lægges på lager efter Inventar ID – ikke sorteret efter kunde.** Hvorfor: Ejerskab er logisk i systemet, så lageret aldrig skal sortere eller flytte kort mellem poser.
-- **Kunden kan se sine kort i kundeporteføljen.** Hvorfor: Løser den lille pain fra VPC'en (kunderne spørger en sjælden gang, hvad der ligger på lager).
+- **Poser lægges i nyeste åbne kasse efter Inventar ID – ikke sorteret efter kunde, og uden registreret placering (FR-06).** Hvorfor: Ejerskab er logisk i systemet, og kassen kan udledes af det fortløbende Inventar ID, så lageret aldrig skal sortere eller flytte kort mellem poser.
+- **Backend kan levere kundens kort (FR-10). Den kundevendte visning er fremtid.** Hvorfor: Forbereder løsningen på den lille pain fra VPC'en (kunderne spørger en sjælden gang, hvad der ligger på lager).
 
 ### Hvad er uændret
 Køsystemet og OBS-overlayet, live-åbningen, at kunden vælger pakken, sleeves på hits og at kunden køber fragt på hjemmesiden. Det virker i dag, og ejernes eneste krav er, at et nyt system skal virke sammen med OBS.
 
+### Besluttet
+- **Shopify er simuleret** i MVP'en – ordren hentes fra en simuleret Shopify-integration.
+- **Kundeporteføljen er kun backend** (FR-10) – den kundevendte visning er fremtid.
+
 ### Er vi enige? Tag stilling til
 - Skal hits registreres enkeltvis og bulk kun som antal – eller skal alle kort registreres?
 - Er label-print og scanning (fx med telefonens kamera) realistisk under en stream? Skal vi spørge ejerne i Q&A-kanalen eller d. 3/12?
-- Kan vi få adgang til Shopify-API'et, så ordren hentes automatisk – eller skal ordren oprettes manuelt i MVP'en?
-- Hører kundeporteføljen med i MVP'en, eller er den fremtid?
