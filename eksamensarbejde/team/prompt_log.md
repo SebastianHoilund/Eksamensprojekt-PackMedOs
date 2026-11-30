@@ -77,3 +77,54 @@ Prompten omsætter gruppens kravliste (`FR-02`–`FR-13`, `NFR-01`–`NFR-08`) o
 ### 3. Rød tråd og metodebidrag
 - **Kobling til Spec Kit & arkitektur:**  
   `spec.md` adskiller skarpt **HVAD** virksomheden har brug for (brugerrejser, forretningsregler, dataminimering, atomiske ejerskift og målbare succeskriterier) fra **HVORDAN** det bygges (som allerede er rammesat i `constitution.md` og udmøntes i teknisk arkitektur, PostgreSQL-skema og OpenAPI-kontrakter i næste fase, `/speckit-plan`).
+
+
+---
+
+## 2026-11-30 — Fase: `clarify`
+
+### 1. Udvalgt nøgleprompt / brugerintention
+> *"/speckit-clarify"*  
+> Efterfulgt af gruppens 4 præciserende svar på domæne- og tilstandsspørgsmål: `C`, `A`, `A`, `A`.
+
+**Kort forklaring på valg:**  
+`/speckit-clarify` afdækkede 4 konkrete edge cases og tilstandsregler, som ikke stod eksplicit i `kravliste.md` eller `user_stories.md`, men som ville have skabt tvivl eller dobbeltarbejde i datamodellen og API-designet under `/speckit-plan`.
+
+### 2. AI-forslag vs. gruppens beslutning og verifikation
+- **Hvad AI'en foreslog:**  
+  1. **Rettelse af fejlscanninger (Q1):** At logge en ny hændelsestype `CORRECTION` i `OwnershipLog`, når en `ADMIN` retter et fejlscannet `IN_VAULT`-kort (Option A).  
+  2. **Tilstandsskift ved afslutning/annullering (Q2):** At et gennemført `TRADE` returnerer kortet til `IN_VAULT` under ny ejer, og at en `ADMIN` kan annullere uafsendte `PENDING_SHIPMENT` / uafsluttede `LOCKED_IN_TRADE` tilbage til `IN_VAULT` (Option A).  
+  3. **Persisterede tærskelværdier (Q3):** At persistere både bulk-grænsen (10 kr.) og liggetidsgrænsen (60 dage) globalt i systemet (Option A).  
+  4. **Aktiv stream-pose på serveren (Q4):** At spore den ene aktive stream-pose centralt på serveren, så ekstern kortscanner automatisk rammer den aktive pose (Option A).
+- **Hvad gruppen besluttede (ændret / afvist / godkendt):**  
+  - **Afvist/ændret (Q1):** Gruppen valgte **Option C** i stedet for AI'ens anbefalede Option A: En `ADMIN` må rette `univ_kort_id` eller flytte et `IN_VAULT`-kort til en anden `ACTIVE` pose uden at slette kortet og **uden** at tilføje en ny `CORRECTION`-type i `OwnershipLog`. Dermed forbliver `OwnershipLog` skarpt afgrænset til de 5 ejerskabshændelser (`INIT`, `TRADE`, `BUYBACK`, `DONATION`, `SHIPMENT`) fra `kravliste.md`.  
+  - **Godkendt (Q2, Q3, Q4):** Gruppen godkendte Option A på de øvrige tre punkter, hvilket fuldender tilstandsmaskinen for anmodninger, sikrer persistente tærskler via `SystemSetting` og muliggør problemfri integration med det lokale scannerværktøj.
+- **Hvordan vi tjekkede, at agenten havde ret:**  
+  Hver afklaring blev integreret direkte i `specs/001-digital-card-vault/spec.md` under `## Clarifications` samt i `FR-006`, `FR-010`, `FR-013`, `FR-014`, `FR-018` og `Key Entities`, og kvalitetstjeklisten (`checklists/requirements.md`) blev genvalideret (16/16 bestået uden regressioner).
+
+### 3. Rød tråd og metodebidrag
+- **Kobling til Spec Kit & arkitektur:**  
+  Klarlægningsfasen lukkede de sidste domænehuller mellem forretningskravene og det kommende tekniske design (særligt tilstandsmaskinen for `CardItem`, `SystemSetting`-entiteten og server-side sporing af aktiv pose), så `/speckit-plan` kan udarbejde database-DDL, 3-lags arkitektur og OpenAPI-kontrakter uden gætterier.
+
+
+---
+
+## 2026-11-30 — Fase: `specify` (Opdatering: Sæt-låst genkendelsespipeline)
+
+### 1. Udvalgt nøgleprompt / brugerintention
+> *"Update the existing `spec.md` on this branch (do not run `create-new-feature`) to replace unrestricted whole-catalog visual matching with a set-locked identification pipeline: 1. Active Set Lock (ideally pre-filled from order on streamer web UI, with All Sets/Auto fallback), 2. Card Isolation & Dewarping + blur rejection, 3. Collector-Number OCR + Set-Filtered Lookup, 4. Multi-Frame Confirmation & Fallback."*
+
+**Kort forklaring på valg:**  
+Prompten illustrerer en konkret domænedrevet forbedring af kortgenkendelsen: Ved live-pakkeåbning kender man allerede Pokémon TCG-udvidelsen fra kundens ordre. Ved at låse genkendelsen til det aktive sæt og kombinere samlernummer-OCR med multi-frame-bekræftelse elimineres den største fejlkilde ved visuel kortmatching (genoptryk og delte illustrationer på tværs af sæt).
+
+### 2. AI-forslag vs. gruppens beslutning og verifikation
+- **Hvad AI'en oprindeligt havde specificeret:**  
+  I første udkast af `spec.md` (`FR-007`) modtog kortlageret blot et `univ_kort_id` fra et eksternt scannerværktøj uden domænekrav om sætlås, skarphedsfiltrering eller multi-frame-bekræftelse.
+- **Hvad gruppen besluttede (ændret / præciseret):**  
+  Gruppen opdaterede `spec.md` (`User Story 1`, `User Story 3`, `Edge Cases`, `FR-001`, `FR-006`, `FR-007a`–`FR-007c`, `Order`, `SystemSetting` og `SC-009`) på samme feature-branch uden at oprette en ny feature, så ubegrænset visuel katalogmatching erstattes af en 4-trins sæt-låst pipeline med automatisk forudvalgt sætlås fra ordren, `"All Sets / Auto"`-fallback til løskort, og sæt-begrænset visuel/manuel fallback ved OCR-fejl.
+- **Hvordan vi tjekkede, at agenten havde ret:**  
+  Ændringerne blev kontrolleret for at forblive teknologi-uafhængige (ingen framework-/bibliotekslækage i `spec.md`), konsistente med eksisterende `requirements.md` (16/16 bestået) og i overensstemmelse med `constitution.md` princip II (streamen først + manuel fallback) og princip IX (isoleret genkendelse + deterministisk validering).
+
+### 3. Rød tråd og metodebidrag
+- **Kobling til Spec Kit & arkitektur:**  
+  Opdateringen demonstrerer iterativ Spec-Driven Development: Når en domænerisiko (genoptryk/falske matches) opdages før `/speckit-plan`, opdateres `spec.md` først som Single Source of Truth, så både datamodel (`Order` + `SystemSetting.active_set_code`), scanner-adapter og testscenarier planlægges ud fra den opdaterede specifikation.
