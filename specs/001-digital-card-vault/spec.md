@@ -1,0 +1,226 @@
+# Feature Specification: Pack Med Os – Digitalt Kortlager (MVP)
+
+**Feature Branch**: `001-digital-card-vault`  
+**Created**: 2026-11-30  
+**Status**: Draft  
+**Input**: User description: "the system descriped in eksamensarbejde/team/systemudvikling/kravliste.md and user stories eksamensarbejde/team/systemudvikling/user_stories.md"
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Automatisk ordrehentning fra webshop (Priority: P1)
+
+Som lageransvarlig vil jeg have kundeordrer hentet automatisk fra webshoppens ordrekilde, så jeg slipper for manuel indtastning, og så kunder og ordrer straks er klar til live-åbning af pakker. *(Dækker US-01 / FR-02)*
+
+**Why this priority**: Uden indlæste ordrer og kunder kan der ikke oprettes inventarposer eller registreres kort under stream. Manuel ordreoprettelse er bevidst fravalgt, da webshoppen alligevel er nede ved ordrekilde-nedetid.
+
+**Independent Test**: Kan testes uafhængigt ved at synkronisere nye ordrer fra den simulerede ordrekilde og verificere, at både ordre og dataminimeret kundeprofil oprettes korrekt uden dubletter ved gentagen synkronisering.
+
+**Acceptance Scenarios**:
+
+1. **Given** den simulerede ordrekilde har nye kundeordrer med kundenavn, Twitch-brugernavn, e-mail og bestilte pakker, **When** ordresynkronisering udløses (manuelt eller periodisk), **Then** oprettes ordren og en tilknyttet kundeprofil (dataminimeret til fornavn + efternavns forbogstav, Twitch-brugernavn og e-mail) uden at skabe dubletter ved gentagne kørsler.
+2. **Given** den simulerede ordrekilde er utilgængelig eller returnerer fejl, **When** systemet forsøger at hente ordrer, **Then** vises en tydelig fejlbesked til brugeren, eksisterende ordrer og kunder forbliver urørte, og der oprettes ingen halve eller duplikerede poster.
+
+---
+
+### User Story 2 - Oprettelse af inventarpose med fortløbende Inventar ID, label og implicit placering (Priority: P1)
+
+Som lageransvarlig eller streamer vil jeg oprette én eller flere inventarposer på en eksisterende ordre, få tildelt et unikt, fortløbende Inventar ID og udskrive en label med QR-kode og tekst, så posen kan lægges direkte i den nyeste åbne fysiske kasse uden manuel placeringssporing. *(Dækker US-02, US-05 / FR-03, FR-06)*
+
+**Why this priority**: Det fortløbende Inventar ID er selve kernen i vaulting-mønsteret, som adskiller logisk ejerskab fra fysisk placering og fjerner manuel sortering efter kundenavn.
+
+**Independent Test**: Kan testes uafhængigt ved at oprette flere poser til en eksisterende ordre, verificere strengt fortløbende Inventar ID med aktiv status, generere en printbar label i det aftalte labelformat og bekræfte, at systemet ikke gemmer fysiske placeringsfelter.
+
+**Acceptance Scenarios**:
+
+1. **Given** en eksisterende ordre i systemet, **When** en godkendt medarbejder opretter en pose på ordren (før eller under stream), **Then** genereres et unikt, strengt fortløbende Inventar ID med posestatus `ACTIVE`, og en printbar label med Inventar ID (som både QR-kode og læsbar tekst) samt det oprindelige ordrenummer gøres klar i formatet 50,8 × 38,1 mm.
+2. **Given** en ordre har behov for flere fysiske poser, **When** der oprettes endnu en pose på samme ordre, **Then** får den nye pose næste fortløbende Inventar ID og knyttes til samme ordre.
+3. **Given** et ugyldigt eller ikke-eksisterende ordrenummer angives, **When** en bruger forsøger at oprette en pose, **Then** afvises oprettelsen med en tydelig fejlbesked, og der tildeles intet Inventar ID.
+4. **Given** halvtomme fysiske kasser på lagerreolen komprimeres fysisk, mens rækkefølgen af Inventar ID bevares, **When** lageransvarlig fortsætter arbejdet i systemet, **Then** kræves ingen opdatering i systemet, fordi fysisk placering udelukkende udledes implicit af det fortløbende Inventar ID.
+
+---
+
+### User Story 3 - Live-registrering af kort i aktiv pose med automatisk scanning og manuel fallback (Priority: P1)
+
+Som streamer vil jeg vælge én aktiv pose ad gangen i et browservindue ved siden af stream-opsætningen og lade kort registreres automatisk via lokalt open source-kortscannerværktøj (med prisopslag og bulk/hit-klassificering), så registreringen ikke forstyrrer live-streamen og sparer lagertid efterfølgende. *(Dækker US-03, US-04 / FR-04, FR-13)*
+
+**Why this priority**: Hurtig og fejltolerant kortregistrering under live-stream er virksomhedens primære forretningskrav og lukker kernen af de manuelle flaskehalse.
+
+**Independent Test**: Kan testes uafhængigt ved at vælge en aktiv pose, sende en universel kortidentifikator fra scanner-integrationen (samt afprøve manuel registrering ved utilgængelig scanner/priskilde) og verificere oprettelse af korteksemplar, klassificering som bulk eller hit samt logføring af oprindeligt ejerskab.
+
+**Acceptance Scenarios**:
+
+1. **Given** streameren har valgt præcis én aktiv pose og skanner et kort med det lokale scannerværktøj, **When** kortets universelle identifikator modtages af kortlageret, **Then** slås kortdata og senest cachede markedspris op i kortkataloget, kortet oprettes i posen med ordrens kunde som nuværende ejer og status `IN_VAULT`, ejerskabet logføres som `INIT`, og kortet markeres som `hit` eller `bulk` ud fra den aktuelle værdigrænse (standard 10 kr.).
+2. **Given** en aktiv pose er valgt, **When** streameren vil skifte til næste pose, **Then** afsluttes/lukkes den nuværende aktive pose før næste pose vælges, uden behov for et ekstra QR-scan ved indlægning på lager.
+3. **Given** ingen aktiv pose er valgt, eller kortidentifikatoren er ukendt, **When** en registrering forsøges, **Then** afvises registreringen med en tydelig fejlbesked, og der oprettes intet kort uden tilknyttet pose.
+4. **Given** kortscanneren eller den eksterne priskilde er utilgængelig, **When** et kort skal registreres under stream, **Then** kan streameren registrere kortet manuelt, så streamen fortsætter uden afbrydelse.
+5. **Given** lageransvarlig ønsker at justere værdigrænsen for bulk/hits eller rette en fejlregistrering, **When** værdigrænsen opdateres eller en kortregistrering rettes, **Then** anvendes den nye grænse på efterfølgende klassificeringer, og rettelsen gemmes sporbart.
+
+---
+
+### User Story 4 - Søgning efter pose eller kunde med fuldt indholds- og ejerskabsoverblik (Priority: P1)
+
+Som lageransvarlig vil jeg kunne søge via Inventar ID (indtastet eller via QR-scan) eller via kunde (navn/Twitch-navn) samt filtrere på status, så jeg hurtigt kan se indhold og aktuelt ejerskab uden at åbne den fysiske pose. *(Dækker US-06 / FR-07)*
+
+**Why this priority**: Eliminerer fysisk gennemgang af poser og kasser og er forudsætningen for både kundeservice og plukning, særligt når en pose indeholder kort med flere forskellige ejere efter bytte eller donation.
+
+**Independent Test**: Kan testes uafhængigt ved at søge på et eksisterende Inventar ID med delt ejerskab og på en specifik kunde samt anvende statusfiltre, og verificere korrekte, adskilte visninger.
+
+**Acceptance Scenarios**:
+
+1. **Given** en pose med et kendt Inventar ID indeholder kort, hvor ejerskabet er delt mellem flere ejere, **When** lageransvarlig søger på Inventar ID (eller scanner posens QR-kode), **Then** vises posens status (`ACTIVE` eller `EMPTY`), det oprindelige ordrenummer samt alle kort i posen med kortdetaljer (navn, sæt, nummer, variant) og hvert korts aktuelle ejer og status.
+2. **Given** en kunde ejer kort fordelt på én eller flere poser (herunder poser med delt ejerskab), **When** lageransvarlig søger på kundens navn eller Twitch-navn, **Then** vises udelukkende kundens egne kort sammen med hvilket Inventar ID hvert kort ligger i og kortets status.
+3. **Given** der findes poser og kort i forskellige livscyklusstatusser, **When** lageransvarlig filtrerer søgningen på posestatus (`ACTIVE`/`EMPTY`) eller kortstatus (på lager, afsendt, doneret), **Then** indsnævres resultatet tilsvarende.
+4. **Given** lageransvarlig søger på et ikke-eksisterende Inventar ID eller en ukendt kunde, **When** søgningen udføres, **Then** returneres et tomt resultat eller en tydelig "ikke fundet"-besked uden fejl.
+
+---
+
+### User Story 5 - Enkelt lageroverblik over kort på lager og liggetid (Priority: P1)
+
+Som lageransvarlig vil jeg se et enkelt, graf-frit overblik over kort på lager (`IN_VAULT`), aktive poser, berørte kunder og kort der har ligget længere end en konfigurerbar grænse (standard 60 dage), så vi kan følge op med kunder om forsendelse. *(Dækker US-07 / FR-08)*
+
+**Why this priority**: Giver lageransvarlig operationelt overblik over glemte eller længe opbevarede kort uden at introducere uønskede KPI-dashboards.
+
+**Independent Test**: Kan testes uafhængigt ved at oprette kort med forskellige oprettelsesdatoer og statusser (`IN_VAULT`, `SHIPPED`, `ACTIVE`/`EMPTY` poser) og verificere optællinger samt filtrering på liggetid.
+
+**Acceptance Scenarios**:
+
+1. **Given** der findes både kort på lager (`IN_VAULT`) i `ACTIVE` poser, afsendte kort (`SHIPPED`) og tomme poser (`EMPTY`), **When** lageransvarlig åbner lageroverblikket, **Then** vises en enkel liste og nøgletal (uden grafer) for kort med status `IN_VAULT`, antal aktive poser og berørte kunder — mens `EMPTY`-poser udelades.
+2. **Given** lageroverblikket er åbent med standardfilteret på 60 dages liggetid (eller en brugerjusteret grænse på X dage), **When** filteret anvendes, **Then** vises kun kort med status `IN_VAULT`, der har ligget på lager i mere end X dage, sammen med ejer og Inventar ID.
+3. **Given** ingen kort på lager overstiger den valgte liggetidsgrænse, **When** filteret anvendes, **Then** vises 0 resultater pænt uden fejl.
+
+---
+
+### User Story 6 - Anmodninger, forsendelse, donation og plukliste med automatisk tømning (Priority: P1)
+
+Som lageransvarlig vil jeg registrere anmodninger (forsendelse, donation, bytte eller store credit) på en hel pose eller udvalgte kort, danne en plukliste grupperet efter Inventar ID og markere kort som afsendt eller doneret, så fysisk udtagning og ejerskab altid er sporbare, og tømte poser automatisk markeres `EMPTY`. *(Dækker US-08, US-09 / FR-09, FR-11)*
+
+**Why this priority**: Fuldender kortets fysiske livscyklus fra lager til kunde eller donation og forhindrer dobbeltbehandling af det samme kort.
+
+**Independent Test**: Kan testes uafhængigt ved at oprette en forsendelses- eller donationsanmodning på udvalgte kort og på en hel pose, generere en plukliste i UI, bekræfte afsendelse/donation og verificere kortstatus, ejerskabslog og posestatus (`ACTIVE` vs. `EMPTY`).
+
+**Acceptance Scenarios**:
+
+1. **Given** en pose eller udvalgte kort har status `IN_VAULT`, **When** der registreres en forsendelses- eller bytteanmodning, **Then** låses de berørte kort i henholdsvis `PENDING_SHIPMENT` eller `LOCKED_IN_TRADE`, så de ikke kan indgå i en ny modstridende anmodning.
+2. **Given** et kort allerede har status `LOCKED_IN_TRADE`, `PENDING_SHIPMENT` eller `SHIPPED`, **When** en ny anmodning forsøges registreret på kortet, **Then** afvises anmodningen med en tydelig konfliktbesked, og kortets tilstand forbliver uændret.
+3. **Given** en eller flere forsendelser er klar til plukning, **When** lageransvarlig åbner pluklisten i brugerfladen, **Then** grupperes pluklisten efter Inventar ID og viser enten *"Tag hele pose #ID"* (hvis alle tilbageværende kort i posen skal ud) eller de specifikke kort med navn, sæt, nummer, variant og billede.
+4. **Given** en forsendelse bekræftes afsendt, **When** afsendelsen gennemføres, **Then** skifter de valgte kort status til `SHIPPED` (uden nogensinde at blive slettet), hændelsen logføres i ejerskabsloggen, og hvis det sidste tilbageværende kort i en pose forlader posen, skifter posen automatisk status til `EMPTY`; hvis der stadig er kort tilbage i posen, forbliver posen `ACTIVE`.
+5. **Given** et eller flere kort med status `IN_VAULT` doneres, **When** donationen gennemføres, **Then** overføres ejerskabet atomisk til donationskontoen (`SYSTEM_DONATION`) med samtidig logføring (`DONATION`), mens kortene forbliver med status `IN_VAULT`, indtil de eventuelt plukkes og afsendes samlet.
+
+---
+
+### User Story 7 - Kundeportefølje-data og historik (Priority: P2)
+
+Som kunde (via en fremtidig kundeportefølje) vil jeg have adgang til mine aktuelle kort på lager samt historik over tidligere trukne og afsendte kort inklusiv kortdetaljer og senest indhentede markedsværdi. *(Dækker US-10 / FR-10 — kun forretningslogik/datalevering i MVP, ingen kundevendt brugerflade)*
+
+**Why this priority**: Gør det muligt senere at tilkoble en kundevendt portefølje uden at ændre kernesystemet, men kan vente efter det interne lager- og streamflow fungerer.
+
+**Independent Test**: Kan testes uafhængigt ved at forespørge en kundes porteføljedata og verificere, at både aktive lagerkort (`IN_VAULT`) og historiske afsendte kort (`SHIPPED`) returneres med kortdetaljer og cachet værdi, samt at fremmede kunders kort ikke udleveres uautoriseret.
+
+**Acceptance Scenarios**:
+
+1. **Given** en kunde har både kort på lager (`IN_VAULT`) og tidligere afsendte kort (`SHIPPED`), **When** kundens porteføljedata forespørges med gyldig adgang, **Then** returneres både kundens aktuelle lagerkort og historik over tidligere trukne/afsendte kort beriget med kortnavn, sæt, nummer, variant, billede og senest cachede markedsværdi.
+2. **Given** en uautoriseret bruger eller en bruger uden ret til at tilgå en anden kundes data forespørger kundens kort, **When** forespørgslen modtages, **Then** afvises adgangen uden at udlevere kundedata.
+
+---
+
+### User Story 8 - Digital ejerskabsoverdragelse (bytte) og opkøb til store credit (Priority: P2)
+
+Som lageransvarlig vil jeg kunne gennemføre ejerskabsoverdragelse mellem to kunder (bytte) eller markere et kort som solgt til virksomheden for store credit uden fysisk håndtering af posen, så ejerskab, historik og store credit altid stemmer. *(Dækker US-11 / FR-12 — kun forretningslogik i MVP)*
+
+**Why this priority**: Realiserer den strategiske værdi af logisk ejerskab uden fysisk flytning, men bygger oven på kernefunktionerne for poser, kort og ejerskabslog.
+
+**Independent Test**: Kan testes uafhængigt ved at gennemføre en bytteoverdragelse mellem to kunder samt et opkøb til virksomhedskontoen (`SYSTEM_COMPANY`) og verificere opdateret ejer, `+1` store credit til kunden, uændret poseplacering samt atomisk rollback ved fejl.
+
+**Acceptance Scenarios**:
+
+1. **Given** et kort har status `IN_VAULT` eller `LOCKED_IN_TRADE`, **When** ejerskabet overdrages til en anden kunde (`TRADE`), **Then** opdateres kortets nuværende ejer, og hændelsen logføres i ejerskabsloggen i én samlet atomisk handling uden nogen fysisk ændring af posen.
+2. **Given** et kort har status `IN_VAULT` eller `LOCKED_IN_TRADE`, **When** kortet sælges til virksomheden for store credit (`BUYBACK`), **Then** overføres ejerskabet til virksomhedens systemkonto (`SYSTEM_COMPANY`), kundens `store_credit`-saldo øges med `1`, og hændelsen logføres i ejerskabsloggen i én samlet atomisk handling.
+3. **Given** et kort allerede er `SHIPPED`, eller der opstår en fejl midt under ejerskiftet, **When** overdragelsen forsøges, **Then** afvises handlingen og samtlige ændringer rulles tilbage, så ejer, saldo og ejerskabslog forbliver fuldstændig konsistente.
+
+---
+
+### User Story 9 - Rollebaseret adgangskontrol, dataminimering og revisionsspor (Priority: P1)
+
+Som systemejer vil jeg sikre, at kun godkendte interne brugere med `ADMIN`-rolle kan udføre lager- og streamhandlinger i systemet, at ikke-administratorer (fx `CUSTOMER`) ikke kan tilgå interne funktioner eller fremmede kunders data, at kundedata minimeres efter gældende konvention, og at al ejerskabshistorik bevares uforanderligt på tværs af genstarter. *(Dækker US-12 / NFR-02, NFR-03, NFR-04, NFR-05)*
+
+**Why this priority**: Sikkerhed, GDPR-dataminimering og sporbarhed er grundlæggende drifts- og godkendelseskrav for hele MVP'en.
+
+**Independent Test**: Kan testes uafhængigt ved at afprøve uautoriserede kald, kald med en ikke-`ADMIN`-rolle mod beskyttede interne funktioner, import af fuldt kundenavn (verificere dataminimering) samt kontrol af at ejerskabslog aldrig kan slettes eller overskrives.
+
+**Acceptance Scenarios**:
+
+1. **Given** en bruger ikke er logget ind eller har en ugyldig/udløbet adgangsgodkendelse, **When** brugeren forsøger at tilgå en beskyttet funktion, **Then** afvises handlingen øjeblikkeligt.
+2. **Given** en bruger er logget ind uden `ADMIN`-rolle (fx med rollen `CUSTOMER`), **When** brugeren forsøger at udføre en intern lager- eller streamhandling (fx poseoprettelse, kortregistrering, forsendelse, donation, ændring af grænser eller opslag i en anden kundes kort), **Then** afvises handlingen med besked om manglende rettigheder.
+3. **Given** en ordre fra ordrekilden indeholder kundens fulde efternavn, **When** kunden oprettes i kortlageret, **Then** gemmes udelukkende fornavn + efternavns forbogstav, Twitch-brugernavn og e-mailadresse.
+
+---
+
+### Edge Cases
+
+- **Dobbelt-import af samme ordre**: Hvis den samme webshop-ordre synkroniseres mere end én gang, oprettes ingen dublet af hverken ordre eller kunde.
+- **Kortscanner eller priskilde er langsom/utilgængelig under live-stream**: Streameren kan registrere kortet manuelt med kortidentifikator/detaljer, så live-streamen ikke blokeres; hvis priskilden er nede, registreres kortet uden opdateret pris (senest cachede pris anvendes hvis den findes, ellers ukendt pris med mulighed for manuel bulk/hit-markering).
+- **Delt ejerskab i samme pose**: En pose oprindeligt oprettet på én ordre kan efter bytte eller donation indeholde kort ejet af flere forskellige brugere; kundesøgning må kun vise den pågældende kundes egne kort, og plukning af én kundes kort må ikke markere posen som `EMPTY`, så længe andre ejeres kort stadig ligger i posen.
+- **Sidste kort forlader en pose**: Når det sidste tilbageværende kort i en pose skifter til `SHIPPED`, markeres posen automatisk som `EMPTY`, også selvom udtagningen skete over flere separate forsendelser.
+- **Samtidig eller modstridende anmodning**: Et kort der allerede er `LOCKED_IN_TRADE`, `PENDING_SHIPMENT` eller `SHIPPED` må aldrig kunne anmodes, byttes, doneres eller opkøbes igen.
+- **Ugyldigt input på konfigurerbare grænser**: Negative værdier for bulk-værdigrænse eller liggetidsfilter (dage) afvises med en forståelig valideringsfejl.
+- **Skift af aktiv pose under stream**: Der må kun være én aktiv pose valgt ad gangen; forsøg på at scanne et kort uden en valgt aktiv pose afvises uden at oprette forældreløse kort.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001 (Ordrehentning)**: Systemet SKAL automatisk kunne hente kundeordrer fra en simuleret webshop-ordrekilde med samme datastruktur som den eksisterende webshop, oprette ordrer og kunder idempotent (uden dubletter) og vise en tydelig fejl ved utilgængelighed uden manuel ordre-fallback.
+- **FR-002 (Dataminimering ved import)**: Systemet SKAL ved import og lagring af kundedata udelukkende gemme fornavn + efternavns forbogstav, Twitch-brugernavn og e-mailadresse.
+- **FR-003 (Poseoprettelse og Inventar ID)**: Systemet SKAL lade godkendte medarbejdere oprette én eller flere inventarposer knyttet til en eksisterende ordre, hvor hver pose tildeles et unikt, strengt fortløbende `InventarID` med startstatus `ACTIVE`.
+- **FR-004 (Label-generering)**: Systemet SKAL kunne vise og forberede udskrivning af en label for hver pose i formatet 50,8 × 38,1 mm indeholdende `InventarID` (som både QR-kode og læsbar tekst) samt det oprindelige ordrenummer.
+- **FR-005 (Implicit fysisk placering)**: Systemet MÅ IKKE gemme eller kræve fysisk placerings- eller kasseinformation på inventarposer, da fysisk placering udelukkende udledes deterministisk af det fortløbende `InventarID`.
+- **FR-006 (Aktiv pose-styring)**: Systemet SKAL lade streameren vælge præcis én aktiv pose ad gangen i et browservindue egnet til brug ved siden af stream-opsætningen og kræve, at den aktive pose lukkes/afsluttes, før næste pose vælges.
+- **FR-007 (Kortregistrering og scannerintegration)**: Systemet SKAL kunne modtage et korts universelle identifikator fra et lokalt open source-kortscannerværktøj (via et afkoblet integrationsled), slå kortets stamdata og senest cachede pris op i kortkataloget, oprette kortet i den valgte aktive pose med ordrens kunde som ejer og status `IN_VAULT`, samt logføre ejerskabet som `INIT`.
+- **FR-008 (Manuel fallback ved ekstern nedetid)**: Systemet SKAL tilbyde manuel kortregistrering, hvis den eksterne kortscanner eller priskilde er utilgængelig, så live-streamen kan fortsætte uden afbrydelse.
+- **FR-009 (Pris-cache i kortkatalog)**: Systemet SKAL udelukkende gemme markedspriser som en kortlevet cache med tidsstempel (fx 30 minutter) på kortkataloget og MÅ ALDRIG gemme priser på det enkelte fysiske korteksemplar.
+- **FR-010 (Bulk vs. hit-klassificering og rettelse)**: Systemet SKAL registrere alle scannede kort individuelt som separate korteksemplarer (`CardItem`), automatisk klassificere hvert kort som `bulk` (under værdigrænsen) eller `hit` (på eller over værdigrænsen) ud fra en konfigurerbar værdigrænse (standard 10 kr.) og lade en administrator (`ADMIN`) ændre værdigrænsen samt rette fejlregistreringer.
+- **FR-011 (Søgning på pose og kunde)**: Systemet SKAL lade lageransvarlig søge via `InventarID` (indtastet eller via QR-scan) for at se posestatus, oprindeligt ordrenummer samt alle kort og deres aktuelle ejere, og søge via kunde (navn/Twitch-navn) for at se udelukkende den pågældende kundes egne kort og deres `InventarID`.
+- **FR-012 (Statusfiltrering)**: Søgning SKAL kunne filtreres på posestatus (`ACTIVE`, `EMPTY`) samt kortstatus (på lager, afsendt, doneret).
+- **FR-013 (Enkelt lageroverblik)**: Systemet SKAL vise et enkelt, graf-frit overblik over kort med status `IN_VAULT`, tilhørende `ACTIVE` poser og berørte kunder (uden `EMPTY`-poser) samt et konfigurerbart liggetidsfilter baseret på oprettelsestidspunkt med standardværdi 60 dage.
+- **FR-014 (Registrering af anmodninger)**: Systemet SKAL kunne registrere anmodninger om forsendelse (`SHIPMENT`), bytte (`TRADE`), donation (`DONATION`) og store credit (`BUYBACK`) på en hel pose eller udvalgte kort med status `IN_VAULT`, og afvise anmodninger på kort, der allerede er låst (`LOCKED_IN_TRADE`, `PENDING_SHIPMENT`) eller afsendt (`SHIPPED`). Anmodninger om forsendelse og bytte afvikles som 2-trinsforløb (kortene låses først i henholdsvis `PENDING_SHIPMENT` eller `LOCKED_IN_TRADE` og gennemføres derefter), mens anmodninger om donation og store credit gennemfører ejerskiftet direkte i én samlet atomisk handling uden mellemliggende låsestatus.
+- **FR-015 (Forsendelse og plukliste)**: Systemet SKAL lade lageransvarlig oprette forsendelser for udvalgte kort eller hele poser (både kundekort og donerede kort), vise en plukliste i brugerfladen grupperet efter `InventarID` (*"Tag hele pose #ID"* eller specifikke kort med navn, sæt, nummer, variant og billede), markere afsendte kort som `SHIPPED` uden nogensinde at slette dem og automatisk markere en pose som `EMPTY`, når det sidste kort forlader posen.
+- **FR-016 (Donation)**: Systemet SKAL lade lageransvarlig overføre valgte korts ejerskab til donationskontoen (`SYSTEM_DONATION`) med samtidig logføring (`DONATION`) i én atomisk handling, mens kortenes status forbliver `IN_VAULT`.
+- **FR-017 (Kundeportefølje-datalevering)**: Systemet SKAL kunne levere en forespurgt kundes kort på lager (`IN_VAULT`) samt historik over tidligere trukne og afsendte kort (`SHIPPED`) beriget med kortkatalogets oplysninger og cachede markedsværdi — uden kundevendt brugerflade i MVP'en og uden at eksponere andre kunders data.
+- **FR-018 (Digitalt bytte og opkøb til store credit)**: Systemet SKAL understøtte overdragelse af ejerskab mellem kunder (`TRADE`) samt salg til virksomhedens systemkonto (`SYSTEM_COMPANY`, `BUYBACK`) med samtidig tildeling af `+1` `store_credit` pr. kort i MVP'en — uden fysisk ændring af posen.
+- **FR-019 (Atomisk og uforanderlig ejerskabslog)**: Enhver oprettelse eller ændring af ejerskab (`INIT`, `TRADE`, `BUYBACK`, `DONATION`, `SHIPMENT`) SKAL gennemføres atomisk sammen med en uforanderlig (append-only) post i ejerskabsloggen, som registrerer hvem, hvad, hvornår og hændelsestype; ved fejl skal hele handlingen rulles tilbage.
+- **FR-020 (Adgangskontrol og roller)**: Systemet SKAL kræve godkendelse af alle beskyttede handlinger og håndhæve rollebaseret adgangskontrol baseret på brugerrollerne `ADMIN`, `CUSTOMER`, `SYSTEM_COMPANY` og `SYSTEM_DONATION`. I MVP'en deler både Streamer og Lageransvarlig rollen `ADMIN` (der findes ingen særskilt `STREAMER`-rolle); uautoriserede forespørgsler afvises, og brugere uden `ADMIN`-rolle nægtes adgang til interne funktioner og fremmede kunders data.
+- **FR-021 (Inputvalidering og fejlmeddelelser)**: Systemet SKAL validere alt bruger- og integrationsinput og returnere konsistente, forståelige fejlbeskeder ved ugyldige eller modstridende handlinger.
+- **FR-022 (Datapersistens og sikker konfiguration)**: Systemet SKAL bevare alle lager-, kort- og ejerskabsdata på tværs af genstarter og holde alle adgangsoplysninger og eksterne nøgler adskilt fra kildekoden.
+
+### Key Entities *(include if feature involves data)*
+
+- **Bruger (User)**: Repræsenterer både kunder (`CUSTOMER`, dataminimeret: fornavn + efternavns forbogstav, Twitch-brugernavn, e-mail), interne medarbejdere (`ADMIN`, som i MVP'en dækker både Streamer og Lageransvarlig) og dedikerede systemkonti (`SYSTEM_COMPANY` til opkøbte kort og `SYSTEM_DONATION` til donerede kort). Indeholder brugerrolle og `store_credit`-saldo.
+- **Ordre (Order)**: En købsordre hentet fra den simulerede webshop-ordrekilde, knyttet til én kunde med oprindeligt ordrenummer, oprettelsestidspunkt og bestilte pakker. Kan give anledning til én eller flere inventarposer.
+- **Inventarpose (InventoryBag)**: En fysisk ziplock-pose identificeret ved et unikt, strengt fortløbende `InventarID`, knyttet til én oprindelig ordre, med posestatus (`ACTIVE` eller `EMPTY`) og oprettelsestidspunkt. Indeholder bevidst ingen fysisk placerings- eller kasseangivelse.
+- **Kortkatalog (CardCatalog)**: Normaliserede stamdata for en korttype identificeret ved universel kortidentifikator (`univ_kort_id`), inkl. navn, sæt, kortnummer, variant, billede samt kortlevet cachet markedspris og opdateringstidspunkt.
+- **Korteksemplar (CardItem)**: Ét konkret fysisk kort i en inventarpose med unik identifikator, reference til kortkataloget, tilhørende inventarpose, aktuel ejer, livscyklusstatus (`IN_VAULT`, `LOCKED_IN_TRADE`, `PENDING_SHIPMENT`, `SHIPPED`) samt oprettelsestidspunkt. Indeholder aldrig markedspris.
+- **Ejerskabslog (OwnershipLog)**: Uforanderligt (append-only) revisionsspor over enhver oprettelse og ejerskabsændring for et korteksemplar med fra-ejer, til-ejer, hændelsestype (`INIT`, `TRADE`, `BUYBACK`, `DONATION`, `SHIPMENT`), reference og tidsstempel.
+- **Forsendelse (Shipment) & Pluklinje (ShipmentItem)**: En forsendelsesbestilling tilknyttet en modtager med status (`REQUESTED`, `PICKING`, `SHIPPED`), sporingsnummer og oprettelsestidspunkt, koblet til de konkrete korteksemplarer der skal plukkes og afsendes.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: Interne medarbejdere kan vælge en aktiv pose og registrere scannede kort i et browservindue ved siden af stream-opsætningen uden at afbryde eller forstyrre live-streamen, med målsætning om svartid under 2 sekunder pr. registrering.
+- **SC-002**: Lageransvarlig kan finde en vilkårlig pose via Inventar ID/QR-scan eller finde en kundes kort (inkl. ved delt ejerskab) og se fuldt indhold uden at åbne fysiske poser, med målsætning om svartid under 2 sekunder.
+- **SC-003**: 100 % af alle kortoprettelser og ejerskabsændringer (initial registrering, bytte, store credit-opkøb, donation og forsendelse) efterlader en tilsvarende, uforanderlig post i ejerskabsloggen uden tabte eller halve opdateringer.
+- **SC-004**: 100 % af de poser, hvor sidste tilbageværende kort markeres som afsendt, skifter automatisk status til `EMPTY`, mens delvist tømte poser forbliver `ACTIVE`.
+- **SC-005**: Ved utilgængelig kortscanner eller priskilde kan streameren registrere 100 % af pakkens kort manuelt uden datatab eller nedbrud.
+- **SC-006**: 0 % af lagrede kundeprofiler indeholder fuldt efternavn eller unødvendige personoplysninger ud over fornavn + efternavns forbogstav, Twitch-brugernavn og e-mail.
+- **SC-007**: 100 % af uautoriserede forespørgsler og handlinger med utilstrækkelig brugerrolle afvises uden at ændre data eller eksponere fremmede kunders kort.
+- **SC-008**: Alle lager- og historikdata forbliver intakte med 0 datatab efter fuld genstart af systemet.
+
+## Assumptions
+
+- **Uden for MVP-scope**: Kundevendte brugerflader (portefølje, bytte og store credit-UI), KPI- eller graf-dashboards, automatisk valg af aktiv ordre via eksternt køsystem, live stream-overlay samt ændringer i eksisterende webshop-, regnskabs-, betalings- og momssystemer er bevidst udeladt af MVP'en.
+- **Ingen manuel ordreoprettelse**: Som besluttet af teamet (FR-02 / US-01) findes der ingen manuel ordre-fallback ved nedetid i webshoppens ordrekilde, fordi webshoppen i så fald selv er utilgængelig.
+- **Intet ekstra pose-scan ved indlægning**: Som besluttet af teamet (FR-04 / US-03) vælges én aktiv pose manuelt og lukkes før næste pose vælges; posens QR-kode bruges til efterfølgende opslag og plukning, ikke til et ekstra indlægningsscan.
+- **Fast MVP-værdi for store credit**: I MVP'en giver hvert kort solgt til virksomheden via store credit en fast forøgelse på `+1` `store_credit` for at verificere forretningslogikken; dynamisk prisberegning er udskudt til senere versioner.
+- **Lav volumen**: Virksomheden er en hobbybaseret forretning uden vækstambition (en travl dag er ca. 17 pakker), så horisontal skalerbarhed og høj samtidighed prioriteres bevidst lavere end enkelhed, pålidelighed og brugbarhed under live-stream.
+- **Fælles `ADMIN`-rolle i MVP**: I MVP'en tildeles både Streamer og Lageransvarlig rollen `ADMIN`, så interne rettigheder holdes enkle i den lille to-mands-drift; en eventuel opdeling i særskilt `STREAMER`-rolle udskydes til efter MVP'en.
+- **Syntetiske testdata**: Al udvikling, demonstration og test anvender udelukkende syntetiske eller anonymiserede persondata.
