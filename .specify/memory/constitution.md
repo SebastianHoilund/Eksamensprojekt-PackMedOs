@@ -1,50 +1,184 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!--
+Sync Impact Report
+- Version change: 1.0.0 -> 1.1.0
+- Modified principles: None
+- Modified sections:
+  - Udviklingsworkflow og Kvalitets-Gates: expanded documentation requirement into mandatory ongoing AI prompt & decision logging in eksamensarbejde/team/prompt_log.md
+- Added sections: None
+- Removed sections: None
+- Follow-up items for downstream Spec Kit phases (no unfinished constitution TODOs):
+  - Resolve exact RBAC role enum names (Streamer vs. Lageransvarlig/Admin) during /speckit-specify & /speckit-clarify
+  - Confirm per-card CardItem registration vs. bulk counts during /speckit-specify & /speckit-clarify
+-->
+# Pack Med Os – Digitalt Kortlager Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Logisk Ejerskab Adskilt fra Fysisk Placering (Vaulting-mønster)
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+Ejerskab og livscyklusstatus SKAL registreres logisk i databasen (Single Source of Truth) og være
+fuldstændig adskilt fra den fysiske placering på reolen. Hver fysisk pose (`InventoryBag`) SKAL have
+et unikt, strengt fortløbende `InventarID` (`auto-increment`) og MÅ ALDRIG have et `placering`- eller
+`box_id`-felt i databasen. Poser sorteres implicit i den nyeste åbne fysiske kasse ud fra
+`InventarID`, og fysiske poser åbnes eller flyttes KUN ved indlægning eller når kort fysisk forlader
+lageret.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+*Rationale:* Eliminerer manuel sortering på kundenavn, tillader fysisk komprimering af halvtomme
+nabokasser uden IT-synkronisering, og muliggør digitale ejerskift (bytte, opkøb til store credit og
+donation) uden fysisk håndtering.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### II. Streamen Kommer Først (Brugbarhed og Fejltolerance under Live-stream)
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+Systemet SKAL kunne betjenes i et browservindue ved siden af OBS uden at blokere eller forstyrre
+værternes live-interaktion med chatten på Twitch. Hvis eksterne systemer som kortscanneren eller
+pris-API'et er langsomme eller utilgængelige, SKAL systemet degradere kontrolleret (graceful
+degradation) med en deterministisk manuel fallback-registrering, så streamen kan fortsætte uafbrudt.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+*Rationale:* Live-underholdningen og værtsparrets nærvær er virksomhedens primære differentiering,
+og OBS-samspil uden afbrydelser er ejernes eneste ufravigelige driftskrav.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. Uforanderlig Sporbarhed og ACID-transaktioner (NON-NEGOTIABLE)
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+Ingen oprettelse eller ændring af ejerskab må gennemføres uden en samtidig append-only registrering
+i `OwnershipLog` (hvem, hvad, hvornår og hændelsestype) udført i én samlet ACID-databasetransaktion
+i PostgreSQL. Rækker i `OwnershipLog` samt registrerede kort i lageret MÅ ALDRIG slettes eller
+overskrives historisk; afsendte kort bevares med afsendt status, og virksomhedens opkøbte samt
+donerede kort ejes af dedikerede systemkonti.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+*Rationale:* Erstatter op til 10 manuelle dobbelttjek med dokumenterbar dataintegritet og
+garanterer, at fejl midt i et ejerskifte eller store-credit-opkøb ruller hele transaktionen tilbage
+uden datatab.
+
+### IV. 3-lags Python-arkitektur, Ports & Adapters og Dokumenteret REST API
+
+Applikationen SKAL opbygges i en 3-lags Python-arkitektur (`presentation` → `application`/`domain` →
+`persistence`), hvor afhængigheder (imports) udelukkende peger nedad — uden opadgående imports eller
+genvejs-imports fra `presentation` direkte til `persistence`. Domænemodeller og forretningsregler
+SKAL skrives i ren Python-standardbibliotekskode uden afhængigheder til web-framework eller
+databasedriver. Al kommunikation med eksterne systemer (simuleret Shopify, kortkatalog/pris-API og
+lokalt kortscannerværktøj) SKAL isoleres bag udskiftelige Ports & Adapters. REST API'et SKAL følge
+ressourcebaserede konventioner (substantiver i flertal, sti-versionering `/api/v1/...`, korrekte
+HTTP-metoder og statuskoder) og dokumenteres i en synkroniseret OpenAPI-specifikation med Swagger UI.
+
+*Rationale:* Sikrer vedligeholdbarhed, testbarhed pr. lag og fuld udskiftelighed af eksterne
+integrationer uden ændringer i domæne- og applikationskernen.
+
+### V. Produktionsklarhed, Sikkerhed og Secrets uden for Koden
+
+Alle beskyttede endpoints SKAL håndhæve fail-closed, stateless JWT-autentificering
+(`401 Unauthorized` uden gyldig Bearer-token) og rollebaseret autorisation (`403 Forbidden` ved
+utilstrækkelige rettigheder mellem de interne brugerroller). Alt input SKAL valideres ved
+API-grænsen med konsistente, forståelige JSON-fejlsvar. Alle secrets (database-passwords,
+JWT-nøgler, eksterne API-nøgler) SKAL udelukkende indlæses via miljøvariabler fra `.env` (ignoreret
+i `.gitignore`, dokumenteret tom i `.env.example`) og MÅ ALDRIG committes i kode, `Dockerfile`,
+`docker-compose.yml`, klient-JavaScript eller Git-historik.
+
+*Rationale:* Opfylder eksamenskravet om en produktionsklar løsning uden sikkerhedshuller og
+forhindrer eksponering af adgangsoplysninger i et offentligt tilgængeligt GitHub-repository.
+
+### VI. Dataminimering og GDPR-efterlevelse
+
+Systemet MÅ KUN gemme fornavn + efternavns forbogstav, Twitch-brugernavn og e-mailadresse om kunder
+(dataminimering ved import). Kildekode, automatiske tests, seed-data, dokumentation og
+GitHub-repository MÅ UDELUKKENDE indeholde syntetiske eller anonymiserede persondata.
+
+*Rationale:* Afspejler virksomhedens etablerede GDPR-konvention under live-streams og overholder
+dataetiske og juridiske krav til delte kodebaser og eksamensbilag.
+
+### VII. Reproducerbar Lokal Docker-drift og Datapersistens
+
+Hele systemet (backend, frontend, PostgreSQL, Swagger UI og simulerede eksterne services) SKAL kunne
+bygges og startes lokalt med én kommando (`docker compose up --build`) uden afhængighed af
+cloud-PaaS. Container-til-container-kald SKAL benytte Docker Compose-servicenavne (aldrig
+`localhost` eller hardkodede IP-adresser), opstartsrækkefølge SKAL håndteres med `healthcheck` og
+forbindelses-retry, og PostgreSQL-data SKAL overleve container-genstart via navngivne
+Docker-volumes.
+
+*Rationale:* Undgår løbende cloud-driftsudgifter i en omkostningsfølsom hobbyvirksomhed og sikrer,
+at både ejere, eksterne udviklere og bedømmere kan afvikle løsningen deterministisk.
+
+### VIII. Integration frem for Ændring af Eksisterende Systemer
+
+Løsningen MÅ IKKE ændre eller erstatte Pack Med Os' eksisterende systemer (`Shopify`, `IEX` /
+`e-conomic`, `OBS` eller køsystemet `shaft`), og betalings-, checkout-, moms- og regnskabslogik
+ligger uden for systemets grænse. Tydelige Source of Truth-grænser SKAL håndhæves: Shopify ejer
+købsordrer og betaling, mens det digitale kortlager ejer åbnede kort, poser, logisk ejerskab og
+forsendelsesstatus.
+
+*Rationale:* Respekterer virksomhedens fungerende salgs- og regnskabsflow og gør MVP'en enkel at
+koble sammen med virksomhedens øvrige setup.
+
+### IX. Spec-drevet QA, Deterministisk Logik og AI-disciplin (NON-NEGOTIABLE)
+
+Alle forretningsregler, tilstandsskift og beregninger (herunder værdigrænser og store credit) SKAL
+være 100 % deterministisk kode med eksakte numeriske typer (`Decimal` eller heltal — aldrig binær
+`float` eller generativ AI). Eventuel stokastisk billedgenkendelse SKAL holdes lille og isoleret
+uden for kernen med deterministisk validering. Hvert acceptkriterium i specifikationen SKAL dækkes
+af mindst én automatiseret `pytest`-test (unit- eller API-integrationstest) udledt fra
+specifikationen. En AI-agent MÅ ALDRIG ændre en tests forventede resultat for at få en fejlende test
+til at bestå uden forudgående menneskelig godkendelse og tilsvarende opdatering af specifikationen.
+
+*Rationale:* Forhindrer "vibe-coding", stille AI-opfundne forretningsregler og falsk tryghed ("AI må
+ikke rette sine egne lektier"), så kodekvaliteten kan dokumenteres til produktion.
+
+## Tekniske og Arkitektoniske Rammer
+
+- **Web-framework, sprog og tests:** Python 3.12+ backend bygget med **FastAPI** og **Uvicorn**, hvor
+  **Pydantic**-modeller udelukkende anvendes som HTTP wire-DTO'er i `presentation`-laget (aldrig i
+  `domain`). Automatiserede unit- og API-integrationstests SKAL skrives med **`pytest`** og
+  **`httpx` / `TestClient`**.
+- **Database og persistens:** **PostgreSQL** (`postgres:16-alpine`) som relationel ACID-database med
+  **rå parametriseret SQL** via `psycopg` / `psycopg_pool` (**ingen ORM**), så transaktionsgrænser,
+  låsning og SQL-forespørgsler er eksplicitte og gennemskuelige.
+- **Priscache vs. inventardata:** Markedspriser MÅ IKKE gemmes på det enkelte fysiske kort, men kun
+  som kortlevet cache med tidsstempel (TTL) i opslagstabellen `CardCatalog`.
+- **API-kontrakt og kompatibilitet:** Breaking ændringer i `/api/v1/` er forbudt uden versionsløft
+  (`/api/v2/`); udvidelser af eksisterende endpoints SKAL følge *tilføj, fjern aldrig*-princippet, og
+  OpenAPI-specifikationen (`spec/swagger.json`) SKAL holdes 1:1 synkroniseret med implementeringen.
+- **Netværksadskillelse i Docker:** Kun nødvendige HTTP-porte må eksponeres mod host-maskinen;
+  PostgreSQL må ikke eksponeres unødigt i produktionskonfiguration, og browser-klienter kalder kun
+  publicerede host-porte, mens containere kalder hinanden via Docker DNS-servicenavne.
+- **Afgrænsning (uden for MVP-scope):** Kundevendte brugerflader (portefølje/bytte/store credit UI),
+  KPI-/Tableau-dashboards, automatisk valg af aktiv ordre fra `shaft` samt live OBS-overlay bygges
+  ikke i MVP'en.
+
+## Udviklingsworkflow og Kvalitets-Gates
+
+- **Spec Kit-livscyklus:** Al udvikling SKAL følge kæden `constitution` → `specify` → `clarify` →
+  `plan` → `checklist` → `tasks` → `analyze` → `implement` ↔ `converge`.
+- **Menneskeligt ejerskab og konsistens:** Gruppen gennemgår og godkender alle AI-genererede
+  artefakter og Pull Requests. Ændres krav, datamodel, API eller kode undervejs, SKAL ændringen
+  opdateres konsistent på tværs af `spec.md`, `plan.md`, `tasks.md`, OpenAPI-specifikation og kode
+  (verificeret med `/speckit-analyze` og `/speckit-converge`).
+- **Verifikation af lag-afhængigheder:** Lag-afhængigheder SKAL verificeres ved at inspicere faktiske
+  imports i koden (ikke kun mappenavne), så opadgående imports og genveje fanges før godkendelse.
+- **Løbende AI-dokumentation til eksamensrapport (`eksamensarbejde/team/prompt_log.md`):** Ved
+  afslutning af hver Spec Kit-fase (`constitution`, `specify`, `clarify`, `plan`, `tasks`,
+  `implement`, `converge`) samt ved væsentlige arkitekturbeslutninger SKAL AI-agenten automatisk
+  opdatere `eksamensarbejde/team/prompt_log.md` med:
+  1. **Udvalgte nøgleprompts og kort forklaring:** Den centrale prompt eller brugerintention samt en
+     kort forklarende beskrivelse af, *hvorfor* netop denne prompt/beslutning er udvalgt til
+     rapporten, og hvad den skulle opnå.
+  2. **AI-forslag vs. gruppens beslutning og verifikation:** Mindst én arkitektur- eller
+     designbeslutning pr. relevant fase, hvor AI'en kom med et forslag, som gruppen enten
+     **ændrede/afviste** eller **verificerede kritisk** — inkl. gruppens begrundelse og hvordan
+     agentens påstand blev tjekket (fx mod `kravliste.md`, kursusmateriale, kode eller tests).
+  3. **Rød tråd og metodebidrag:** Kort kobling mellem den aktuelle Spec Kit-artefakt
+     (`constitution`, `spec`, `plan`, `tasks`), arkitekturen og hvordan AI blev anvendt i fasen
+     (til direkte genbrug i rapportens metodeafsnit og fokusområde 10).
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+Denne constitution er projektets øverste styringsdokument og har forrang over øvrige konventioner,
+skabeloner og ad hoc-beslutninger. Enhver tilføjelse eller fravigelse kræver:
+1. Eksplicit drøftelse og godkendelse i projektgruppen før ændring af kode eller specifikationer.
+2. Opdatering af `.specify/memory/constitution.md` med begrundelse og konsekvensvurdering for
+   berørte Spec Kit-artefakter (`spec.md`, `plan.md`, `tasks.md`).
+3. Semantisk versionsopdatering (`MAJOR.MINOR.PATCH`):
+   - **MAJOR:** Fjernelse eller bagudinkompatibel omdefinering af et kerneprincip eller styringskrav.
+   - **MINOR:** Tilføjelse af nyt princip/afsnit eller væsentlig udvidelse af eksisterende krav.
+   - **PATCH:** Sproglige præciseringer, stavefejl og ikke-semantiske forbedringer.
+4. Ved hvert review, `/speckit-analyze` og `/speckit-converge` kontrolleres overholdelse af samtlige
+   9 kerneprincipper.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.1.0 | **Ratified**: 2026-11-30 | **Last Amended**: 2026-11-30
