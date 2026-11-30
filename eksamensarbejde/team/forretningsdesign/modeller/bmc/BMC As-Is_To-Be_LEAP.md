@@ -93,7 +93,7 @@ phases:
 - *(Uddybning til AI-kontekst: Twitch-subs (~40 aktive, tidligere op til 200) og donationer er ikke en profitkilde — efter Twitchs andel og skat er kun ca. 10 kr. tilbage pr. 100 kr., og alt geninvesteres i giveaways. Ejerne foretrækker pakkekøb i shoppen.)*
 
 ### To-Be
-- Øget genkøb og kundeloyalitet via digital portefølje *(indirekte)*
+- Øget genkøb via kundeloyalitet gennem digital portefølje *(indirekte)*
 
 ### LEAP
 - Gebyr/kommission på intern byttehandel og live-auktioner *(bemærk: ejerne vurderer i interviewet, at kommission på små kort giver lav indtjening, men ønsker stadig muligheden for en selvbetjent byttefunktion uden deres fysiske tid)*
@@ -112,7 +112,7 @@ phases:
 - Webshop-opsætning (`packmedos.dk` / Shopify / `shaft` — *kø-/overlay-system udviklet af en ven*)
 
 ### To-Be
-- Digitalt kortlagersystem, relationel database og dokumenteret REST API (MVP), OBS-kompatibel integration og egenudviklet kortgenkendelse — **afviklet lokalt i Docker** (egen computer eller lokal server, ingen cloud-hosting/PaaS)
+- Digitalt kortlagersystem, relationel database og dokumenteret REST API (MVP), OBS-kompatibel integration og egenudviklet kortgenkendelse
 
 ### LEAP
 - Brugerkontosystem (login/auth), trænerprofiler og *store credit*-saldo
@@ -152,7 +152,7 @@ phases:
 - Velgørenhedsorganisationer til kortdonationer (Julemærkehjemmet / Hjerteforeningen)
 
 ### To-Be
-- Kortdatabase/API (fx Pokémon TCG API) *(ingen cloud-hosting/PaaS-partner i MVP, da systemet hostes lokalt i Docker)*
+- Ekstern kortdatabase/API (fx Pokémon TCG API) til analytics af kort
 
 ### LEAP
 - Realtids pris-API (**Cardmarket API** eller **PriceCharting**) til opdateret værdisætning i handelsøjeblikket
@@ -163,15 +163,15 @@ phases:
 ## 9. Cost Structure (Omkostningsstruktur)
 
 ### As-Is
-- Varekøb (Pokémon-pakker, bokse, *sleeves*, *toploaders*, bobleplast og emballage)
+- Varekøb (Pokémon-pakker, bokse, *sleeves*, *toploaders*, bobleplast, emballage og fragtudgifter)
 - Faste udgifter til kontorleje, streaming-udstyr og internet *(samt varelagerforsikring — husleje og gebyrer er blandt de største udgifter)*
 - Platform- og transaktionsgebyrer (Shopify, betalingsgateways, IEX, `e-conomic` — *uddybning: `e-conomic` er steget fra ca. 300 kr./md. til ca. 2.000 kr./md. pga. mange ordrer/transaktioner; dertil kommer revisor*)
-- Fragtudgifter og udgifter til eksterne udviklere
+- Udgifter til eksterne udviklere
 - Manuelt tidsforbrug og dobbelttjek på kortregistrering og lagerhåndtering (~20 min. efter stream + løbende manuel verifikation — *AS-IS flaskehals*)
 - *(Uddybning til AI-kontekst: Ingen lønudgifter til ejere pga. hobbyprojekt; intet abonnement på kortgenkendelses-app, da ~400 kr./md. blev afvist som for dyrt.)*
 
 ### To-Be
-- Vedligeholdelse af eget system *(ingen løbende cloud-hosting/PaaS-udgift i MVP, da løsningen afvikles lokalt i Docker på egen eller lokal server-computer)*
+- Bemærk til rapport: ingen ændring af prisen til vedligeholdelse af eget system.
 
 ### LEAP
 - Udviklings- og driftsomkostninger til bytte-, *store credit*- og opkøbsmodul samt evt. betalt adgang til pris-API (Cardmarket / PriceCharting)
@@ -196,6 +196,63 @@ phases:
 - **Make-or-buy på kortgenkendelse:** Betalt kortgenkendelse (~400 kr./md.) er eksplicit afvist som for dyrt; kortgenkendelse udforskes som et **lokalt værktøj**, man udvikler selv.
 - **Bevidst vækstloft:** Streamer 2–3 gange/uge (1–2 timer, stor dag ~17 pakker) og ønsker ikke at skalere volumen kraftigt.
 - **MVP-grænse:** Eksamensgruppen leverer en velfungerende MVP (kortlager + kundeportefølje), som PackMedOs' eksterne udvikler efterfølgende kan koble på resten af deres setup.
+
+---
+
+## Skåret ind til benet (Forenklet version til underviser)
+
+> *1:1-kopi af det nedskalerede FigJam-board **Skåret ind til benet** (33 sticky notes — halveret i ord og antal noter). Den fulde kontekstversion (**Post Expert interview og Morten noter**) står uændret ovenfor.*
+
+### 1. Customer Segments (Kundesegmenter)
+- **As-Is:** Danske Pokémon TCG-samlere & faste community-købere
+- **As-Is:** Twitch-seere der søger live-underholdning og fællesskab
+- **LEAP:** Samlere der vil bytte, sælge mod store credit eller købe enkeltkort (LEAP)
+
+### 2. Value Propositions (Værditilbud)
+- **As-Is:** Bredt dansk udvalg af Pokémon-pakker & sikker forsendelse
+- **As-Is:** Underholdende live-åbning, socialt fællesskab & "Saml til bunke"
+- **To-Be:** Digitalt overblik over opbevarede kort (kundeportefølje)
+- **To-Be:** Hurtig, fejlfri kortregistrering efter åbning
+- **LEAP:** Intern bytte-/auktionsplatform & opkøb mod store credit (LEAP)
+
+### 3. Channels (Kanaler)
+- **As-Is:** Webshop (`packmedos.dk`), Twitch.tv & fragt (DAO/GLS/PostNord)
+- **As-Is:** Discord, Instagram, YouTube & fysiske shows
+- **To-Be:** Online kundeportefølje på hjemmesiden (REST API)
+
+### 4. Customer Relationships (Kunderelationer)
+- **As-Is:** Direkte Twitch-dialog, Discord-community & tillidsbaseret opbevaring
+- **To-Be:** Selvbetjent digital portefølje med eget lageroverblik
+- **LEAP:** Trænerprofil med store credit & indløsning af kort (LEAP)
+
+### 5. Revenue Streams (Indtægtsstrømme)
+- **As-Is:** Salg af Pokémon-pakker & samleprodukter (premium-pris) + fragt
+- **To-Be:** Øget genkøb og kundeloyalitet via digital portefølje (indirekte)
+- **LEAP:** Bytte-/auktionsgebyr, store credit-fastholdelse & videresalg af kort (LEAP)
+
+### 6. Key Resources (Nøgleressourcer)
+- **As-Is:** 2 hobbyejere (Jonas & Lars), community & kontor/stream-setup
+- **As-Is:** Bredt fysisk varelager & webshop (`packmedos.dk` / Shopify)
+- **To-Be:** Digitalt kortlagersystem, DB, REST API, OBS & kortscanner
+- **LEAP:** Brugerkonti, store credit-saldo & bytte-/prissætningsmodul (LEAP)
+
+### 7. Key Activities (Nøgleaktiviteter)
+- **As-Is:** Twitch Rip N Ship-streams (2–3x/uge) & indkøb
+- **As-Is:** Manuel sortering, opbevaring, pakning & kundesupport
+- **To-Be:** Digital kortregistrering & drift af lagersystem
+- **LEAP:** Drift/moderation af bytte, auktion & store credit (LEAP)
+
+### 8. Key Partnerships (Nøglepartnere)
+- **As-Is:** Leverandører af pakker, Shopify & betalingsudbydere
+- **As-Is:** Twitch, Instagram, Discord, fragt (DAO/GLS) & `e-conomic`
+- **To-Be:** Pokémon TCG API til kortdata
+- **LEAP:** Live pris-API (Cardmarket/PriceCharting) & revisor (LEAP)
+
+### 9. Cost Structure (Omkostningsstruktur)
+- **As-Is:** Varekøb (pakker, emballage, fragt), husleje, gear & ekstern udvikler
+- **As-Is:** Platform-/transaktionsgebyrer (Shopify, `e-conomic`, IEX)
+- **As-Is:** Manuelt tidsforbrug på kortregistrering & lager (~20 min/stream)
+- **LEAP:** Udvikling, drift, pris-API & compliance for bytte/store credit (LEAP)
 
 ---
 
