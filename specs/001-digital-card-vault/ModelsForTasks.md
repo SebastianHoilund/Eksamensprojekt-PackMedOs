@@ -6,12 +6,18 @@
 ## Styringsprincipper for allokeringen
 
 1. **Gemini 4 som standard**: Samtlige 73 tasks anvender direkte Gemini 4-modeller (`Hydrogen`, `Neon`, `Carbon`) eller `Orchestrator → Gemini 4 Carbon` som primær anbefaling. `Orchestrator → Claude Opus 5.5` anvendes udelukkende som fallback på den afsluttende multi-container end-to-end-validering (`T073`), hvis fejlfinding udvikler sig til et langt autonomt 20+ trins terminal-loop på tværs af containere.
-2. **Konservativ sikkerhedsmargin**: Ved tvivl om skjulte tvær-komponent-afhængigheder, rå PostgreSQL-låsning (`SELECT ... FOR UPDATE`), sikkerhedsgrænser (`401`/`403`), `Decimal`-præcision eller **Princip IX** (*AI må aldrig ændre forventede resultater i en spec-first test uden menneskelig godkendelse*) er modellen eller Thinking Effort opgraderet et trin for at undgå dyre rette-runder.
-3. **Kvote- og tidsfordeling (73 tasks → 54 prompts på tværs af 12 faser)**:
-   - `Gemini 4 Hydrogen` (`Low`): **3 tasks** (~4 %) — ren filkopiering, mappestruktur og miljøskabelon uden forretningslogik.
-   - `Gemini 4 Neon` (`Low`: **1**, `Medium`: **22**, `High`: **22**): **45 tasks** (~62 %) — standard 3-lags kode, velafgrænsede SQL-opslag, HTTP-adaptere, OpenAPI-DTO'er, standard spec-first tests og vanilla HTML/CSS/JS UI.
-   - `Gemini 4 Carbon` (`Medium`: **4**, `High`: **20**): **24 tasks** (~33 %) — blokerende fundament, PL/pgSQL uforanderligheds-triggere, JWT/RBAC-kerne, komplekse ACID-transaktioner, 4-trins sæt-låst CV/OCR-pipeline og kritiske tilstandsmaskine-tests *(bemærk: `Carbon` sættes aldrig over `High`)*.
-   - `Orchestrator → Gemini 4 Carbon` (`High`): **1 task** (~1 %) — fuld 5-container opbygning, testsuite, arkitektur-audit og E2E-validering (`T073`).
+2. **Claude-only kolonne til gruppemedlemmer uden Gemini**: Både overblikstabellerne (Del 1) og prompt-køreplanen (Del 2) har en dedikeret **`Claude-alternativ (Model + Effort)`**-kolonne (`Claude Sonnet 5.5` / `Claude Opus 5.5` i `Low`, `Medium`, `High`), så gruppemedlemmer med kun Claude kan implementere fra Phase 1 og frem uden kompromis på arkitektur eller kvalitet.
+3. **Konservativ sikkerhedsmargin**: Ved tvivl om skjulte tvær-komponent-afhængigheder, rå PostgreSQL-låsning (`SELECT ... FOR UPDATE`), sikkerhedsgrænser (`401`/`403`), `Decimal`-præcision eller **Princip IX** (*AI må aldrig ændre forventede resultater i en spec-first test uden menneskelig godkendelse*) er modellen eller Thinking Effort opgraderet et trin for at undgå dyre rette-runder.
+4. **Kvote- og tidsfordeling (73 tasks → 54 prompts på tværs af 12 faser)**:
+   - **Gemini 4-sporet (standard):**
+     - `Gemini 4 Hydrogen` (`Low`): **3 tasks** (~4 %) — ren filkopiering, mappestruktur og miljøskabelon uden forretningslogik.
+     - `Gemini 4 Neon` (`Low`: **1**, `Medium`: **22**, `High`: **22**): **45 tasks** (~62 %) — standard 3-lags kode, velafgrænsede SQL-opslag, HTTP-adaptere, OpenAPI-DTO'er, standard spec-first tests og vanilla HTML/CSS/JS UI.
+     - `Gemini 4 Carbon` (`Medium`: **4**, `High`: **20**): **24 tasks** (~33 %) — blokerende fundament, PL/pgSQL uforanderligheds-triggere, JWT/RBAC-kerne, komplekse ACID-transaktioner, 4-trins sæt-låst CV/OCR-pipeline og kritiske tilstandsmaskine-tests *(bemærk: `Carbon` sættes aldrig over `High`)*.
+     - `Orchestrator → Gemini 4 Carbon` (`High`): **1 task** (~1 %) — fuld 5-container opbygning, testsuite, arkitektur-audit og E2E-validering (`T073`).
+   - **Claude-only-sporet (til gruppemedlem med kun Claude):**
+     - `Claude Sonnet 5.5` (`Low`: **4**, `Medium`: **22**, `High`: **22**): **48 tasks** (~66 %) — setup, standard 3-lags kode, velafgrænsede SQL-opslag, HTTP-adaptere, OpenAPI-DTO'er, standard spec-first tests og UI.
+     - `Claude Opus 5.5` (`Medium`: **4**, `High`: **20**): **24 tasks** (~33 %) — blokerende fundament, PL/pgSQL-triggere, JWT/RBAC-kerne, ACID-transaktioner, 4-trins CV/OCR-pipeline og kritiske spec-first tests.
+     - `Orchestrator → Claude Opus 5.5` (`High`): **1 task** (~1 %) — fuld 5-container E2E-validering (`T073`).
 
 ---
 
@@ -20,169 +26,169 @@
 ### Phase 1: Setup (Shared Infrastructure) — `T001`–`T006`
 *Formål: Projektstruktur, Python 3.12-afhængigheder, `.env.example`, OpenAPI-kontraktkopi og Docker Compose-topologi.*
 
-| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Fallback (Model + Effort) | Begrundelse (1 linje) |
-|---|---|---|---|---|---|---|
-| `T001` | Opret projekt- og mappestruktur for backend, tests, frontend, mock og scanner | Lav / Lav | `Gemini 4 Hydrogen` | `Low` | `Gemini 4 Hydrogen (Medium)` | Rent mekanisk oprettelse af mapper og `__init__.py`-pakker direkte efter træet i `plan.md`. |
-| `T002` | Initialisér Python 3.12 `pyproject.toml` og `backend/Dockerfile` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Korrekt `src/vault`-pakkeopsætning og `pytest`-`pythonpath` i Docker forebygger importfejl i alle senere tasks. |
-| `T003` | `[P]` Opret dokumenteret tom `.env.example` og opdatér `.gitignore` | Lav / Lav | `Gemini 4 Hydrogen` | `Low` | `Gemini 4 Neon (Low)` | Eksakt liste af miljøvariabler er givet; kræver kun tom skabelon uden secrets (Princip V) og `.env`-ignorering. |
-| `T004` | `[P]` Kopiér `contracts/swagger.json` 1:1 til `spec/swagger.json` | Lav / Lav | `Gemini 4 Hydrogen` | `Low` | `Gemini 4 Neon (Low)` | Ren 1:1 filkopiering uden kodeændringer eller skematransformation. |
-| `T005` | `[P]` Opret `frontend/Dockerfile`, `nginx.conf` og basis HTML/CSS/JS-skelet | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Etablerer Nginx-konfiguration og det kompakte 2-faners UI-skelet (Stream/Lager), som 6 senere UI-tasks udvider. |
-| `T006` | Opret 5-container `docker-compose.yml` med healthchecks, volume og intern DB-port | Middel / Høj | `Gemini 4 Carbon` | `Medium` | `Gemini 4 Carbon (High)` | Håndhæver netværksisolering (kun intern `:5432`), Docker DNS-navne, `pg_isready` og secret-fri konfiguration (Princip V & VII). |
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T001` | Opret projekt- og mappestruktur for backend, tests, frontend, mock og scanner | Lav / Lav | `Gemini 4 Hydrogen` | `Low` | `Claude Sonnet 5.5 (Low)` | `Gemini 4 Hydrogen (Medium)` | Rent mekanisk oprettelse af mapper og `__init__.py`-pakker direkte efter træet i `plan.md`. |
+| `T002` | Initialisér Python 3.12 `pyproject.toml` og `backend/Dockerfile` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Korrekt `src/vault`-pakkeopsætning og `pytest`-`pythonpath` i Docker forebygger importfejl i alle senere tasks. |
+| `T003` | `[P]` Opret dokumenteret tom `.env.example` og opdatér `.gitignore` | Lav / Lav | `Gemini 4 Hydrogen` | `Low` | `Claude Sonnet 5.5 (Low)` | `Gemini 4 Neon (Low)` | Eksakt liste af miljøvariabler er givet; kræver kun tom skabelon uden secrets (Princip V) og `.env`-ignorering. |
+| `T004` | `[P]` Kopiér `contracts/swagger.json` 1:1 til `spec/swagger.json` | Lav / Lav | `Gemini 4 Hydrogen` | `Low` | `Claude Sonnet 5.5 (Low)` | `Gemini 4 Neon (Low)` | Ren 1:1 filkopiering uden kodeændringer eller skematransformation. |
+| `T005` | `[P]` Opret `frontend/Dockerfile`, `nginx.conf` og basis HTML/CSS/JS-skelet | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Etablerer Nginx-konfiguration og det kompakte 2-faners UI-skelet (Stream/Lager), som 6 senere UI-tasks udvider. |
+| `T006` | Opret 5-container `docker-compose.yml` med healthchecks, volume og intern DB-port | Middel / Høj | `Gemini 4 Carbon` | `Medium` | `Claude Opus 5.5 (Medium)` | `Gemini 4 Carbon (High)` | Håndhæver netværksisolering (kun intern `:5432`), Docker DNS-navne, `pg_isready` og secret-fri konfiguration (Princip V & VII). |
 
 ---
 
 ### Phase 2: Foundational (Blocking Prerequisites) — `T007`–`T013`
 *Formål: PostgreSQL-skema med uforanderligheds-triggere, ren stdlib-domænekerne, `psycopg_pool` og FastAPI Composition Root. **Blokerer alle User Stories.***
 
-| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Fallback (Model + Effort) | Begrundelse (1 linje) |
-|---|---|---|---|---|---|---|
-| `T007` | Skriv idempotent PostgreSQL 16 DDL, triggere, indekser og seed i `schema.sql` | Høj / Kritisk | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Blokerende kerne-DDL med PL/pgSQL uforanderligheds-triggere (`BEFORE UPDATE/DELETE`), `CHECK`-krav og genstarts-idempotens. |
-| `T008` | `[P]` Implementér fail-closed miljøloader og `Decimal`-kurs i `config.py` | Lav–Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Sikkerhedsfølsom opstartsvalidering (afvis tomme secrets) og `Decimal`-parsing uden `float` i det blokerende fundament. |
-| `T009` | `[P]` Implementér ren stdlib `domain/models.py`, `errors.py` og `ports.py` | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Fastlægger samtlige frozen dataclasses, enums, domænefejl og `Protocol`-ports i 100 % stdlib for alle øvrige lag. |
-| `T010` | Implementér `ConnectionPool`, retry, DDL-runner, admin-bootstrap og ACID-helper i `db.py` | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Styrer pool-livscyklus, opstarts-retry, multi-statement `schema.sql`, idempotent `bcrypt`-bootstrap og transaktionsgrænser. |
-| `T011` | `[P]` Definér delte Pydantic v2 HTTP wire-DTO'er i `presentation/schemas.py` | Middel / Middel–Høj | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (High)` | Kræver nøjagtig 1:1-afstemning af felter, nullability og `Decimal`-typer mod den 1.207 linjer lange `swagger.json`. |
-| `T012` | Opret FastAPI Composition Root, globale fejlhandlere, CORS og `/health` i `main.py` | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Samler hele DI-grafen og sikrer, at alle domæne- og `422`-valideringsfejl mappes ensartet til OpenAPI `ErrorResponse`. |
-| `T013` | `[P]` Konfigurér `pytest`-fixtures, DB-reset, JWT-hjælpere og stub-ports i `conftest.py` | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | DB-reset skal bruge `TRUNCATE ... RESTART IDENTITY CASCADE` for ikke at blive blokeret af `BEFORE DELETE`-triggere fra `T007`. |
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T007` | Skriv idempotent PostgreSQL 16 DDL, triggere, indekser og seed i `schema.sql` | Høj / Kritisk | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Blokerende kerne-DDL med PL/pgSQL uforanderligheds-triggere (`BEFORE UPDATE/DELETE`), `CHECK`-krav og genstarts-idempotens. |
+| `T008` | `[P]` Implementér fail-closed miljøloader og `Decimal`-kurs i `config.py` | Lav–Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Sikkerhedsfølsom opstartsvalidering (afvis tomme secrets) og `Decimal`-parsing uden `float` i det blokerende fundament. |
+| `T009` | `[P]` Implementér ren stdlib `domain/models.py`, `errors.py` og `ports.py` | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Fastlægger samtlige frozen dataclasses, enums, domænefejl og `Protocol`-ports i 100 % stdlib for alle øvrige lag. |
+| `T010` | Implementér `ConnectionPool`, retry, DDL-runner, admin-bootstrap og ACID-helper i `db.py` | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Styrer pool-livscyklus, opstarts-retry, multi-statement `schema.sql`, idempotent `bcrypt`-bootstrap og transaktionsgrænser. |
+| `T011` | `[P]` Definér delte Pydantic v2 HTTP wire-DTO'er i `presentation/schemas.py` | Middel / Middel–Høj | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (High)` | Kræver nøjagtig 1:1-afstemning af felter, nullability og `Decimal`-typer mod den 1.207 linjer lange `swagger.json`. |
+| `T012` | Opret FastAPI Composition Root, globale fejlhandlere, CORS og `/health` i `main.py` | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Samler hele DI-grafen og sikrer, at alle domæne- og `422`-valideringsfejl mappes ensartet til OpenAPI `ErrorResponse`. |
+| `T013` | `[P]` Konfigurér `pytest`-fixtures, DB-reset, JWT-hjælpere og stub-ports i `conftest.py` | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | DB-reset skal bruge `TRUNCATE ... RESTART IDENTITY CASCADE` for ikke at blive blokeret af `BEFORE DELETE`-triggere fra `T007`. |
 
 ---
 
 ### Phase 3: User Story 9 — Rollebaseret adgangskontrol, dataminimering og revisionsspor (P1) — `T014`–`T021`
 *Formål: Fail-closed stateless JWT (`401`), RBAC (`403`), GDPR-dataminimering (`Fornavn X.`) og uforanderligt revisionsspor før øvrige endpoints.*
 
-| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Fallback (Model + Effort) | Begrundelse (1 linje) |
-|---|---|---|---|---|---|---|
-| `T014` | `[P] [US9]` Unit-tests for `anonymize_customer_name` og AST-tjek af 3-lags imports | Middel / Middel–Høj | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (High)` | Spec-first test (låses jf. Princip IX) inkl. AST-verifikation af nedadgående lag-imports og GDPR-navne-grænsetilfælde. |
-| `T015` | `[P] [US9]` Integrationstests for JWT-login, fail-closed `401`/`403`, systemkonti og DB-triggere | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Sikkerhedskritisk spec-first test af autentificering, RBAC og PostgreSQL-uforanderlighed, hvor fejl-assertions er dyre (Princip IX). |
-| `T016` | `[P] [US9]` Implementér ren stdlib `anonymize_customer_name` og input-sanitering i `domain/rules.py` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Afgrænset stdlib-tekstregel for GDPR (`Fornavn X.`) dækket direkte af enhedstestene fra `T014`. |
-| `T017` | `[P] [US9]` Implementér `UserRepository` i rå parametriseret SQL i `user_repo.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Skal håndtere idempotent kunde-upsert på `email UNIQUE` samt nullable men `UNIQUE` `twitch_name` uden SQL-konflikter. |
-| `T018` | `[US9]` Implementér `AuthService` (`HS256` `PyJWT` + `bcrypt` + spærring af systemkonti) | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Sikkerhedskritisk token- og password-verifikation med striks afvisning af `SYSTEM_*`-konti og `NULL`-passwordhashes. |
-| `T019` | `[US9]` Implementér fail-closed JWT/RBAC FastAPI-dependencies i `dependencies.py` | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Adgangsgate for hele API'et; skal undgå FastAPI `HTTPBearer`-fælden, så manglende token altid giver `401` frem for `403`. |
-| `T020` | `[US9]` Implementér `POST /api/v1/auth/tokens` i `routes/auth.py` og montér i `main.py` | Lav–Middel / Lav–Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Tynd FastAPI-route oven på `AuthService` med præcis afstemning af `201 Created` og `expires_in` mod `swagger.json`. |
-| `T021` | `[P] [US9]` Implementér login-visning og `sessionStorage` Bearer HTTP-klient i `frontend/` | Lav–Middel / Lav–Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Overskuelig vanilla JS `fetch`-wrapper med `sessionStorage` JWT (aldrig `localStorage`) og central `401`-håndtering. |
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T014` | `[P] [US9]` Unit-tests for `anonymize_customer_name` og AST-tjek af 3-lags imports | Middel / Middel–Høj | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (High)` | Spec-first test (låses jf. Princip IX) inkl. AST-verifikation af nedadgående lag-imports og GDPR-navne-grænsetilfælde. |
+| `T015` | `[P] [US9]` Integrationstests for JWT-login, fail-closed `401`/`403`, systemkonti og DB-triggere | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Sikkerhedskritisk spec-first test af autentificering, RBAC og PostgreSQL-uforanderlighed, hvor fejl-assertions er dyre (Princip IX). |
+| `T016` | `[P] [US9]` Implementér ren stdlib `anonymize_customer_name` og input-sanitering i `domain/rules.py` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Afgrænset stdlib-tekstregel for GDPR (`Fornavn X.`) dækket direkte af enhedstestene fra `T014`. |
+| `T017` | `[P] [US9]` Implementér `UserRepository` i rå parametriseret SQL i `user_repo.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Skal håndtere idempotent kunde-upsert på `email UNIQUE` samt nullable men `UNIQUE` `twitch_name` uden SQL-konflikter. |
+| `T018` | `[US9]` Implementér `AuthService` (`HS256` `PyJWT` + `bcrypt` + spærring af systemkonti) | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Sikkerhedskritisk token- og password-verifikation med striks afvisning af `SYSTEM_*`-konti og `NULL`-passwordhashes. |
+| `T019` | `[US9]` Implementér fail-closed JWT/RBAC FastAPI-dependencies i `dependencies.py` | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Adgangsgate for hele API'et; skal undgå FastAPI `HTTPBearer`-fælden, så manglende token altid giver `401` frem for `403`. |
+| `T020` | `[US9]` Implementér `POST /api/v1/auth/tokens` i `routes/auth.py` og montér i `main.py` | Lav–Middel / Lav–Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Tynd FastAPI-route oven på `AuthService` med præcis afstemning af `201 Created` og `expires_in` mod `swagger.json`. |
+| `T021` | `[P] [US9]` Implementér login-visning og `sessionStorage` Bearer HTTP-klient i `frontend/` | Lav–Middel / Lav–Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Overskuelig vanilla JS `fetch`-wrapper med `sessionStorage` JWT (aldrig `localStorage`) og central `401`-håndtering. |
 
 ---
 
 ### Phase 4: User Story 1 — Automatisk ordrehentning fra webshop (P1) — `T022`–`T030`
 *Formål: Idempotent ordreimport fra `shopify-mock`, GDPR-navneminimering, deterministisk `set_code`-udledning og ren `502`-fejlhåndtering.*
 
-| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Fallback (Model + Effort) | Begrundelse (1 linje) |
-|---|---|---|---|---|---|---|
-| `T022` | `[P] [US1]` Unit-tests for `infer_order_set_code` og `OrderSyncService`-idempotens | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Spec-first unit-tests med ækvivalensklasser for enkelt-sæt, blandede sæt (`None`), ukendte titler og gentagen sync. |
-| `T023` | `[P] [US1]` Integrationstests for `/orders/sync`, webhook, `/orders`, GDPR og `502` nedetid | Middel / Middel–Høj | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (High)` | Spec-first API/DB-integrationstest af 4 endpoints inkl. dobbeltsync-idempotens og intakt database ved `502 Bad Gateway`. |
-| `T024` | `[P] [US1]` Implementér simuleret `shopify-mock`-service med multi-sæt ordrer og `/__admin/fault` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Lille isoleret mock-service, som følger JSON-kontrakten i `external-integrations.md` med 100 % syntetiske testkunder. |
-| `T025` | `[P] [US1]` Tilføj deterministisk `infer_order_set_code` i `domain/rules.py` | Lav–Middel / Lav–Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Ren stdlib-mapping fra ordrelinjer til sætkode (`None` ved blandede udvidelser), afstemt mod seed-kataloget i `schema.sql`. |
-| `T026` | `[P] [US1]` Implementér `ShopifyHttpAdapter` (`OrderSourcePort`, `3.0s` timeout) i `shopify_adapter.py` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Velafgrænset `httpx`-adapter, der oversætter netværksfejl, timeouts og `5xx` rent til `UpstreamUnavailableError`. |
-| `T027` | `[US1]` Implementér idempotente ordre-SQL-queries og list/get med pose-ID'er i `order_bag_repo.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Rå SQL med præcis optælling af `synced_orders` vs. `skipped_existing` (`ON CONFLICT`) og aggregering af `inventar_id`. |
-| `T028` | `[US1]` Implementér `OrderSyncService` med GDPR-minimering og `set_code` i ACID-transaktion | Middel / Middel–Høj | `Gemini 4 Carbon` | `Medium` | `Gemini 4 Carbon (High)` | Holder eksternt HTTP-kald ude af DB-lås og sikrer atomisk kunde-upsert + ordreoprettelse uden halve poster ved fejl. |
-| `T029` | `[US1]` Implementér 4 ordre-/webhook-endpoints i `routes/orders.py` og montér i `main.py` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Standard FastAPI-routing mod `OrderSyncService` med `require_admin` og eksakt `200`/`502`-mapping mod `swagger.json`. |
-| `T030` | `[P] [US1]` Tilføj "Synkronisér ordrer"-knap, ordretabel og `502`-fejlbanner i `frontend/` | Lav / Lav | `Gemini 4 Neon` | `Low` | `Gemini 4 Neon (Medium)` | Simpel DOM-tabel og knaphandler i en endnu lille `app.js` uden kompleks klienttilstand. |
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T022` | `[P] [US1]` Unit-tests for `infer_order_set_code` og `OrderSyncService`-idempotens | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Spec-first unit-tests med ækvivalensklasser for enkelt-sæt, blandede sæt (`None`), ukendte titler og gentagen sync. |
+| `T023` | `[P] [US1]` Integrationstests for `/orders/sync`, webhook, `/orders`, GDPR og `502` nedetid | Middel / Middel–Høj | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (High)` | Spec-first API/DB-integrationstest af 4 endpoints inkl. dobbeltsync-idempotens og intakt database ved `502 Bad Gateway`. |
+| `T024` | `[P] [US1]` Implementér simuleret `shopify-mock`-service med multi-sæt ordrer og `/__admin/fault` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Lille isoleret mock-service, som følger JSON-kontrakten i `external-integrations.md` med 100 % syntetiske testkunder. |
+| `T025` | `[P] [US1]` Tilføj deterministisk `infer_order_set_code` i `domain/rules.py` | Lav–Middel / Lav–Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Ren stdlib-mapping fra ordrelinjer til sætkode (`None` ved blandede udvidelser), afstemt mod seed-kataloget i `schema.sql`. |
+| `T026` | `[P] [US1]` Implementér `ShopifyHttpAdapter` (`OrderSourcePort`, `3.0s` timeout) i `shopify_adapter.py` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Velafgrænset `httpx`-adapter, der oversætter netværksfejl, timeouts og `5xx` rent til `UpstreamUnavailableError`. |
+| `T027` | `[US1]` Implementér idempotente ordre-SQL-queries og list/get med pose-ID'er i `order_bag_repo.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Rå SQL med præcis optælling af `synced_orders` vs. `skipped_existing` (`ON CONFLICT`) og aggregering af `inventar_id`. |
+| `T028` | `[US1]` Implementér `OrderSyncService` med GDPR-minimering og `set_code` i ACID-transaktion | Middel / Middel–Høj | `Gemini 4 Carbon` | `Medium` | `Claude Opus 5.5 (Medium)` | `Gemini 4 Carbon (High)` | Holder eksternt HTTP-kald ude af DB-lås og sikrer atomisk kunde-upsert + ordreoprettelse uden halve poster ved fejl. |
+| `T029` | `[US1]` Implementér 4 ordre-/webhook-endpoints i `routes/orders.py` og montér i `main.py` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Standard FastAPI-routing mod `OrderSyncService` med `require_admin` og eksakt `200`/`502`-mapping mod `swagger.json`. |
+| `T030` | `[P] [US1]` Tilføj "Synkronisér ordrer"-knap, ordretabel og `502`-fejlbanner i `frontend/` | Lav / Lav | `Gemini 4 Neon` | `Low` | `Claude Sonnet 5.5 (Low)` | `Gemini 4 Neon (Medium)` | Simpel DOM-tabel og knaphandler i en endnu lille `app.js` uden kompleks klienttilstand. |
 
 ---
 
 ### Phase 5: User Story 2 — Oprettelse af inventarpose, label og implicit placering (P1) — `T031`–`T035`
 *Formål: Strengt fortløbende `InventarID` (`ACTIVE`), Zebra `50,8 × 38,1 mm` inline SVG QR-label og nul placeringsfelter.*
 
-| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Fallback (Model + Effort) | Begrundelse (1 linje) |
-|---|---|---|---|---|---|---|
-| `T031` | `[P] [US2]` Integrationstests for `POST/GET /bags`, `/label` (`50.8×38.1 mm` SVG) og 0 placeringsfelter | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Spec-first test af strengt fortløbende `inventar_id`, SVG QR-labeldata og skematjek mod forbudte `placering`/`box_id`-kolonner. |
-| `T032` | `[US2]` Tilføj `InventoryBag` SQL-queries (`create_bag`, `list_bags`, `get_bag_summary`) i `order_bag_repo.py` | Lav–Middel / Lav–Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Enkle parametriserede forespørgsler med `ACTIVE`/`EMPTY`-filter og join af `shopify_order_number` samt kortantal. |
-| `T033` | `[US2]` Implementér poseoprettelse og `segno` inline SVG QR-builder (`50.8×38.1 mm`) i `bag_stream_service.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Korrekt in-memory brug af `segno` (uden midlertidige filer) og præcise label-metadata mod OpenAPI-skemaet. |
-| `T034` | `[US2]` Implementér `POST /bags`, `GET /bags` og `GET /bags/{id}/label` i `routes/bags.py` | Lav–Middel / Lav–Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Tre ligefremme endpoints, hvor især label-svarets struktur og statuskoder (`201`/`200`/`404`) skal matche `swagger.json`. |
-| `T035` | `[P] [US2]` Tilføj pose-oprettelse og `@media print` (`50.8mm × 38.1mm`) Zebra label-modal i `frontend/` | Middel / Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Kræver nøjagtig `@page`- og `@media print`-isolering, så kun den ene termiske label udskrives uden sideskift. |
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T031` | `[P] [US2]` Integrationstests for `POST/GET /bags`, `/label` (`50.8×38.1 mm` SVG) og 0 placeringsfelter | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Spec-first test af strengt fortløbende `inventar_id`, SVG QR-labeldata og skematjek mod forbudte `placering`/`box_id`-kolonner. |
+| `T032` | `[US2]` Tilføj `InventoryBag` SQL-queries (`create_bag`, `list_bags`, `get_bag_summary`) i `order_bag_repo.py` | Lav–Middel / Lav–Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Enkle parametriserede forespørgsler med `ACTIVE`/`EMPTY`-filter og join af `shopify_order_number` samt kortantal. |
+| `T033` | `[US2]` Implementér poseoprettelse og `segno` inline SVG QR-builder (`50.8×38.1 mm`) i `bag_stream_service.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Korrekt in-memory brug af `segno` (uden midlertidige filer) og præcise label-metadata mod OpenAPI-skemaet. |
+| `T034` | `[US2]` Implementér `POST /bags`, `GET /bags` og `GET /bags/{id}/label` i `routes/bags.py` | Lav–Middel / Lav–Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Tre ligefremme endpoints, hvor især label-svarets struktur og statuskoder (`201`/`200`/`404`) skal matche `swagger.json`. |
+| `T035` | `[P] [US2]` Tilføj pose-oprettelse og `@media print` (`50.8mm × 38.1mm`) Zebra label-modal i `frontend/` | Middel / Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Kræver nøjagtig `@page`- og `@media print`-isolering, så kun den ene termiske label udskrives uden sideskift. |
 
 ---
 
 ### Phase 6: User Story 3 — Live-registrering med sæt-låst 4-trins pipeline og manuel fallback (P1) — `T036`–`T045`
 *Formål: Server-persisteret aktiv pose + automatisk sætlås, 4-trins `scanner_adapter`, 30-min. pris-cache, bulk/hit (`Decimal`), `FR-010`-rettelse og fuld manuel fallback. **Afslutter MVP Core Slice.***
 
-| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Fallback (Model + Effort) | Begrundelse (1 linje) |
-|---|---|---|---|---|---|---|
-| `T036` | `[P] [US3]` Unit-tests for `Decimal`-grænseværdier (`9.99`/`10.00`/`10.01`), TTL og 4-trins scanner-pipeline | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Låser både `Decimal`-grænser og hele modul-interfacet for den 4-trins `scanner_adapter/pipeline.py` før kode skrives (Princip IX). |
-| `T037` | `[P] [US3]` Integrationstests for stream-state, sætlås (`409`), manuel fallback og `FR-010`-kortrettelse | Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Omfattende spec-first test af 8 endpoints, kryds-sæt `409`-afvisning (`SC-009`), pris-nedetid og log-fri `FR-010`-rettelse. |
-| `T038` | `[P] [US3]` Tilføj `classify_is_hit` (`Decimal`), TTL-tjek, EUR→DKK (`ROUND_HALF_UP`) og sætlås i `rules.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Eksakt stdlib `Decimal`-aritmetik (`>= 10.00` som hit), UTC-baseret 1800s TTL og striks sætlås-validering. |
-| `T039` | `[P] [US3]` Implementér `SystemConfigRepository` på singleton `system_settings` (`config_id = 1`) | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Singleton-opslag og rækkelåst opdatering (`SELECT ... FOR UPDATE`) ved aktivering/lukning af den ene aktive stream-pose. |
-| `T040` | `[P] [US3]` Implementér `PokemonTcgPricingAdapter` (`2.5s` timeout og `None`-fallback) i `pricing_adapter.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Sikker tekst-til-`Decimal`-konvertering af Cardmarket EUR-priser pr. variant og kontrolleret `None`-degradering inden `2.5s`. |
-| `T041` | `[US3]` Implementér `CatalogCardRepository` (opslag, pris-cache, atomisk `INIT` og `FR-010`-rettelse) | Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Kritisk SQL for atomisk `CardItem` + `OwnershipLog: INIT` samt `FR-010`-opdatering uden log-støj og kun på `IN_VAULT`/`ACTIVE`. |
-| `T042` | `[US3]` Udvid `BagStreamService` med aktiv pose-mutex, auto-sætlås, pris-cache, fallback og `correct_card` | Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Kompleks koordinering af 1-aktiv-pose-invariant, auto-sætlås fra ordre, prisopslag uden for DB-lås og `FR-010`-omregning. |
-| `T043` | `[US3]` Implementér 8 stream-, kort- og katalog-endpoints i `routes/stream.py` og `routes/cards.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (High)` | Otte endpoints på tværs af to routere med mange query-/body-kombinationer og `409`-fejltilstande mod `swagger.json`. |
-| `T044` | `[P] [US3]` Implementér selvstændig 4-trins sæt-låst pipeline og CollectorVision + `--simulate` i `scanner_adapter/` | Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Skal opfylde AGPL-3.0-procesisolation, blur-gate, OCR, `N=3` frame-buffer, sæt-begrænset fallback, `T036`-tests og CLI-flags. |
-| `T045` | `[P] [US3]` Implementér kompakt OBS-venlig Stream-visning med sætlås, live-feed, fallback og rettelse i `frontend/` | Middel–Høj / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (High)` | Appens rigeste UI-visning med synkroniseret aktiv pose/sætlås, Hit/Bulk-badges, manuel fallback og inline `FR-010`-formular. |
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T036` | `[P] [US3]` Unit-tests for `Decimal`-grænseværdier (`9.99`/`10.00`/`10.01`), TTL og 4-trins scanner-pipeline | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Låser både `Decimal`-grænser og hele modul-interfacet for den 4-trins `scanner_adapter/pipeline.py` før kode skrives (Princip IX). |
+| `T037` | `[P] [US3]` Integrationstests for stream-state, sætlås (`409`), manuel fallback og `FR-010`-kortrettelse | Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Omfattende spec-first test af 8 endpoints, kryds-sæt `409`-afvisning (`SC-009`), pris-nedetid og log-fri `FR-010`-rettelse. |
+| `T038` | `[P] [US3]` Tilføj `classify_is_hit` (`Decimal`), TTL-tjek, EUR→DKK (`ROUND_HALF_UP`) og sætlås i `rules.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Eksakt stdlib `Decimal`-aritmetik (`>= 10.00` som hit), UTC-baseret 1800s TTL og striks sætlås-validering. |
+| `T039` | `[P] [US3]` Implementér `SystemConfigRepository` på singleton `system_settings` (`config_id = 1`) | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Singleton-opslag og rækkelåst opdatering (`SELECT ... FOR UPDATE`) ved aktivering/lukning af den ene aktive stream-pose. |
+| `T040` | `[P] [US3]` Implementér `PokemonTcgPricingAdapter` (`2.5s` timeout og `None`-fallback) i `pricing_adapter.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Sikker tekst-til-`Decimal`-konvertering af Cardmarket EUR-priser pr. variant og kontrolleret `None`-degradering inden `2.5s`. |
+| `T041` | `[US3]` Implementér `CatalogCardRepository` (opslag, pris-cache, atomisk `INIT` og `FR-010`-rettelse) | Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Kritisk SQL for atomisk `CardItem` + `OwnershipLog: INIT` samt `FR-010`-opdatering uden log-støj og kun på `IN_VAULT`/`ACTIVE`. |
+| `T042` | `[US3]` Udvid `BagStreamService` med aktiv pose-mutex, auto-sætlås, pris-cache, fallback og `correct_card` | Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Kompleks koordinering af 1-aktiv-pose-invariant, auto-sætlås fra ordre, prisopslag uden for DB-lås og `FR-010`-omregning. |
+| `T043` | `[US3]` Implementér 8 stream-, kort- og katalog-endpoints i `routes/stream.py` og `routes/cards.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (High)` | Otte endpoints på tværs af to routere med mange query-/body-kombinationer og `409`-fejltilstande mod `swagger.json`. |
+| `T044` | `[P] [US3]` Implementér selvstændig 4-trins sæt-låst pipeline og CollectorVision + `--simulate` i `scanner_adapter/` | Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Skal opfylde AGPL-3.0-procesisolation, blur-gate, OCR, `N=3` frame-buffer, sæt-begrænset fallback, `T036`-tests og CLI-flags. |
+| `T045` | `[P] [US3]` Implementér kompakt OBS-venlig Stream-visning med sætlås, live-feed, fallback og rettelse i `frontend/` | Middel–Høj / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (High)` | Appens rigeste UI-visning med synkroniseret aktiv pose/sætlås, Hit/Bulk-badges, manuel fallback og inline `FR-010`-formular. |
 
 ---
 
 ### Phase 7: User Story 4 — Søgning efter pose eller kunde med fuldt indholds- og ejerskabsoverblik (P1) — `T046`–`T050`
 *Formål: Poseopslag (`InventarID` / QR-wedge) med delt ejerskab samt kundesøgning med kombinerede statusfiltre. Kan køre parallelt med Phase 8 og Phase 9.*
 
-| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Fallback (Model + Effort) | Begrundelse (1 linje) |
-|---|---|---|---|---|---|---|
-| `T046` | `[P] [US4]` Integrationstests for `GET /bags/{id}` (delt ejerskab) og `GET /cards` (kunde- og statusfiltre) | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Spec-first test af delt ejerskab i samme pose og garantien for, at kundesøgning kun returnerer kundens egne kort (`SC-002`). |
-| `T047` | `[US4]` Tilføj `get_bag_detail` og multi-filter `search_cards` SQL i `order_bag_repo.py` og `catalog_card_repo.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Multi-join SQL med dynamiske parametriserede filtre, `LOWER(...)`-indeksudnyttelse og `donated`-filtrering mod `SYSTEM_DONATION`. |
-| `T048` | `[US4]` Implementér `SearchOverviewService` (`get_bag_detail`, `search_cards`) i `search_overview_service.py` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Overskuelig applikationsservice med input-/filtervalidering og `NotFoundError` ved ukendt `inventar_id`. |
-| `T049` | `[US4]` Kobl `GET /api/v1/bags/{inventar_id}` og `GET /api/v1/cards` på `bags.py` og `cards.py` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | To læse-endpoints i eksisterende routere med ligefrem mapping af query-filtre til `SearchOverviewService`. |
-| `T050` | `[P] [US4]` Tilføj Lagersøgnings-UI (`InventarID` QR-wedge, kunde/Twitch-felt og statusfiltre) i `frontend/` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Ren søgevisning med hurtig `Enter`-afsendelse fra håndscanner og tydelig tabel for delt ejerskab pr. pose. |
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T046` | `[P] [US4]` Integrationstests for `GET /bags/{id}` (delt ejerskab) og `GET /cards` (kunde- og statusfiltre) | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Spec-first test af delt ejerskab i samme pose og garantien for, at kundesøgning kun returnerer kundens egne kort (`SC-002`). |
+| `T047` | `[US4]` Tilføj `get_bag_detail` og multi-filter `search_cards` SQL i `order_bag_repo.py` og `catalog_card_repo.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Multi-join SQL med dynamiske parametriserede filtre, `LOWER(...)`-indeksudnyttelse og `donated`-filtrering mod `SYSTEM_DONATION`. |
+| `T048` | `[US4]` Implementér `SearchOverviewService` (`get_bag_detail`, `search_cards`) i `search_overview_service.py` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Overskuelig applikationsservice med input-/filtervalidering og `NotFoundError` ved ukendt `inventar_id`. |
+| `T049` | `[US4]` Kobl `GET /api/v1/bags/{inventar_id}` og `GET /api/v1/cards` på `bags.py` og `cards.py` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | To læse-endpoints i eksisterende routere med ligefrem mapping af query-filtre til `SearchOverviewService`. |
+| `T050` | `[P] [US4]` Tilføj Lagersøgnings-UI (`InventarID` QR-wedge, kunde/Twitch-felt og statusfiltre) i `frontend/` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Ren søgevisning med hurtig `Enter`-afsendelse fra håndscanner og tydelig tabel for delt ejerskab pr. pose. |
 
 ---
 
 ### Phase 8: User Story 5 — Enkelt lageroverblik over kort på lager og liggetid (P1) — `T051`–`T055`
 *Formål: Graf-frit lageroverblik (ekskl. `EMPTY`), persisteret 60-dages og 10 kr.-grænse samt ad-hoc dags-override. Kan køre parallelt med Phase 7 og Phase 9.*
 
-| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Fallback (Model + Effort) | Begrundelse (1 linje) |
-|---|---|---|---|---|---|---|
-| `T051` | `[P] [US5]` Integrationstests for `GET /vault/overview` (liggetid, ekskl. `EMPTY`) og `GET/PATCH /settings` | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Spec-first test af 60-dages grænse, ad-hoc `older_than_days`-override uden mutation af global tilstand samt `422` på negative tal. |
-| `T052` | `[US5]` Tilføj `get_vault_overview_metrics` SQL-query i `catalog_card_repo.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | SQL-optælling af `IN_VAULT`-kort, aktive poser og berørte kunder samt tidsfiltrering med ekskludering af `EMPTY`-poser. |
-| `T053` | `[US5]` Udvid `SearchOverviewService` med `get_vault_overview` og `get_settings`/`update_settings` | Lav–Middel / Lav–Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Enkel servicelogik for ad-hoc liggetids-override og validering af ikke-negative `Decimal`-/heltalsgrænser. |
-| `T054` | `[US5]` Implementér `/vault/overview` og `GET/PATCH /settings` i `routes/vault_settings.py` og montér | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Tre enkle `ADMIN`-beskyttede endpoints med skema- og `422`-paritet mod `swagger.json`. |
-| `T055` | `[P] [US5]` Tilføj graf-frit Lageroverblik-panel og Indstillings-panel i `frontend/` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Simpelt nøgletalspanel og formular, men integreres i en efterhånden større `app.js`, hvor `Medium` sikrer ren DOM-kobling. |
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T051` | `[P] [US5]` Integrationstests for `GET /vault/overview` (liggetid, ekskl. `EMPTY`) og `GET/PATCH /settings` | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Spec-first test af 60-dages grænse, ad-hoc `older_than_days`-override uden mutation af global tilstand samt `422` på negative tal. |
+| `T052` | `[US5]` Tilføj `get_vault_overview_metrics` SQL-query i `catalog_card_repo.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | SQL-optælling af `IN_VAULT`-kort, aktive poser og berørte kunder samt tidsfiltrering med ekskludering af `EMPTY`-poser. |
+| `T053` | `[US5]` Udvid `SearchOverviewService` med `get_vault_overview` og `get_settings`/`update_settings` | Lav–Middel / Lav–Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Enkel servicelogik for ad-hoc liggetids-override og validering af ikke-negative `Decimal`-/heltalsgrænser. |
+| `T054` | `[US5]` Implementér `/vault/overview` og `GET/PATCH /settings` i `routes/vault_settings.py` og montér | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Tre enkle `ADMIN`-beskyttede endpoints med skema- og `422`-paritet mod `swagger.json`. |
+| `T055` | `[P] [US5]` Tilføj graf-frit Lageroverblik-panel og Indstillings-panel i `frontend/` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Simpelt nøgletalspanel og formular, men integreres i en efterhånden større `app.js`, hvor `Medium` sikrer ren DOM-kobling. |
 
 ---
 
 ### Phase 9: User Story 6 — Anmodninger, forsendelse, donation og plukliste med automatisk tømning (P1) — `T056`–`T062`
 *Formål: Anmodninger med `409`-værn, annullering (`FR-014`), 1-trins `DONATION`, grupperet plukliste (*"Tag hele pose #ID"* vs. enkeltkort) og automatisk `EMPTY`-skift ved `SHIPPED`.*
 
-| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Fallback (Model + Effort) | Begrundelse (1 linje) |
-|---|---|---|---|---|---|---|
-| `T056` | `[P] [US6]` Unit-tests for `build_picklist_groups` (*"Tag hele pose #ID"* vs. delpluk) og cancel-guards | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Spec-first test af kritisk fysisk plukkeregel ved delt ejerskab og tidligere del-afsendte poser (Princip IX). |
-| `T057` | `[P] [US6]` Integrationstests for `/requests`, `/requests/cancel` (`FR-014`), `/shipments`, plukliste og auto-`EMPTY` | Høj / Kritisk | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Låser hele livscyklus-tilstandsmaskinen for anmodning, annullering, donation, afsendelse og automatisk `EMPTY`-skift. |
-| `T058` | `[P] [US6]` Tilføj `build_picklist_groups` og status-transition-guards i `domain/rules.py` | Middel / Middel–Høj | `Gemini 4 Carbon` | `Medium` | `Gemini 4 Carbon (High)` | Deterministiske tilstands-guards og fejlfri gruppering efter `inventar_id`, så andre ejeres kort aldrig ryger med i hel-pose-pluk. |
-| `T059` | `[US6]` Implementér `ShipmentRepository` med ACID + `SELECT ... FOR UPDATE`, cancel og auto-`EMPTY` | Høj / Kritisk | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Projektets tungeste ACID-SQL: deadlock-sikker rækkelåsning, oprydning af `shipment_items` ved cancel (`FR-014`), `OwnershipLog` og `EMPTY`. |
-| `T060` | `[US6]` Implementér `FulfillmentTradeService` for anmodninger, annullering, forsendelser og plukliste | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Orkestrerer 1-trins (`DONATION`) vs. 2-trins (`SHIPMENT`/`TRADE`) anmodninger på både enkeltkort og poser samt `FR-014`-annullering. |
-| `T061` | `[US6]` Implementér 6 endpoints i `routes/requests_trades.py` og `routes/shipments.py` og montér | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (High)` | Seks endpoints inkl. polymorf respons på `POST /api/v1/requests`, som skal matche alle skemavarianter i `swagger.json`. |
-| `T062` | `[P] [US6]` Tilføj Lager-fulfillment UI (anmodninger, annullering, grupperet plukliste og `SHIPPED`-bekræftelse) | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Omfattende lager-UI med multi-kort/pose-valg, visning af *"Tag hele pose #ID"* vs. kortbilleder og tværgående state-refresh. |
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T056` | `[P] [US6]` Unit-tests for `build_picklist_groups` (*"Tag hele pose #ID"* vs. delpluk) og cancel-guards | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Spec-first test af kritisk fysisk plukkeregel ved delt ejerskab og tidligere del-afsendte poser (Princip IX). |
+| `T057` | `[P] [US6]` Integrationstests for `/requests`, `/requests/cancel` (`FR-014`), `/shipments`, plukliste og auto-`EMPTY` | Høj / Kritisk | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Låser hele livscyklus-tilstandsmaskinen for anmodning, annullering, donation, afsendelse og automatisk `EMPTY`-skift. |
+| `T058` | `[P] [US6]` Tilføj `build_picklist_groups` og status-transition-guards i `domain/rules.py` | Middel / Middel–Høj | `Gemini 4 Carbon` | `Medium` | `Claude Opus 5.5 (Medium)` | `Gemini 4 Carbon (High)` | Deterministiske tilstands-guards og fejlfri gruppering efter `inventar_id`, så andre ejeres kort aldrig ryger med i hel-pose-pluk. |
+| `T059` | `[US6]` Implementér `ShipmentRepository` med ACID + `SELECT ... FOR UPDATE`, cancel og auto-`EMPTY` | Høj / Kritisk | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Projektets tungeste ACID-SQL: deadlock-sikker rækkelåsning, oprydning af `shipment_items` ved cancel (`FR-014`), `OwnershipLog` og `EMPTY`. |
+| `T060` | `[US6]` Implementér `FulfillmentTradeService` for anmodninger, annullering, forsendelser og plukliste | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Orkestrerer 1-trins (`DONATION`) vs. 2-trins (`SHIPMENT`/`TRADE`) anmodninger på både enkeltkort og poser samt `FR-014`-annullering. |
+| `T061` | `[US6]` Implementér 6 endpoints i `routes/requests_trades.py` og `routes/shipments.py` og montér | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (High)` | Seks endpoints inkl. polymorf respons på `POST /api/v1/requests`, som skal matche alle skemavarianter i `swagger.json`. |
+| `T062` | `[P] [US6]` Tilføj Lager-fulfillment UI (anmodninger, annullering, grupperet plukliste og `SHIPPED`-bekræftelse) | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Omfattende lager-UI med multi-kort/pose-valg, visning af *"Tag hele pose #ID"* vs. kortbilleder og tværgående state-refresh. |
 
 ---
 
 ### Phase 10: User Story 7 — Kundeportefølje-data og historik (P2) — `T063`–`T066`
 *Formål: Kundeportefølje-API (`IN_VAULT` + `SHIPPED`-historik + `cached_price`) afgrænset med `require_self_or_admin`. Kan køre parallelt med Phase 11.*
 
-| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Fallback (Model + Effort) | Begrundelse (1 linje) |
-|---|---|---|---|---|---|---|
-| `T063` | `[P] [US7]` Integrationstests for `GET /users/{user_id}/cards` (`in_vault`, `SHIPPED`-historik og `401`/`403`) | Middel / Middel–Høj | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (High)` | Spec-first test af RBAC-grænsen mellem kunder (`403` på fremmed `user_id`) samt korrekt historik- og prisberigelse. |
-| `T064` | `[US7]` Tilføj `get_user_portfolio_cards` SQL-queries i `catalog_card_repo.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Gemini 4 Carbon (Medium)` | Join af `card_items`, `card_catalog` og `ownership_logs` uden dubletter og uden eksponering af andre kunders ejerskab. |
-| `T065` | `[US7]` Udvid `SearchOverviewService` med `get_user_portfolio` i `search_overview_service.py` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Enkel samling af brugerresumé, aktuelle `IN_VAULT`-kort og historik med `NotFoundError` på ukendt bruger. |
-| `T066` | `[US7]` Implementér `GET /api/v1/users/{user_id}/cards` med `require_self_or_admin` i `routes/users.py` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Carbon (Medium)` | Enkelt endpoint, hvor `require_self_or_admin` sikrer `403` før `404`-opslag mod uautoriseret kunde-enumerering. |
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T063` | `[P] [US7]` Integrationstests for `GET /users/{user_id}/cards` (`in_vault`, `SHIPPED`-historik og `401`/`403`) | Middel / Middel–Høj | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (High)` | Spec-first test af RBAC-grænsen mellem kunder (`403` på fremmed `user_id`) samt korrekt historik- og prisberigelse. |
+| `T064` | `[US7]` Tilføj `get_user_portfolio_cards` SQL-queries i `catalog_card_repo.py` | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Join af `card_items`, `card_catalog` og `ownership_logs` uden dubletter og uden eksponering af andre kunders ejerskab. |
+| `T065` | `[US7]` Udvid `SearchOverviewService` med `get_user_portfolio` i `search_overview_service.py` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Enkel samling af brugerresumé, aktuelle `IN_VAULT`-kort og historik med `NotFoundError` på ukendt bruger. |
+| `T066` | `[US7]` Implementér `GET /api/v1/users/{user_id}/cards` med `require_self_or_admin` i `routes/users.py` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Carbon (Medium)` | Enkelt endpoint, hvor `require_self_or_admin` sikrer `403` før `404`-opslag mod uautoriseret kunde-enumerering. |
 
 ---
 
 ### Phase 11: User Story 8 — Digital ejerskabsoverdragelse (bytte) og opkøb til store credit (P2) — `T067`–`T070`
 *Formål: Atomisk 1-/2-vejs `TRADE` (retur til `IN_VAULT`) og `BUYBACK` til `SYSTEM_COMPANY` (`+1 store_credit`) uden fysisk posehåndtering. Kan køre parallelt med Phase 10.*
 
-| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Fallback (Model + Effort) | Begrundelse (1 linje) |
-|---|---|---|---|---|---|---|
-| `T067` | `[P] [US8]` Integrationstests for `POST /trades` og `BUYBACK` (`+1` store credit og injiceret ACID-rollback) | Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Spec-first test af 1- og 2-vejs atomisk bytte, `+1 store_credit` samt fejl-injiceret bevis for 100 % ACID-rollback (`SC-003`). |
-| `T068` | `[US8]` Tilføj atomisk `execute_trade_or_buyback` med `SELECT ... FOR UPDATE` i `shipment_repo.py` | Høj / Kritisk | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Kræver deterministisk låserækkefølge på brugere og kort mod deadlocks ved 2-vejs bytte samt atomisk `store_credit` + `OwnershipLog`. |
-| `T069` | `[US8]` Udvid `FulfillmentTradeService` med `execute_trade_or_buyback` og `BUYBACK`-routing | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Orchestrator → Gemini 4 Carbon (High)` | Skal håndtere både kortlister og pose-`BUYBACK` sikkert ved delt ejerskab samt forhindre selv-bytte og systemkonto-fejl. |
-| `T070` | `[US8]` Implementér `POST /api/v1/trades` i `routes/requests_trades.py` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Enkelt REST-endpoint oven på `FulfillmentTradeService` med direkte DTO-mapping mod `swagger.json`. |
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T067` | `[P] [US8]` Integrationstests for `POST /trades` og `BUYBACK` (`+1` store credit og injiceret ACID-rollback) | Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Spec-first test af 1- og 2-vejs atomisk bytte, `+1 store_credit` samt fejl-injiceret bevis for 100 % ACID-rollback (`SC-003`). |
+| `T068` | `[US8]` Tilføj atomisk `execute_trade_or_buyback` med `SELECT ... FOR UPDATE` i `shipment_repo.py` | Høj / Kritisk | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Kræver deterministisk låserækkefølge på brugere og kort mod deadlocks ved 2-vejs bytte samt atomisk `store_credit` + `OwnershipLog`. |
+| `T069` | `[US8]` Udvid `FulfillmentTradeService` med `execute_trade_or_buyback` og `BUYBACK`-routing | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Skal håndtere både kortlister og pose-`BUYBACK` sikkert ved delt ejerskab samt forhindre selv-bytte og systemkonto-fejl. |
+| `T070` | `[US8]` Implementér `POST /api/v1/trades` i `routes/requests_trades.py` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Enkelt REST-endpoint oven på `FulfillmentTradeService` med direkte DTO-mapping mod `swagger.json`. |
 
 ---
 
 ### Phase 12: Polish & Cross-Cutting Concerns — `T071`–`T073`
 *Formål: OpenAPI-kontraktparitet mellem FastAPI og `spec/swagger.json`, drifts-/backupdokumentation og fuld `quickstart.md`-validering.*
 
-| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Fallback (Model + Effort) | Begrundelse (1 linje) |
-|---|---|---|---|---|---|---|
-| `T071` | `[P]` Implementér OpenAPI-kontraktparitetstest mod `spec/swagger.json` i `test_openapi_sync.py` | Middel / Middel–Høj | `Gemini 4 Carbon` | `Medium` | `Gemini 4 Carbon (High)` | Verificerer 1:1 paritet på stier, HTTP-metoder og statuskoder mellem `spec/swagger.json` og FastAPIs runtime-skema. |
-| `T072` | `[P]` Skriv drifts-, arkitektur-, backup- (`pg_dump`) og scanner-dokumentation i `README.md` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Gemini 4 Neon (High)` | Samler eksisterende design- og quickstart-artefakter med korrekte `docker compose` backup/restore-kommandoer. |
-| `T073` | Kør fuld `quickstart.md`-validering (`docker compose`, `pytest`, `grep`-lag, secrets, genstart) | Høj / Kritisk | `Orchestrator → Gemini 4 Carbon` | `High` | `Orchestrator → Claude Opus 5.5 (High)` | Tværgående 5-container build, testsuite, arkitektur-/secret-audit og 8 E2E-scenarier; fallback til Opus 5.5 ved lange terminal-loops. |
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T071` | `[P]` Implementér OpenAPI-kontraktparitetstest mod `spec/swagger.json` i `test_openapi_sync.py` | Middel / Middel–Høj | `Gemini 4 Carbon` | `Medium` | `Claude Opus 5.5 (Medium)` | `Gemini 4 Carbon (High)` | Verificerer 1:1 paritet på stier, HTTP-metoder og statuskoder mellem `spec/swagger.json` og FastAPIs runtime-skema. |
+| `T072` | `[P]` Skriv drifts-, arkitektur-, backup- (`pg_dump`) og scanner-dokumentation i `README.md` | Lav–Middel / Lav | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Samler eksisterende design- og quickstart-artefakter med korrekte `docker compose` backup/restore-kommandoer. |
+| `T073` | Kør fuld `quickstart.md`-validering (`docker compose`, `pytest`, `grep`-lag, secrets, genstart) | Høj / Kritisk | `Orchestrator → Gemini 4 Carbon` | `High` | `Orchestrator → Claude Opus 5.5 (High)` | `Orchestrator → Claude Opus 5.5 (High)` | Tværgående 5-container build, testsuite, arkitektur-/secret-audit og 8 E2E-scenarier; fallback til Opus 5.5 ved lange terminal-loops. |
 
 ---
 
@@ -190,154 +196,154 @@
 
 Nedenstående plan viser den anbefalede rækkefølge af prompts under `/speckit.implement`, så **73 tasks komprimeres til 54 fokuserede prompts** (ca. 26 % færre sessioner og markant lavere gentagen kontekstindlæsning) **uden at gå på kompromis med**:
 - **Princip IX (Red-Green TDD)**: Spec-first tests køres **altid** i egne prompts og bekræftes fejlende (rød `pytest`) + reviewes, *før* implementerings-prompten startes.
-- **Tunge `Carbon · High`-kerneopgaver**: Kritiske DDL-, ACID- og CV/OCR-tasks køres enkeltvis med fuldt kontekstfokus (start ny chat eller kør `/compact` før tunge faser).
+- **Tunge `Carbon · High` / `Opus 5.5 · High`-kerneopgaver**: Kritiske DDL-, ACID- og CV/OCR-tasks køres enkeltvis med fuldt kontekstfokus (start ny chat eller kør `/compact` før tunge faser).
 
 ### Phase 1 — Setup (`3 prompts` i stedet for 6)
 
-| Prompt | Tasks i samme prompt | Model | Thinking Effort | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
-|---|---|---|---|---|---|
-| `P1.1` | `T001`, `T003`, `T004` | `Gemini 4 Hydrogen` | `Low` | Setup-batch | `T003` og `T004` er `[P]` uden afhængighed af `T002`; ren mappe-, skabelon- og filkopiering i ét hug. |
-| `P1.2` | `T002`, `T005` | `Gemini 4 Neon` | `Medium` | Setup-batch | To små, helt adskilte skeletter (`backend/pyproject.toml` + `frontend/` Nginx/HTML/CSS/JS, ~150 linjer i alt). |
-| `P1.3` | `T006` | `Gemini 4 Carbon` | `Medium` | Enkeltvis | `docker-compose.yml` tjekker port-match mod `nginx.conf` (`P1.2`), intern `:5432`-isolation og `pg_isready`. |
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P1.1` | `T001`, `T003`, `T004` | `Gemini 4 Hydrogen` | `Low` | `Claude Sonnet 5.5 (Low)` | Setup-batch | `T003` og `T004` er `[P]` uden afhængighed af `T002`; ren mappe-, skabelon- og filkopiering i ét hug. |
+| `P1.2` | `T002`, `T005` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Setup-batch | To små, helt adskilte skeletter (`backend/pyproject.toml` + `frontend/` Nginx/HTML/CSS/JS, ~150 linjer i alt). |
+| `P1.3` | `T006` | `Gemini 4 Carbon` | `Medium` | `Claude Opus 5.5 (Medium)` | Enkeltvis | `docker-compose.yml` tjekker port-match mod `nginx.conf` (`P1.2`), intern `:5432`-isolation og `pg_isready`. |
 
 ---
 
 ### Phase 2 — Foundational (`6 prompts` i stedet for 7 · Blokerende fase)
 
-| Prompt | Tasks i samme prompt | Model | Thinking Effort | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
-|---|---|---|---|---|---|
-| `P2.1` | `T007` | `Gemini 4 Carbon` | `High` | Kerne-DDL (Enkeltvis) | 8 tabeller, PL/pgSQL-triggere og seeds kræver udelt fokus. **Review-gate:** Tjek `schema.sql` for 0 `placering`/`box_id` og begge triggere. |
-| `P2.2` | `T008` | `Gemini 4 Neon` | `High` | Enkeltvis | Fail-closed `config.py` + `Decimal`-kurs; holdes separat fra `T009` pga. andet modelniveau. |
-| `P2.3` | `T009` | `Gemini 4 Carbon` | `High` | Domænekerne (Enkeltvis) | Låser alle frozen dataclasses, enums, domænefejl og `Protocol`-ports i 100 % ren stdlib. |
-| `P2.4` | `T010` | `Gemini 4 Carbon` | `High` | DB-kerne (Enkeltvis) | `ConnectionPool`, opstarts-retry, multi-statement `schema.sql`-runner og idempotent `bcrypt` admin-bootstrap. |
-| `P2.5` | `T011` | `Gemini 4 Neon` | `High` | OpenAPI DTO'er (Enkeltvis) | Læser 1.207-linjers `contracts/swagger.json` og bygger alle Pydantic v2 wire-DTO'er med fuld opmærksomhed. |
-| `P2.6` | `T012`, `T013` | `Gemini 4 Carbon` | `High` | Wiring + Test-fundament | `main.py` og `conftest.py` deler direkte lifespan, DB-pool og `ErrorResponse`-handlere (~200 linjer). **Gate:** Kør `docker compose up -d db` + sanity-tjek af `/api/v1/health`. |
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P2.1` | `T007` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Kerne-DDL (Enkeltvis) | 8 tabeller, PL/pgSQL-triggere og seeds kræver udelt fokus. **Review-gate:** Tjek `schema.sql` for 0 `placering`/`box_id` og begge triggere. |
+| `P2.2` | `T008` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Enkeltvis | Fail-closed `config.py` + `Decimal`-kurs; holdes separat fra `T009` pga. andet modelniveau. |
+| `P2.3` | `T009` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Domænekerne (Enkeltvis) | Låser alle frozen dataclasses, enums, domænefejl og `Protocol`-ports i 100 % ren stdlib. |
+| `P2.4` | `T010` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | DB-kerne (Enkeltvis) | `ConnectionPool`, opstarts-retry, multi-statement `schema.sql`-runner og idempotent `bcrypt` admin-bootstrap. |
+| `P2.5` | `T011` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | OpenAPI DTO'er (Enkeltvis) | Læser 1.207-linjers `contracts/swagger.json` og bygger alle Pydantic v2 wire-DTO'er med fuld opmærksomhed. |
+| `P2.6` | `T012`, `T013` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Wiring + Test-fundament | `main.py` og `conftest.py` deler direkte lifespan, DB-pool og `ErrorResponse`-handlere (~200 linjer). **Gate:** Kør `docker compose up -d db` + sanity-tjek af `/api/v1/health`. |
 
 ---
 
 ### Phase 3 — US9: Auth, RBAC, GDPR & Audit (`6 prompts` i stedet for 8)
 
-| Prompt | Tasks i samme prompt | Model | Thinking Effort | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
-|---|---|---|---|---|---|
-| `P3.1` | `T014` | `Gemini 4 Neon` | `High` | Spec-first Unit Test | GDPR-navnetests + AST-kontrol af 3-lags imports. |
-| `P3.2` | `T015` | `Gemini 4 Carbon` | `High` | Spec-first Integration Test | JWT/RBAC/systemkonto/DB-trigger-tests. **Red-gate:** Kør `pytest` (bekræft rød) + menneskeligt review af assertions (Princip IX). |
-| `P3.3` | `T016` | `Gemini 4 Neon` | `Medium` | Domæneregel | `anonymize_customer_name` i `domain/rules.py` direkte mod `T014`. |
-| `P3.4` | `T017` | `Gemini 4 Neon` | `High` | Repository | `UserRepository` i rå SQL med `email`/`twitch_name` upsert-edge-cases. |
-| `P3.5` | `T018`, `T019` | `Gemini 4 Carbon` | `High` | Sikkerhedskerne-batch | `AuthService` og `dependencies.py` er tæt koblede om `HS256`-claims og fail-closed `401`/`403`-fejl (~180 linjer). |
-| `P3.6` | `T020`, `T021` | `Gemini 4 Neon` | `Medium` | Route + UI-batch | `POST /api/v1/auth/tokens` og `frontend/` login/`sessionStorage`-klient deler samme DTO. **Green-gate:** Alle US9-tests grønne. |
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P3.1` | `T014` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Spec-first Unit Test | GDPR-navnetests + AST-kontrol af 3-lags imports. |
+| `P3.2` | `T015` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Spec-first Integration Test | JWT/RBAC/systemkonto/DB-trigger-tests. **Red-gate:** Kør `pytest` (bekræft rød) + menneskeligt review af assertions (Princip IX). |
+| `P3.3` | `T016` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Domæneregel | `anonymize_customer_name` i `domain/rules.py` direkte mod `T014`. |
+| `P3.4` | `T017` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Repository | `UserRepository` i rå SQL med `email`/`twitch_name` upsert-edge-cases. |
+| `P3.5` | `T018`, `T019` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Sikkerhedskerne-batch | `AuthService` og `dependencies.py` er tæt koblede om `HS256`-claims og fail-closed `401`/`403`-fejl (~180 linjer). |
+| `P3.6` | `T020`, `T021` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Route + UI-batch | `POST /api/v1/auth/tokens` og `frontend/` login/`sessionStorage`-klient deler samme DTO. **Green-gate:** Alle US9-tests grønne. |
 
 ---
 
 ### Phase 4 — US1: Automatisk ordrehentning fra webshop (`5 prompts` i stedet for 9)
 
-| Prompt | Tasks i samme prompt | Model | Thinking Effort | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
-|---|---|---|---|---|---|
-| `P4.1` | `T022`, `T023` | `Gemini 4 Neon` | `High` | Spec-first Test-batch | Begge er US1-tests med samme model+effort; deler ordre-/GDPR-fixtures. **Red-gate:** Kør `pytest` (bekræft rød) + review. |
-| `P4.2` | `T024`, `T025`, `T026` | `Gemini 4 Neon` | `Medium` | Shopify-kontrakt-batch | 3 konsekutive `[P]`-tasks omkring samme JSON-kontrakt — samkørsel sikrer 100 % match mellem `shopify-mock` og `infer_order_set_code`. |
-| `P4.3` | `T027` | `Gemini 4 Neon` | `High` | Repository | Idempotente ordre-SQL-queries (`ON CONFLICT`) og pose-ID-aggregering i `order_bag_repo.py`. |
-| `P4.4` | `T028` | `Gemini 4 Carbon` | `Medium` | Service (ACID) | `OrderSyncService`: holder eksternt HTTP-kald uden for DB-lås og pakker kunde+ordre i én transaktion. |
-| `P4.5` | `T029`, `T030` | `Gemini 4 Neon` | `Medium` | Route + UI-batch | `T030` løftes fra `Low` til `Medium` (ingen ekstra risiko, sparer 1 hel prompt) og kobles direkte på de 4 ordre-routes i `T029`. **Green-gate:** Alle US1-tests grønne. |
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P4.1` | `T022`, `T023` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Spec-first Test-batch | Begge er US1-tests med samme model+effort; deler ordre-/GDPR-fixtures. **Red-gate:** Kør `pytest` (bekræft rød) + review. |
+| `P4.2` | `T024`, `T025`, `T026` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Shopify-kontrakt-batch | 3 konsekutive `[P]`-tasks omkring samme JSON-kontrakt — samkørsel sikrer 100 % match mellem `shopify-mock` og `infer_order_set_code`. |
+| `P4.3` | `T027` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Repository | Idempotente ordre-SQL-queries (`ON CONFLICT`) og pose-ID-aggregering i `order_bag_repo.py`. |
+| `P4.4` | `T028` | `Gemini 4 Carbon` | `Medium` | `Claude Opus 5.5 (Medium)` | Service (ACID) | `OrderSyncService`: holder eksternt HTTP-kald uden for DB-lås og pakker kunde+ordre i én transaktion. |
+| `P4.5` | `T029`, `T030` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Route + UI-batch | `T030` løftes fra `Low` til `Medium` (ingen ekstra risiko, sparer 1 hel prompt) og kobles direkte på de 4 ordre-routes i `T029`. **Green-gate:** Alle US1-tests grønne. |
 
 ---
 
 ### Phase 5 — US2: Inventarpose & Zebra QR-label (`4 prompts` i stedet for 5)
 
-| Prompt | Tasks i samme prompt | Model | Thinking Effort | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
-|---|---|---|---|---|---|
-| `P5.1` | `T031` | `Gemini 4 Neon` | `High` | Spec-first Test | Integrationstests for fortløbende `inventar_id`, SVG QR og 0 placeringsfelter. **Red-gate:** Bekræft rød `pytest`. |
-| `P5.2` | `T032` | `Gemini 4 Neon` | `Medium` | Repository | `InventoryBag` SQL-queries i `order_bag_repo.py`. |
-| `P5.3` | `T033` | `Gemini 4 Neon` | `High` | Service + QR | `BagStreamService` poseoprettelse + in-memory `segno` inline SVG (`50.8 × 38.1 mm`). |
-| `P5.4` | `T034`, `T035` | `Gemini 4 Neon` | `Medium` | Route + UI-batch | `routes/bags.py` + Zebra `@media print`-modal deler samme label-payload. **Green-gate:** Alle US2-tests grønne + print-preview tjek. |
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P5.1` | `T031` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Spec-first Test | Integrationstests for fortløbende `inventar_id`, SVG QR og 0 placeringsfelter. **Red-gate:** Bekræft rød `pytest`. |
+| `P5.2` | `T032` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Repository | `InventoryBag` SQL-queries i `order_bag_repo.py`. |
+| `P5.3` | `T033` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Service + QR | `BagStreamService` poseoprettelse + in-memory `segno` inline SVG (`50.8 × 38.1 mm`). |
+| `P5.4` | `T034`, `T035` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Route + UI-batch | `routes/bags.py` + Zebra `@media print`-modal deler samme label-payload. **Green-gate:** Alle US2-tests grønne + print-preview tjek. |
 
 ---
 
 ### Phase 6 — US3: Live-registrering, sæt-låst 4-trins pipeline & manuel fallback (`8 prompts` i stedet for 10)
 *Tip: Kør `/compact` eller start en frisk chat-session før denne tunge kernefase.*
 
-| Prompt | Tasks i samme prompt | Model | Thinking Effort | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
-|---|---|---|---|---|---|
-| `P6.1` | `T036` | `Gemini 4 Carbon` | `High` | Spec-first Unit Test | Låser `Decimal`-grænser og hele modul-API'et for `scanner_adapter/pipeline.py` (køres separat for maksimal præcision). |
-| `P6.2` | `T037` | `Gemini 4 Carbon` | `High` | Spec-first Integration Test | Dækker 8 endpoints, kryds-sæt `409`, fallback og `FR-010`. **Red-gate:** Bekræft rød `pytest` + menneskeligt review af assertions. |
-| `P6.3` | `T038`, `T039`, `T040` | `Gemini 4 Neon` | `High` | Byggeklods-batch (`[P]`) | 3 uafhængige `[P]`-tasks med identisk model+effort: `rules.py`, `SystemConfigRepository` og `PokemonTcgPricingAdapter`. |
-| `P6.4` | `T041` | `Gemini 4 Carbon` | `High` | Kerne-SQL (Enkeltvis) | `CatalogCardRepository`: atomisk `INIT`, 30-min. pris-cache og log-fri `FR-010`-rettelse. |
-| `P6.5` | `T042` | `Gemini 4 Carbon` | `High` | Kerne-Service (Enkeltvis) | `BagStreamService`: aktiv pose-mutex, auto-sætlås, prisopslag uden for DB-lås og manuel fallback. |
-| `P6.6` | `T043` | `Gemini 4 Neon` | `High` | Routes (8 endpoints) | `routes/stream.py` + `routes/cards.py` med fuld 1:1 `swagger.json`-paritet. |
-| `P6.7` | `T044` | `Gemini 4 Carbon` | `High` | Scanner-pipeline (Enkeltvis) | Selvstændig 4-trins `scanner_adapter/` med AGPL-3.0-procesgrænse, `N=3` buffer og `--simulate` CLI. |
-| `P6.8` | `T045` | `Gemini 4 Neon` | `High` | Stream-UI (Enkeltvis) | Kompakt OBS-venlig Stream-visning med sætlås, live-feed, fallback og inline `FR-010`-formular. **MVP Checkpoint:** Alle US1–US3 & US9 tests grønne! |
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P6.1` | `T036` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Spec-first Unit Test | Låser `Decimal`-grænser og hele modul-API'et for `scanner_adapter/pipeline.py` (køres separat for maksimal præcision). |
+| `P6.2` | `T037` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Spec-first Integration Test | Dækker 8 endpoints, kryds-sæt `409`, fallback og `FR-010`. **Red-gate:** Bekræft rød `pytest` + menneskeligt review af assertions. |
+| `P6.3` | `T038`, `T039`, `T040` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Byggeklods-batch (`[P]`) | 3 uafhængige `[P]`-tasks med identisk model+effort: `rules.py`, `SystemConfigRepository` og `PokemonTcgPricingAdapter`. |
+| `P6.4` | `T041` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Kerne-SQL (Enkeltvis) | `CatalogCardRepository`: atomisk `INIT`, 30-min. pris-cache og log-fri `FR-010`-rettelse. |
+| `P6.5` | `T042` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Kerne-Service (Enkeltvis) | `BagStreamService`: aktiv pose-mutex, auto-sætlås, prisopslag uden for DB-lås og manuel fallback. |
+| `P6.6` | `T043` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Routes (8 endpoints) | `routes/stream.py` + `routes/cards.py` med fuld 1:1 `swagger.json`-paritet. |
+| `P6.7` | `T044` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Scanner-pipeline (Enkeltvis) | Selvstændig 4-trins `scanner_adapter/` med AGPL-3.0-procesgrænse, `N=3` buffer og `--simulate` CLI. |
+| `P6.8` | `T045` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Stream-UI (Enkeltvis) | Kompakt OBS-venlig Stream-visning med sætlås, live-feed, fallback og inline `FR-010`-formular. **MVP Checkpoint:** Alle US1–US3 & US9 tests grønne! |
 
 ---
 
 ### Phase 7 — US4: Søgning efter pose eller kunde (`3 prompts` i stedet for 5)
 *Kan køres parallelt med Phase 8 og Phase 9 efter Phase 6.*
 
-| Prompt | Tasks i samme prompt | Model | Thinking Effort | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
-|---|---|---|---|---|---|
-| `P7.1` | `T046` | `Gemini 4 Neon` | `High` | Spec-first Test | Integrationstests for delt ejerskab og kombinerede søgefiltre. **Red-gate:** Bekræft rød `pytest`. |
-| `P7.2` | `T047` | `Gemini 4 Neon` | `High` | Repository | Multi-join SQL (`get_bag_detail` + dynamisk `search_cards`). |
-| `P7.3` | `T048`, `T049`, `T050` | `Gemini 4 Neon` | `Medium` | Vertikal færdiggørelse | 3 konsekutive simple lag-tasks (service → 2 GET-routes → Warehouse Search UI) direkte oven på `T047`. **Green-gate:** US4-tests grønne. |
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P7.1` | `T046` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Spec-first Test | Integrationstests for delt ejerskab og kombinerede søgefiltre. **Red-gate:** Bekræft rød `pytest`. |
+| `P7.2` | `T047` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Repository | Multi-join SQL (`get_bag_detail` + dynamisk `search_cards`). |
+| `P7.3` | `T048`, `T049`, `T050` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Vertikal færdiggørelse | 3 konsekutive simple lag-tasks (service → 2 GET-routes → Warehouse Search UI) direkte oven på `T047`. **Green-gate:** US4-tests grønne. |
 
 ---
 
 ### Phase 8 — US5: Enkelt lageroverblik & persisterede grænser (`3 prompts` i stedet for 5)
 *Kan køres parallelt med Phase 7 og Phase 9 efter Phase 6.*
 
-| Prompt | Tasks i samme prompt | Model | Thinking Effort | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
-|---|---|---|---|---|---|
-| `P8.1` | `T051` | `Gemini 4 Neon` | `High` | Spec-first Test | Integrationstests for 60-dages overblik, ekskl. `EMPTY`, ad-hoc override og `PATCH /settings`. **Red-gate:** Bekræft rød `pytest`. |
-| `P8.2` | `T052` | `Gemini 4 Neon` | `High` | Repository | `get_vault_overview_metrics` aggregerings- og tidsfilter-SQL. |
-| `P8.3` | `T053`, `T054`, `T055` | `Gemini 4 Neon` | `Medium` | Vertikal færdiggørelse | 3 konsekutive simple lag-tasks (service → 3 routes → graf-frit Overview/Settings UI) oven på `T052`. **Green-gate:** US5-tests grønne. |
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P8.1` | `T051` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Spec-first Test | Integrationstests for 60-dages overblik, ekskl. `EMPTY`, ad-hoc override og `PATCH /settings`. **Red-gate:** Bekræft rød `pytest`. |
+| `P8.2` | `T052` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Repository | `get_vault_overview_metrics` aggregerings- og tidsfilter-SQL. |
+| `P8.3` | `T053`, `T054`, `T055` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Vertikal færdiggørelse | 3 konsekutive simple lag-tasks (service → 3 routes → graf-frit Overview/Settings UI) oven på `T052`. **Green-gate:** US5-tests grønne. |
 
 ---
 
 ### Phase 9 — US6: Anmodninger, forsendelse, donation, plukliste & automatisk `EMPTY` (`6 prompts` i stedet for 7)
 *Tip: Kør `/compact` eller start en frisk chat-session før denne ACID-kritiske fase.*
 
-| Prompt | Tasks i samme prompt | Model | Thinking Effort | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
-|---|---|---|---|---|---|
-| `P9.1` | `T056` | `Gemini 4 Carbon` | `High` | Spec-first Unit Test | Låser den fysiske plukkeregel (*"Tag hele pose #ID"* vs. delt ejerskab) og cancel-guards. |
-| `P9.2` | `T057` | `Gemini 4 Carbon` | `High` | Spec-first Integration Test | Låser hele anmodnings-, annullerings- (`FR-014`), donations- og auto-`EMPTY`-livscyklussen. **Red-gate:** Bekræft rød `pytest` + review. |
-| `P9.3` | `T058` | `Gemini 4 Carbon` | `Medium` | Domæneregler | `build_picklist_groups` og tilstands-guards i `domain/rules.py`. |
-| `P9.4` | `T059` | `Gemini 4 Carbon` | `High` | Kerne-ACID (Enkeltvis) | `ShipmentRepository`: deadlock-fri `SELECT ... FOR UPDATE`, `shipment_items`-oprydning ved cancel, `OwnershipLog` og auto-`EMPTY`. |
-| `P9.5` | `T060` | `Gemini 4 Carbon` | `High` | Kerne-Service (Enkeltvis) | `FulfillmentTradeService`: 1-trins vs. 2-trins anmodninger på enkeltkort og hele poser. |
-| `P9.6` | `T061`, `T062` | `Gemini 4 Neon` | `High` | Routes + UI-batch | 6 endpoints + Warehouse fulfillment/plukliste-UI koblet 1:1 på polymorfe DTO'er. **Green-gate:** Alle P1-tests grønne! |
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P9.1` | `T056` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Spec-first Unit Test | Låser den fysiske plukkeregel (*"Tag hele pose #ID"* vs. delt ejerskab) og cancel-guards. |
+| `P9.2` | `T057` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Spec-first Integration Test | Låser hele anmodnings-, annullerings- (`FR-014`), donations- og auto-`EMPTY`-livscyklussen. **Red-gate:** Bekræft rød `pytest` + review. |
+| `P9.3` | `T058` | `Gemini 4 Carbon` | `Medium` | `Claude Opus 5.5 (Medium)` | Domæneregler | `build_picklist_groups` og tilstands-guards i `domain/rules.py`. |
+| `P9.4` | `T059` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Kerne-ACID (Enkeltvis) | `ShipmentRepository`: deadlock-fri `SELECT ... FOR UPDATE`, `shipment_items`-oprydning ved cancel, `OwnershipLog` og auto-`EMPTY`. |
+| `P9.5` | `T060` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Kerne-Service (Enkeltvis) | `FulfillmentTradeService`: 1-trins vs. 2-trins anmodninger på enkeltkort og hele poser. |
+| `P9.6` | `T061`, `T062` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Routes + UI-batch | 6 endpoints + Warehouse fulfillment/plukliste-UI koblet 1:1 på polymorfe DTO'er. **Green-gate:** Alle P1-tests grønne! |
 
 ---
 
 ### Phase 10 — US7: Kundeportefølje-data og historik (`3 prompts` i stedet for 4)
 *Kan køres parallelt med Phase 11 efter Phase 9.*
 
-| Prompt | Tasks i samme prompt | Model | Thinking Effort | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
-|---|---|---|---|---|---|
-| `P10.1` | `T063` | `Gemini 4 Neon` | `High` | Spec-first Test | Integrationstests for `in_vault`, `SHIPPED`-historik og `401`/`403` RBAC. **Red-gate:** Bekræft rød `pytest`. |
-| `P10.2` | `T064` | `Gemini 4 Neon` | `High` | Repository | `get_user_portfolio_cards` SQL uden dubletter eller datalækage. |
-| `P10.3` | `T065`, `T066` | `Gemini 4 Neon` | `Medium` | Service + Route-batch | `get_user_portfolio` + `GET /api/v1/users/{user_id}/cards` med `require_self_or_admin` før `404`. **Green-gate:** US7-tests grønne. |
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P10.1` | `T063` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Spec-first Test | Integrationstests for `in_vault`, `SHIPPED`-historik og `401`/`403` RBAC. **Red-gate:** Bekræft rød `pytest`. |
+| `P10.2` | `T064` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Repository | `get_user_portfolio_cards` SQL uden dubletter eller datalækage. |
+| `P10.3` | `T065`, `T066` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Service + Route-batch | `get_user_portfolio` + `GET /api/v1/users/{user_id}/cards` med `require_self_or_admin` før `404`. **Green-gate:** US7-tests grønne. |
 
 ---
 
 ### Phase 11 — US8: Digitalt bytte (`TRADE`) & opkøb til store credit (`BUYBACK`) (`4 prompts` · 100 % enkeltvis)
 *Kan køres parallelt med Phase 10 efter Phase 9. Ingen samkørsel mellem kerneopgaver pga. 2-vejs deadlock- og ACID-krav.*
 
-| Prompt | Tasks i samme prompt | Model | Thinking Effort | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
-|---|---|---|---|---|---|
-| `P11.1` | `T067` | `Gemini 4 Carbon` | `High` | Spec-first Test | Inkl. 2-vejs bytte, `+1 store_credit` og fejl-injiceret ACID-rollback-bevis. **Red-gate:** Bekræft rød `pytest` + review. |
-| `P11.2` | `T068` | `Gemini 4 Carbon` | `High` | Kerne-ACID (Enkeltvis) | `execute_trade_or_buyback` med ordnet `SELECT ... FOR UPDATE` på `users` og `card_items`. |
-| `P11.3` | `T069` | `Gemini 4 Carbon` | `High` | Kerne-Service (Enkeltvis) | Samler `TRADE` og `BUYBACK` inkl. sikker håndtering af delt ejerskab ved pose-anmodninger. |
-| `P11.4` | `T070` | `Gemini 4 Neon` | `Medium` | Route | `POST /api/v1/trades` i `routes/requests_trades.py`. **Green-gate:** Alle US8-tests grønne. |
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P11.1` | `T067` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Spec-first Test | Inkl. 2-vejs bytte, `+1 store_credit` og fejl-injiceret ACID-rollback-bevis. **Red-gate:** Bekræft rød `pytest` + review. |
+| `P11.2` | `T068` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Kerne-ACID (Enkeltvis) | `execute_trade_or_buyback` med ordnet `SELECT ... FOR UPDATE` på `users` og `card_items`. |
+| `P11.3` | `T069` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Kerne-Service (Enkeltvis) | Samler `TRADE` og `BUYBACK` inkl. sikker håndtering af delt ejerskab ved pose-anmodninger. |
+| `P11.4` | `T070` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Route | `POST /api/v1/trades` i `routes/requests_trades.py`. **Green-gate:** Alle US8-tests grønne. |
 
 ---
 
 ### Phase 12 — Polish & Cross-Cutting Concerns (`3 prompts`)
 
-| Prompt | Tasks i samme prompt | Model | Thinking Effort | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
-|---|---|---|---|---|---|
-| `P12.1` | `T071` | `Gemini 4 Carbon` | `Medium` | Kontrakttest | `test_openapi_sync.py` verificerer 1:1 paritet mellem `spec/swagger.json` og FastAPIs runtime-skema. |
-| `P12.2` | `T072` | `Gemini 4 Neon` | `Medium` | Dokumentation | `README.md` med 3-lags arkitektur, `.env`, `docker compose`, `pg_dump` backup/restore og `scanner_adapter`. |
-| `P12.3` | `T073` | `Orchestrator → Gemini 4 Carbon` | `High` | E2E-validering | Fuld `quickstart.md`-kørsel (`docker compose up --build -d`, `pytest -v`, 3-lags `grep`, secret-scan, genstart + opdatering af `eksamensarbejde/team/prompt_log.md`). |
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P12.1` | `T071` | `Gemini 4 Carbon` | `Medium` | `Claude Opus 5.5 (Medium)` | Kontrakttest | `test_openapi_sync.py` verificerer 1:1 paritet mellem `spec/swagger.json` og FastAPIs runtime-skema. |
+| `P12.2` | `T072` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Dokumentation | `README.md` med 3-lags arkitektur, `.env`, `docker compose`, `pg_dump` backup/restore og `scanner_adapter`. |
+| `P12.3` | `T073` | `Orchestrator → Gemini 4 Carbon` | `High` | `Orchestrator → Claude Opus 5.5 (High)` | E2E-validering | Fuld `quickstart.md`-kørsel (`docker compose up --build -d`, `pytest -v`, 3-lags `grep`, secret-scan, genstart + opdatering af `eksamensarbejde/team/prompt_log.md`). |
 
 ### Regler for hvad der IKKE bør samkøres i samme prompt
 
 1. **Bland aldrig spec-first tests og implementering i ét prompt:** Jf. `constitution.md` Princip IX og `tasks.md` skal test-prompts (`P3.1`–`P3.2`, `P4.1`, `P5.1`, `P6.1`–`P6.2`, `P7.1`, `P8.1`, `P9.1`–`P9.2`, `P10.1`, `P11.1`) køres og bekræftes røde, *før* implementerings-prompten køres.
-2. **Samkør ikke tunge `Gemini 4 Carbon · High`-kerneopgaver:** `T007`, `T041`, `T042`, `T044`, `T059`, `T068` og `T069` bør alle køres enkeltvis med friskt kontekstvindue (brug evt. `/compact` før start), så ingen rækkelåsning, trigger eller grænsetilfælde overses.
+2. **Samkør ikke tunge `Carbon · High` / `Opus 5.5 · High`-kerneopgaver:** `T007`, `T041`, `T042`, `T044`, `T059`, `T068` og `T069` bør alle køres enkeltvis med friskt kontekstvindue (brug evt. `/compact` før start), så ingen rækkelåsning, trigger eller grænsetilfælde overses.
 
 ---
 
