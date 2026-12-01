@@ -19,12 +19,12 @@
 
 **Purpose**: Projektstruktur, Python 3.12-afhængigheder, miljøskabelon, OpenAPI-kontraktkopi og Docker Compose-topologi.
 
-- [ ] T001 Create project directory structure (`backend/src/vault/{presentation/routes,application,domain,persistence/{repositories,adapters}}`, `backend/tests/{unit,integration,contract}`, `frontend/public`, `services/shopify_mock`, `scanner_adapter`, `spec`) per `specs/001-digital-card-vault/plan.md`
-- [ ] T002 Initialize Python 3.12 project metadata and dependencies (`fastapi`, `uvicorn[standard]`, `pydantic[email]`, `psycopg[binary]`, `psycopg-pool`, `PyJWT`, `bcrypt`, `httpx`, `segno`, `pytest`) in `backend/pyproject.toml` and `backend/Dockerfile`
-- [ ] T003 [P] Create empty documented environment template (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `JWT_SECRET`, `JWT_EXPIRE_MINUTES`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `SHOPIFY_BASE_URL`, `POKEMON_TCG_API_KEY`, `EUR_TO_DKK_RATE`) in `.env.example` and ensure `.env` is ignored in `.gitignore`
-- [ ] T004 [P] Copy validated OpenAPI 3.0.3 specification from `specs/001-digital-card-vault/contracts/swagger.json` to `spec/swagger.json`
-- [ ] T005 [P] Create static frontend server configuration and base HTML/CSS/JS scaffolding in `frontend/Dockerfile`, `frontend/nginx.conf`, `frontend/public/index.html`, `frontend/public/styles.css`, and `frontend/public/app.js`
-- [ ] T006 Create multi-container orchestration (`db` using `postgres:16-alpine` with `pg_isready` healthcheck, named volume `postgres_data`, and internal-only port `5432`; `shopify-mock` on `:8001`; `backend` on `:8000`; `frontend` on `:8080`; `swagger-ui` on `:8081`) in `docker-compose.yml`
+- [X] T001 Create project directory structure (`backend/src/vault/{presentation/routes,application,domain,persistence/{repositories,adapters}}`, `backend/tests/{unit,integration,contract}`, `frontend/public`, `services/shopify_mock`, `scanner_adapter`, `spec`) per `specs/001-digital-card-vault/plan.md`
+- [X] T002 Initialize Python 3.12 project metadata and dependencies (`fastapi`, `uvicorn[standard]`, `pydantic[email]`, `psycopg[binary]`, `psycopg-pool`, `PyJWT`, `bcrypt`, `httpx`, `segno`, `pytest`) in `backend/pyproject.toml` and `backend/Dockerfile`
+- [X] T003 [P] Create empty documented environment template (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `JWT_SECRET`, `JWT_EXPIRE_MINUTES`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `SHOPIFY_BASE_URL`, `POKEMON_TCG_API_KEY`, `EUR_TO_DKK_RATE`) in `.env.example` and ensure `.env` is ignored in `.gitignore`
+- [X] T004 [P] Copy validated OpenAPI 3.0.3 specification from `specs/001-digital-card-vault/contracts/swagger.json` to `spec/swagger.json`
+- [X] T005 [P] Create static frontend server configuration and base HTML/CSS/JS scaffolding in `frontend/Dockerfile`, `frontend/nginx.conf`, `frontend/public/index.html`, `frontend/public/styles.css`, and `frontend/public/app.js`
+- [X] T006 Create multi-container orchestration (`db` using `postgres:16-alpine` with `pg_isready` healthcheck, named volume `postgres_data`, and internal-only port `5432`; `shopify-mock` on `:8001`; `backend` on `:8000`; `frontend` on `:8080`; `swagger-ui` on `:8081`) in `docker-compose.yml`
 
 ---
 
