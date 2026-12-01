@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse
 from psycopg_pool import ConnectionPool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from vault.application.auth_service import AuthService
 from vault.config import Config, load_config
 from vault.domain.errors import (
     ConflictError,
@@ -34,6 +35,8 @@ from vault.domain.errors import (
 )
 from vault.domain.ports import CardPricingPort, OrderSourcePort
 from vault.persistence.db import init_database
+from vault.persistence.repositories.user_repo import UserRepository
+from vault.presentation.routes import auth as auth_routes
 from vault.presentation.schemas import ErrorResponse
 
 log = logging.getLogger(__name__)
@@ -128,8 +131,15 @@ def create_app(
         if state.pool is None:
             state.pool = init_database(state.config)
             owns_pool = True
+
+        state.user_repo = UserRepository(state.pool)
+        state.auth_service = AuthService(
+            state.user_repo,
+            secret=state.config.jwt_secret,
+            expire_minutes=state.config.jwt_expire_minutes,
+        )
         # Port adapters (ShopifyHttpAdapter, PokemonTcgPricingAdapter) and the
-        # repositories/services built on them are wired here as their tasks land.
+        # remaining repositories/services are wired here as their tasks land.
         try:
             yield
         finally:
@@ -155,6 +165,7 @@ def create_app(
     )
     _register_exception_handlers(app)
     _register_system_routes(app)
+    app.include_router(auth_routes.router, prefix=API_PREFIX)
     return app
 
 

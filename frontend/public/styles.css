@@ -34,3 +34,36 @@ button {
 }
 
 #app { padding: 1rem; }
+
+[hidden] { display: none !important; }
+
+#session { display: flex; align-items: center; gap: 0.75rem; font-size: 0.9rem; }
+
+button.secondary { background: transparent; border: 1px solid var(--accent); color: var(--fg); }
+button:disabled { opacity: 0.6; cursor: wait; }
+
+.card {
+  max-width: 22rem;
+  margin: 2rem auto;
+  padding: 1.25rem;
+  background: var(--panel);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.card h2 { margin: 0 0 0.5rem; font-size: 1.1rem; }
+
+label { font-size: 0.85rem; }
+
+input {
+  padding: 0.5rem;
+  border: 1px solid #3a424d;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.error { color: #ff7b7b; margin: 0.25rem 0; font-size: 0.9rem; }

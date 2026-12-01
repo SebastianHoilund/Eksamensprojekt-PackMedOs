@@ -11,7 +11,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
 # Domain code uses Decimal for money; the contract exposes plain JSON numbers.
 MoneyDKK = Annotated[
@@ -48,6 +48,18 @@ class ErrorResponse(WireModel):
         return cls(error=ErrorBody(code=code, message=message, details=details))
 
 
+# --- Auth -------------------------------------------------------------------
+
+# Deliberately a light shape check, not EmailStr: email-validator rejects
+# reserved domains such as ".invalid"/".test" that synthetic data relies on.
+_EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+class TokenRequest(WireModel):
+    email: Annotated[str, Field(pattern=_EMAIL_PATTERN, max_length=255)]
+    password: Annotated[str, Field(max_length=1024)]
+
+
 # --- Users / orders / bags ----------------------------------------------------
 
 
@@ -58,6 +70,13 @@ class UserSummary(WireModel):
     store_credit: int
     role: UserRoleLiteral
     twitch_name: str | None = None
+
+
+class TokenResponse(WireModel):
+    access_token: str
+    token_type: str
+    expires_in: int
+    user: UserSummary
 
 
 class OrderResponse(WireModel):

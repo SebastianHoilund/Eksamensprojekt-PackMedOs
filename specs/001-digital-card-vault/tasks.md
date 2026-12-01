@@ -56,17 +56,17 @@
 
 > **NOTE: Skriv disse tests ud fra spec.md FØRST og bekræft, at de fejler før implementering**
 
-- [ ] T014 [P] [US9] Write unit tests for `anonymize_customer_name` (`"Mads Kristensen"` → `"Mads K."`, compound first names, hyphenated surnames, single-name inputs) and AST/regex check verifying strict downward layer imports + pure stdlib in `domain/` in `backend/tests/unit/test_security_gdpr_and_layers.py`
-- [ ] T015 [P] [US9] Write integration tests for `POST /api/v1/auth/tokens`, fail-closed `401`/`403` enforcement, non-loginable `SYSTEM_COMPANY`/`SYSTEM_DONATION` accounts, and PostgreSQL trigger rejection of `UPDATE`/`DELETE` on `ownership_logs` and `DELETE` on `card_items` in `backend/tests/integration/test_us9_auth_rbac_audit.py`
+- [X] T014 [P] [US9] Write unit tests for `anonymize_customer_name` (`"Mads Kristensen"` → `"Mads K."`, compound first names, hyphenated surnames, single-name inputs) and AST/regex check verifying strict downward layer imports + pure stdlib in `domain/` in `backend/tests/unit/test_security_gdpr_and_layers.py`
+- [X] T015 [P] [US9] Write integration tests for `POST /api/v1/auth/tokens`, fail-closed `401`/`403` enforcement, non-loginable `SYSTEM_COMPANY`/`SYSTEM_DONATION` accounts, and PostgreSQL trigger rejection of `UPDATE`/`DELETE` on `ownership_logs` and `DELETE` on `card_items` in `backend/tests/integration/test_us9_auth_rbac_audit.py`
 
 ### Implementation for User Story 9
 
-- [ ] T016 [P] [US9] Implement pure-stdlib `anonymize_customer_name` (`Fornavn + " " + EfternavnsForbogstav + "."`) and input sanitization helpers in `backend/src/vault/domain/rules.py`
-- [ ] T017 [P] [US9] Implement `UserRepository` (lookup by email/id, upsert GDPR-minimized customer, lookup system account ids) using raw parameterized SQL in `backend/src/vault/persistence/repositories/user_repo.py`
-- [ ] T018 [US9] Implement `AuthService` (`HS256` `PyJWT` issue/verify with `JWT_EXPIRE_MINUTES=480` + `bcrypt` password verification, rejecting system accounts and `NULL` password hashes) in `backend/src/vault/application/auth_service.py`
-- [ ] T019 [US9] Implement fail-closed FastAPI JWT/RBAC dependencies (`get_current_principal`, `require_admin`, `require_self_or_admin`) returning `401` and `403` in `backend/src/vault/presentation/dependencies.py`
-- [ ] T020 [US9] Implement `POST /api/v1/auth/tokens` matching `contracts/swagger.json` in `backend/src/vault/presentation/routes/auth.py` and mount router in `backend/src/vault/main.py`
-- [ ] T021 [P] [US9] Implement internal login view and `sessionStorage` Bearer JWT HTTP client in `frontend/public/index.html` and `frontend/public/app.js`
+- [X] T016 [P] [US9] Implement pure-stdlib `anonymize_customer_name` (`Fornavn + " " + EfternavnsForbogstav + "."`) and input sanitization helpers in `backend/src/vault/domain/rules.py`
+- [X] T017 [P] [US9] Implement `UserRepository` (lookup by email/id, upsert GDPR-minimized customer, lookup system account ids) using raw parameterized SQL in `backend/src/vault/persistence/repositories/user_repo.py`
+- [X] T018 [US9] Implement `AuthService` (`HS256` `PyJWT` issue/verify with `JWT_EXPIRE_MINUTES=480` + `bcrypt` password verification, rejecting system accounts and `NULL` password hashes) in `backend/src/vault/application/auth_service.py`
+- [X] T019 [US9] Implement fail-closed FastAPI JWT/RBAC dependencies (`get_current_principal`, `require_admin`, `require_self_or_admin`) returning `401` and `403` in `backend/src/vault/presentation/dependencies.py`
+- [X] T020 [US9] Implement `POST /api/v1/auth/tokens` matching `contracts/swagger.json` in `backend/src/vault/presentation/routes/auth.py` and mount router in `backend/src/vault/main.py`
+- [X] T021 [P] [US9] Implement internal login view and `sessionStorage` Bearer JWT HTTP client in `frontend/public/index.html` and `frontend/public/app.js`
 
 **Checkpoint**: Auth, RBAC, GDPR name minimization, and DB immutability are independently verified and enforced across all subsequent stories.
 

@@ -9,12 +9,32 @@
 <body>
   <header class="topbar">
     <h1>Pack Med Os</h1>
-    <nav>
+    <nav id="main-nav" hidden>
       <button type="button" data-view="stream">Stream</button>
       <button type="button" data-view="lager">Lager</button>
     </nav>
+    <div id="session" hidden>
+      <span id="session-user"></span>
+      <button type="button" id="logout-button" class="secondary">Log ud</button>
+    </div>
   </header>
-  <main id="app"></main>
+
+  <main>
+    <section id="login-view" hidden>
+      <form id="login-form" class="card" novalidate>
+        <h2>Log ind</h2>
+        <label for="login-email">E-mail</label>
+        <input id="login-email" name="email" type="email" autocomplete="username" required>
+        <label for="login-password">Adgangskode</label>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+        <p id="login-error" class="error" role="alert" hidden></p>
+        <button type="submit" id="login-submit">Log ind</button>
+      </form>
+    </section>
+
+    <section id="app" hidden></section>
+  </main>
+
   <script src="app.js"></script>
 </body>
 </html>
