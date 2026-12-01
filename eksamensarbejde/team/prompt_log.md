@@ -128,3 +128,30 @@ Prompten illustrerer en konkret domænedrevet forbedring af kortgenkendelsen: Ve
 ### 3. Rød tråd og metodebidrag
 - **Kobling til Spec Kit & arkitektur:**  
   Opdateringen demonstrerer iterativ Spec-Driven Development: Når en domænerisiko (genoptryk/falske matches) opdages før `/speckit-plan`, opdateres `spec.md` først som Single Source of Truth, så både datamodel (`Order` + `SystemSetting.active_set_code`), scanner-adapter og testscenarier planlægges ud fra den opdaterede specifikation.
+
+
+---
+
+## 2026-12-01 — Fase: `plan`
+
+### 1. Udvalgt nøgleprompt / brugerintention
+> *"/speckit-plan - Plan the system described in the `@[eksamensarbejde/team/systemudvikling/kravliste.md]` and `@[eksamensarbejde/team/systemudvikling/user_stories.md]` files."*
+
+**Kort forklaring på valg:**  
+Denne prompt omsætter den klarlagte funktionsspecifikation (`spec.md` efter `/speckit-clarify` og tilføjelsen af den sæt-låste genkendelsespipeline) og `constitution.md` (`v1.1.0`) til konkret teknisk arkitektur, PostgreSQL-skema, OpenAPI 3.0.3-kontrakter og kørsels-/valideringsguide før `/speckit-tasks` og kodeimplementering.
+
+### 2. AI-forslag vs. gruppens beslutning og verifikation
+- **Hvad AI'en foreslog og planlagde:**  
+  1. **4-trins sæt-låst genkendelsespipeline i separat klientproces (`scanner_adapter/`):** Isolering af `HanClinto/CollectorVision` (**AGPL-3.0**), skarphedsfiltrering (blur gate), samlernummer-OCR med sæt-filtreret opslag (`GET /api/v1/catalog/cards?set_code=...&card_number=...`), `N=3` multi-frame-bekræftelse samt sæt-begrænset visuel/manuel fallback uden for `backend/`, kombineret med server-side sætlås-validering ved `POST /api/v1/stream/cards`.  
+  2. **Cardmarket-prisintegration via PokémonTCG.io v2 + 30-min. DB-cache og seed-fallback:** Brug af `CardPricingPort` med `Decimal` EUR→DKK-konvertering (`7.46`), `2.5s` timeout og fallback til cachet pris eller manuel `is_hit_override`.  
+  3. **Global server-tilstand og komplet tilstandsmaskine i PostgreSQL:** Singleton-tabellen `system_settings` persisterer `bulk_threshold_dkk`, `vault_aging_days`, `active_bag_id` og `active_set_code` på tværs af genstarter (`Clarifications` Q3–Q4), mens `PATCH /api/v1/cards/{id}` retter fejlscanninger uden `OwnershipLog`-støj (`FR-010`) og `POST /api/v1/requests/cancel` frigiver uafsendte/ulåste anmodninger tilbage til `IN_VAULT` (`FR-014`).
+- **Hvad gruppen besluttede og verificerede:**  
+  - **Godkendt (AGPL-3.0 & sæt-låst pipeline):** At holde `CollectorVision`, webcam og OCR helt ude af FastAPI-backenden bevarer ren AGPL-3.0-licensafgrænsning, undgår Docker-USB-problemer og lukker genoptryksrisikoen (`SC-009`).  
+  - **Godkendt (Pris-adapter & 30 min. cache):** Da direkte Cardmarket-appregistrering er begrænset for nye konti, leveres europæiske Cardmarket-priser via PokémonTCG.io v2 bag `CardPricingPort` med lokal seed-fallback.  
+  - **Godkendt (PostgreSQL-invarianter):** Append-only trigger på `ownership_logs`, sletningsbeskyttelse på `card_items`, intet `box_id`/`placering`-felt på `inventory_bags`, og deterministisk `set_code`-udledning på `orders`.
+- **Hvordan vi tjekkede, at agenten havde ret:**  
+  Alle designartefakter (`research.md`, `data-model.md`, `contracts/swagger.json`, `contracts/external-integrations.md`, `quickstart.md` og `plan.md`) blev krydstjekket mod alle 4 punkter i `spec.md`'s `## Clarifications`, `FR-007a`–`FR-007c`, `SC-009`, alle 9 principper i `constitution.md` (`v1.1.0`), `Database_Inventory_Concept.md` samt SWA-kursets 10 fokusområder, og `contracts/swagger.json` blev syntax-valideret med `python3 -m json.tool`.
+
+### 3. Rød tråd og metodebidrag
+- **Kobling til Spec Kit & arkitektur:**  
+  Phase 0 (`research.md`) og Phase 1 (`data-model.md`, `contracts/swagger.json`, `contracts/external-integrations.md`, `quickstart.md`, `plan.md`) binder **Systemudvikling** (klarlagt domænemodel → relationelt skema, tilstandsmaskiner og V-model testscenarier) direkte sammen med **Softwarearkitektur & IT-infrastruktur** (Claus' 10 fokusområder: 6-felts QA-scenarier, 3-lags Python + Ports & Adapters, OpenAPI-kontrakt, Docker Compose, RBAC/JWT og `.env`) og danner det direkte grundlag for `/speckit-checklist` og `/speckit-tasks`.
