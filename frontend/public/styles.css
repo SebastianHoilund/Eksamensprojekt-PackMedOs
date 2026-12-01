@@ -1,0 +1,36 @@
+:root {
+  --bg: #111418;
+  --fg: #e8eaed;
+  --accent: #4f8cff;
+  --panel: #1b2027;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 1rem;
+  background: var(--panel);
+}
+
+.topbar h1 { font-size: 1.1rem; margin: 0; }
+
+button {
+  background: var(--accent);
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  padding: 0.4rem 0.8rem;
+  cursor: pointer;
+}
+
+#app { padding: 1rem; }
