@@ -1,0 +1,105 @@
+"""HTTP wire DTOs (Pydantic v2) shared by the route modules.
+
+Field names, nullability and enums mirror
+specs/001-digital-card-vault/contracts/swagger.json. Pydantic is used only in
+this layer; the domain stays stdlib-only.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, PlainSerializer
+
+# Domain code uses Decimal for money; the contract exposes plain JSON numbers.
+MoneyDKK = Annotated[
+    Decimal,
+    PlainSerializer(lambda value: float(value), return_type=float, when_used="json"),
+]
+
+UserRoleLiteral = Literal["CUSTOMER", "ADMIN", "SYSTEM_COMPANY", "SYSTEM_DONATION"]
+BagStatusLiteral = Literal["ACTIVE", "EMPTY"]
+
+
+class WireModel(BaseModel):
+    """Base for all DTOs: rejects unknown fields on input, reads attributes."""
+
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+
+# --- Errors -----------------------------------------------------------------
+
+
+class ErrorBody(WireModel):
+    code: str
+    message: str
+    details: dict[str, Any] | None = None
+
+
+class ErrorResponse(WireModel):
+    error: ErrorBody
+
+    @classmethod
+    def of(
+        cls, code: str, message: str, details: dict[str, Any] | None = None
+    ) -> ErrorResponse:
+        return cls(error=ErrorBody(code=code, message=message, details=details))
+
+
+# --- Users / orders / bags ----------------------------------------------------
+
+
+class UserSummary(WireModel):
+    user_id: int
+    name: str
+    email: str
+    store_credit: int
+    role: UserRoleLiteral
+    twitch_name: str | None = None
+
+
+class OrderResponse(WireModel):
+    order_id: int
+    shopify_order_id: int
+    shopify_order_number: int
+    pack_count: int
+    line_summary: str
+    created_at: datetime
+    customer: UserSummary
+    set_code: str | None = None
+    bag_ids: list[int] | None = None
+
+
+class BagSummary(WireModel):
+    inventar_id: int
+    original_order_id: int
+    shopify_order_number: int
+    status: BagStatusLiteral
+    created_at: datetime
+    label_url: str
+    order_set_code: str | None = None
+
+
+# --- Catalog / settings -------------------------------------------------------
+
+
+class CardCatalogItem(WireModel):
+    univ_kort_id: str
+    name: str
+    set_code: str
+    card_number: str
+    variant: str
+    cardmarket_product_id: int | None = None
+    image_url: str | None = None
+    cached_price: MoneyDKK | None = None
+    price_updated_at: datetime | None = None
+
+
+class SystemSettings(WireModel):
+    bulk_threshold_dkk: MoneyDKK
+    vault_aging_days: int
+    active_set_code: str
+    updated_at: datetime
+    active_bag_id: int | None = None
