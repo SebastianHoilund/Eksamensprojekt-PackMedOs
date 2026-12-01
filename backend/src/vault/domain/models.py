@@ -1,0 +1,193 @@
+"""Domain entities and enums (pure stdlib — no Pydantic, FastAPI or psycopg).
+
+Mirrors specs/001-digital-card-vault/data-model.md. Prices and thresholds
+use ``Decimal``; all entities are immutable.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
+from uuid import UUID
+
+# ---------------------------------------------------------------------------
+# Enums
+# ---------------------------------------------------------------------------
+
+
+class UserRole(StrEnum):
+    CUSTOMER = "CUSTOMER"
+    ADMIN = "ADMIN"
+    SYSTEM_COMPANY = "SYSTEM_COMPANY"
+    SYSTEM_DONATION = "SYSTEM_DONATION"
+
+
+class BagStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    EMPTY = "EMPTY"
+
+
+class CardStatus(StrEnum):
+    IN_VAULT = "IN_VAULT"
+    LOCKED_IN_TRADE = "LOCKED_IN_TRADE"
+    PENDING_SHIPMENT = "PENDING_SHIPMENT"
+    SHIPPED = "SHIPPED"
+
+
+class OwnershipEventType(StrEnum):
+    INIT = "INIT"
+    TRADE = "TRADE"
+    BUYBACK = "BUYBACK"
+    DONATION = "DONATION"
+    SHIPMENT = "SHIPMENT"
+
+
+class ShipmentStatus(StrEnum):
+    REQUESTED = "REQUESTED"
+    PICKING = "PICKING"
+    SHIPPED = "SHIPPED"
+    CANCELLED = "CANCELLED"
+
+
+class RequestType(StrEnum):
+    SHIPMENT = "SHIPMENT"
+    DONATION = "DONATION"
+    TRADE = "TRADE"
+    BUYBACK = "BUYBACK"
+
+
+ALL_SETS = "ALL"
+"""Sentinel for ``SystemSettings.active_set_code`` meaning "All Sets / Auto"."""
+
+
+# ---------------------------------------------------------------------------
+# Persisted entities
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class User:
+    user_id: int
+    name: str
+    email: str
+    role: UserRole
+    twitch_name: str | None = None
+    password_hash: str | None = None
+    store_credit: int = 0
+    created_at: datetime | None = None
+
+    @property
+    def is_system_account(self) -> bool:
+        return self.role in (UserRole.SYSTEM_COMPANY, UserRole.SYSTEM_DONATION)
+
+
+@dataclass(frozen=True)
+class Order:
+    order_id: int
+    shopify_order_id: int
+    shopify_order_number: int
+    user_id: int
+    pack_count: int
+    line_summary: str
+    set_code: str | None = None
+    created_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class InventoryBag:
+    inventar_id: int
+    original_order_id: int
+    status: BagStatus = BagStatus.ACTIVE
+    created_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class CardCatalogEntry:
+    univ_kort_id: str
+    name: str
+    set_code: str
+    card_number: str
+    variant: str = "NORMAL"
+    cardmarket_product_id: int | None = None
+    image_url: str | None = None
+    cached_price: Decimal | None = None
+    price_updated_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class CardItem:
+    unik_kort_id: UUID
+    univ_kort_id: str
+    inventar_id: int
+    current_owner_id: int
+    is_hit: bool
+    status: CardStatus = CardStatus.IN_VAULT
+    created_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class OwnershipLogEntry:
+    log_id: int
+    unik_kort_id: UUID
+    to_user_id: int
+    type: OwnershipEventType
+    from_user_id: int | None = None
+    reference_id: str | None = None
+    actor_user_id: int | None = None
+    created_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class Shipment:
+    shipment_id: int
+    user_id: int
+    status: ShipmentStatus = ShipmentStatus.REQUESTED
+    tracking_nr: str | None = None
+    created_at: datetime | None = None
+    shipped_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class SystemSettings:
+    bulk_threshold_dkk: Decimal = Decimal("10.00")
+    vault_aging_days: int = 60
+    active_bag_id: int | None = None
+    active_set_code: str = ALL_SETS
+    updated_at: datetime | None = None
+
+
+# ---------------------------------------------------------------------------
+# Read models / value objects
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PicklistGroup:
+    """Cards of one shipment that sit in the same bag."""
+
+    inventar_id: int
+    take_whole_bag: bool
+    instruction: str
+    cards: tuple[CardItem, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True)
+class IncomingLineItem:
+    title: str
+    quantity: int
+
+
+@dataclass(frozen=True)
+class IncomingOrder:
+    """Order as delivered by an ``OrderSourcePort`` (before GDPR minimisation)."""
+
+    shopify_order_id: int
+    shopify_order_number: int
+    created_at: datetime
+    first_name: str
+    last_name: str
+    email: str
+    line_items: tuple[IncomingLineItem, ...]
+    twitch_name: str | None = None

@@ -1,0 +1,161 @@
+"""Composition Root.
+
+The only module that knows every layer: it loads configuration, opens the
+database pool, picks the port adapters, and mounts the HTTP layer.
+
+``create_app`` takes optional overrides so tests can inject a test pool and
+stub ports; uvicorn uses the module-level ``app`` (``vault.main:app``), which
+loads everything from the environment on startup.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from http import HTTPStatus
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from psycopg_pool import ConnectionPool
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from vault.config import Config, load_config
+from vault.domain.errors import (
+    ConflictError,
+    DomainError,
+    ForbiddenError,
+    NotFoundError,
+    UnauthorizedError,
+    UpstreamUnavailableError,
+    ValidationError,
+)
+from vault.domain.ports import CardPricingPort, OrderSourcePort
+from vault.persistence.db import init_database
+from vault.presentation.schemas import ErrorResponse
+
+log = logging.getLogger(__name__)
+
+API_PREFIX = "/api/v1"
+
+# The browser UI (frontend container) is the only cross-origin caller.
+CORS_ORIGINS = ["http://localhost:8080", "http://127.0.0.1:8080"]
+
+# Domain exception -> (HTTP status, error code). Order matters: first match wins.
+_DOMAIN_ERROR_MAP: list[tuple[type[DomainError], int, str]] = [
+    (NotFoundError, 404, "NOT_FOUND"),
+    (ConflictError, 409, "CONFLICT"),
+    (UnauthorizedError, 401, "UNAUTHORIZED"),
+    (ForbiddenError, 403, "FORBIDDEN"),
+    (ValidationError, 422, "VALIDATION_ERROR"),
+    (UpstreamUnavailableError, 502, "UPSTREAM_UNAVAILABLE"),
+]
+
+
+def _error(status: int, code: str, message: str, details: dict | None = None,
+           headers: dict[str, str] | None = None) -> JSONResponse:
+    body = ErrorResponse.of(code, message, details).model_dump(mode="json")
+    return JSONResponse(status_code=status, content=body, headers=headers)
+
+
+def _register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(DomainError)
+    async def domain_error_handler(_: Request, exc: DomainError) -> JSONResponse:
+        for exc_type, status, code in _DOMAIN_ERROR_MAP:
+            if isinstance(exc, exc_type):
+                headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
+                return _error(status, code, exc.message or HTTPStatus(status).phrase,
+                              headers=headers)
+        log.error("Unmapped domain error: %r", exc)
+        return _error(400, "BAD_REQUEST", exc.message or "Bad request")
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = [
+            {"loc": list(err.get("loc", ())), "msg": err.get("msg", ""), "type": err.get("type", "")}
+            for err in exc.errors()
+        ]
+        return _error(422, "VALIDATION_ERROR", "Request validation failed", {"errors": errors})
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_exception_handler(_: Request, exc: StarletteHTTPException) -> JSONResponse:
+        code = HTTPStatus(exc.status_code).name if exc.status_code in HTTPStatus._value2member_map_ else "HTTP_ERROR"
+        message = exc.detail if isinstance(exc.detail, str) else HTTPStatus(exc.status_code).phrase
+        return _error(exc.status_code, code, message, headers=getattr(exc, "headers", None))
+
+    @app.exception_handler(Exception)
+    async def unhandled_handler(_: Request, exc: Exception) -> JSONResponse:
+        log.exception("Unhandled error", exc_info=exc)
+        return _error(500, "INTERNAL_ERROR", "Internal server error")
+
+
+def _register_system_routes(app: FastAPI) -> None:
+    @app.get(f"{API_PREFIX}/health", tags=["System"])
+    def health(request: Request):
+        pool: ConnectionPool | None = getattr(request.app.state, "pool", None)
+        if pool is None:
+            return _error(503, "DATABASE_UNAVAILABLE", "Database pool not initialised")
+        try:
+            with pool.connection(timeout=2) as conn:
+                conn.execute("SELECT 1")
+        except Exception as exc:  # pool timeout, broken connection, ...
+            log.warning("Healthcheck failed: %s", exc)
+            return _error(503, "DATABASE_UNAVAILABLE", "Database unavailable")
+        return {"status": "ok", "database": "connected"}
+
+
+def create_app(
+    *,
+    config: Config | None = None,
+    pool: ConnectionPool | None = None,
+    order_source: OrderSourcePort | None = None,
+    pricing: CardPricingPort | None = None,
+) -> FastAPI:
+    """Build the FastAPI application.
+
+    Anything not passed in is created from the environment at startup.
+    A pool passed in by the caller is not closed by the app.
+    """
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        owns_pool = False
+        state = app.state
+        if state.config is None:
+            state.config = load_config()
+        if state.pool is None:
+            state.pool = init_database(state.config)
+            owns_pool = True
+        # Port adapters (ShopifyHttpAdapter, PokemonTcgPricingAdapter) and the
+        # repositories/services built on them are wired here as their tasks land.
+        try:
+            yield
+        finally:
+            if owns_pool:
+                state.pool.close()
+
+    app = FastAPI(
+        title="Pack Med Os – Digitalt Kortlager",
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+    app.state.config = config
+    app.state.pool = pool
+    app.state.order_source = order_source
+    app.state.pricing = pricing
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=CORS_ORIGINS,
+        allow_credentials=False,  # JWT travels in the Authorization header
+        allow_methods=["*"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+    _register_exception_handlers(app)
+    _register_system_routes(app)
+    return app
+
+
+app = create_app()
