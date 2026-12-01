@@ -13,7 +13,7 @@ import psycopg
 from psycopg import errors as pg_errors
 
 from vault.domain.errors import ConflictError, ValidationError
-from vault.domain.models import Order
+from vault.domain.models import BagStatus, BagWithOrder, InventoryBag, Order
 
 _ORDER_COLUMNS = (
     "order_id, shopify_order_id, shopify_order_number, user_id, "
@@ -31,6 +31,26 @@ def _to_order(row: dict) -> Order:
         line_summary=row["line_summary"],
         set_code=row["set_code"],
         created_at=row["created_at"],
+    )
+
+_BAG_SELECT = """
+    SELECT b.inventar_id, b.original_order_id, b.status, b.created_at,
+           o.shopify_order_number, o.set_code AS order_set_code
+    FROM inventory_bags b
+    JOIN orders o ON o.order_id = b.original_order_id
+"""
+
+
+def _to_bag(row: dict) -> BagWithOrder:
+    return BagWithOrder(
+        bag=InventoryBag(
+            inventar_id=row["inventar_id"],
+            original_order_id=row["original_order_id"],
+            status=BagStatus(row["status"]),
+            created_at=row["created_at"],
+        ),
+        shopify_order_number=row["shopify_order_number"],
+        order_set_code=row["order_set_code"],
     )
 
 
@@ -102,3 +122,49 @@ class OrderRepository:
             (order_id,),
         ).fetchall()
         return [r["inventar_id"] for r in rows]
+
+
+    # -- inventory bags ---------------------------------------------------------
+
+    def create_bag(self, conn: psycopg.Connection, order_id: int) -> BagWithOrder | None:
+        """Create an ``ACTIVE`` bag on ``order_id``; ``None`` if the order does not exist.
+
+        Existence is checked inside the same INSERT ... SELECT, so a missing
+        order produces no row and never calls the identity sequence: rejected
+        requests leave no gap in the InventarIDs.
+        """
+        row = conn.execute(
+            """
+            WITH new_bag AS (
+                INSERT INTO inventory_bags (original_order_id)
+                SELECT order_id FROM orders WHERE order_id = %s
+                RETURNING inventar_id, original_order_id, status, created_at
+            )
+            SELECT n.inventar_id, n.original_order_id, n.status, n.created_at,
+                   o.shopify_order_number, o.set_code AS order_set_code
+            FROM new_bag n
+            JOIN orders o ON o.order_id = n.original_order_id
+            """,
+            (order_id,),
+        ).fetchone()
+        return _to_bag(row) if row else None
+
+    def list_bags(
+        self, conn: psycopg.Connection, status: BagStatus | None = None
+    ) -> list[BagWithOrder]:
+        """All bags (optionally one status), ordered by InventarID."""
+        if status is None:
+            rows = conn.execute(f"{_BAG_SELECT} ORDER BY b.inventar_id").fetchall()
+        else:
+            rows = conn.execute(
+                f"{_BAG_SELECT} WHERE b.status = %s ORDER BY b.inventar_id", (status.value,)
+            ).fetchall()
+        return [_to_bag(r) for r in rows]
+
+    def get_bag_summary(
+        self, conn: psycopg.Connection, inventar_id: int
+    ) -> BagWithOrder | None:
+        row = conn.execute(
+            f"{_BAG_SELECT} WHERE b.inventar_id = %s", (inventar_id,)
+        ).fetchone()
+        return _to_bag(row) if row else None

@@ -87,3 +87,76 @@ input {
 table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.9rem; }
 th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid #2c333c; }
 th { font-weight: 600; opacity: 0.8; }
+
+button.link {
+  background: transparent;
+  border: 0;
+  padding: 0 0.25rem;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* --- Label modal (screen) ------------------------------------------------------ */
+
+.modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.modal-card {
+  background: var(--panel);
+  padding: 1.25rem;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.modal-card h2 { margin: 0; font-size: 1.1rem; }
+.modal-actions { display: flex; gap: 0.5rem; }
+
+/* The Zebra label: exactly 50.8 x 38.1 mm, also on screen (WYSIWYG) */
+.label-sheet {
+  box-sizing: border-box;
+  width: 50.8mm;
+  height: 38.1mm;
+  padding: 2mm;
+  display: flex;
+  align-items: center;
+  gap: 2mm;
+  background: #fff;
+  color: #000;
+  border: 1px dashed #888;
+}
+
+.label-qr { width: 30mm; height: 30mm; image-rendering: pixelated; }
+.label-text { display: flex; flex-direction: column; gap: 1mm; font-family: system-ui, sans-serif; }
+.label-id { font-size: 7mm; font-weight: 700; line-height: 1; }
+.label-order { font-size: 3mm; }
+
+/* --- Print: only the label, on a 50.8 x 38.1 mm page ----------------------------- */
+
+@page { size: 50.8mm 38.1mm; margin: 2mm; }
+
+@media print {
+  body { background: #fff; }
+  body * { visibility: hidden; }
+  #label-sheet, #label-sheet * { visibility: visible; }
+  .modal { position: static; background: none; display: block; }
+  .modal-card { padding: 0; background: none; }
+  #label-sheet {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 46.8mm;   /* page 50.8mm minus 2 x 2mm margin */
+    height: 34.1mm;  /* page 38.1mm minus 2 x 2mm margin */
+    padding: 0;
+    border: 0;
+  }
+  .label-qr { width: 28mm; height: 28mm; }
+}

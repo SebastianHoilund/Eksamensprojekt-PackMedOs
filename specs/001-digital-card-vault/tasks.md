@@ -105,14 +105,14 @@
 
 ### Tests for User Story 2
 
-- [ ] T031 [P] [US2] Write integration tests for `POST /api/v1/bags`, `GET /api/v1/bags` (`status` filter `ACTIVE`/`EMPTY`), and `GET /api/v1/bags/{inventar_id}/label` (sequential `inventar_id`, multiple bags per order, `404` on invalid `order_id`, `50.8 × 38.1 mm` SVG QR payload, and zero `placering`/`box_id` columns) in `backend/tests/integration/test_us2_bags_labels.py`
+- [X] T031 [P] [US2] Write integration tests for `POST /api/v1/bags`, `GET /api/v1/bags` (`status` filter `ACTIVE`/`EMPTY`), and `GET /api/v1/bags/{inventar_id}/label` (sequential `inventar_id`, multiple bags per order, `404` on invalid `order_id`, `50.8 × 38.1 mm` SVG QR payload, and zero `placering`/`box_id` columns) in `backend/tests/integration/test_us2_bags_labels.py`
 
 ### Implementation for User Story 2
 
-- [ ] T032 [US2] Add `InventoryBag` SQL queries (`create_bag`, `list_bags`, `get_bag_summary`) in `backend/src/vault/persistence/repositories/order_bag_repo.py`
-- [ ] T033 [US2] Implement `BagStreamService` bag creation and pure-Python `segno` inline SVG QR label builder (`50.8 × 38.1 mm` metadata + `inventar_id` + `shopify_order_number`) in `backend/src/vault/application/bag_stream_service.py`
-- [ ] T034 [US2] Implement `POST /api/v1/bags`, `GET /api/v1/bags`, and `GET /api/v1/bags/{inventar_id}/label` in `backend/src/vault/presentation/routes/bags.py` and mount in `backend/src/vault/main.py`
-- [ ] T035 [P] [US2] Add bag creation controls and printable `50.8mm × 38.1mm` `@media print` / `@page` Zebra QR-label modal in `frontend/public/index.html`, `frontend/public/styles.css`, and `frontend/public/app.js`
+- [X] T032 [US2] Add `InventoryBag` SQL queries (`create_bag`, `list_bags`, `get_bag_summary`) in `backend/src/vault/persistence/repositories/order_bag_repo.py`
+- [X] T033 [US2] Implement `BagStreamService` bag creation and pure-Python `segno` inline SVG QR label builder (`50.8 × 38.1 mm` metadata + `inventar_id` + `shopify_order_number`) in `backend/src/vault/application/bag_stream_service.py`
+- [X] T034 [US2] Implement `POST /api/v1/bags`, `GET /api/v1/bags`, and `GET /api/v1/bags/{inventar_id}/label` in `backend/src/vault/presentation/routes/bags.py` and mount in `backend/src/vault/main.py`
+- [X] T035 [P] [US2] Add bag creation controls and printable `50.8mm × 38.1mm` `@media print` / `@page` Zebra QR-label modal in `frontend/public/index.html`, `frontend/public/styles.css`, and `frontend/public/app.js`
 
 **Checkpoint**: Bags and printable Zebra QR labels work independently on top of synced orders.
 

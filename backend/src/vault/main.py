@@ -23,6 +23,7 @@ from psycopg_pool import ConnectionPool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from vault.application.auth_service import AuthService
+from vault.application.bag_stream_service import BagStreamService
 from vault.application.order_sync_service import OrderSyncService
 from vault.config import Config, load_config
 from vault.domain.errors import (
@@ -40,6 +41,7 @@ from vault.persistence.db import init_database, transaction
 from vault.persistence.repositories.order_bag_repo import OrderRepository
 from vault.persistence.repositories.user_repo import UserRepository
 from vault.presentation.routes import auth as auth_routes
+from vault.presentation.routes import bags as bag_routes
 from vault.presentation.routes import orders as order_routes
 from vault.presentation.schemas import ErrorResponse
 
@@ -148,12 +150,14 @@ def create_app(
                 access_token=state.config.shopify_access_token,
             )
         pool_ = state.pool
+        order_repo = OrderRepository()
         state.order_service = OrderSyncService(
             state.order_source,
-            OrderRepository(),
+            order_repo,
             state.user_repo,
             lambda: transaction(pool_),
         )
+        state.bag_service = BagStreamService(order_repo, lambda: transaction(pool_))
         # PokemonTcgPricingAdapter and the remaining repositories/services are
         # wired here as their tasks land.
         try:
@@ -183,6 +187,7 @@ def create_app(
     _register_system_routes(app)
     app.include_router(auth_routes.router, prefix=API_PREFIX)
     app.include_router(order_routes.router, prefix=API_PREFIX)
+    app.include_router(bag_routes.router, prefix=API_PREFIX)
     return app
 
 

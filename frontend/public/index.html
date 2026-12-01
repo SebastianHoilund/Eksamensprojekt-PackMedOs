@@ -43,7 +43,7 @@
         <div class="table-wrap">
           <table id="orders-table">
             <thead>
-              <tr><th>Ordre #</th><th>Kunde</th><th>Pakker</th><th>Sæt</th></tr>
+              <tr><th>Ordre #</th><th>Kunde</th><th>Pakker</th><th>Sæt</th><th>Poser</th><th></th></tr>
             </thead>
             <tbody id="orders-body"></tbody>
           </table>
@@ -52,6 +52,24 @@
       </section>
       <section id="view-lager" hidden>Lager kommer snart.</section>
     </section>
+
+    <div id="label-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="label-title" hidden>
+      <div class="modal-card">
+        <h2 id="label-title">Pose-label</h2>
+        <!-- The printable Zebra label: exactly 50.8 x 38.1 mm -->
+        <div id="label-sheet" class="label-sheet">
+          <img id="label-qr" class="label-qr" alt="QR-kode med InventarID">
+          <div class="label-text">
+            <div class="label-id" id="label-id"></div>
+            <div class="label-order" id="label-order"></div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="label-print">Print label</button>
+          <button type="button" id="label-close" class="secondary">Luk</button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <script src="app.js"></script>

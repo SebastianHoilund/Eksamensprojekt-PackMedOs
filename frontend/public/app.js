@@ -134,6 +134,26 @@ function renderOrders(orders) {
         cell.textContent = text;
         row.append(cell);
       }
+
+      const bagsCell = document.createElement("td");
+      for (const bagId of order.bag_ids ?? []) {
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "link bag-link";
+        link.textContent = `#${bagId}`;
+        link.title = "Vis og print label";
+        link.addEventListener("click", () => openLabel(bagId));
+        bagsCell.append(link);
+      }
+      const actionCell = document.createElement("td");
+      const create = document.createElement("button");
+      create.type = "button";
+      create.className = "create-bag";
+      create.textContent = "Opret pose";
+      create.addEventListener("click", () => createBag(order.order_id, create));
+      actionCell.append(create);
+
+      row.append(bagsCell, actionCell);
       return row;
     }),
   );
@@ -168,6 +188,46 @@ async function syncOrders() {
 
 el("sync-button").addEventListener("click", syncOrders);
 
+// --- Bags and printable Zebra label (US2) ----------------------------------------
+
+async function createBag(orderId, button) {
+  button.disabled = true;
+  setBanner("");
+  try {
+    const bag = await api("/bags", { method: "POST", body: JSON.stringify({ order_id: orderId }) });
+    await loadOrders(); // shows the new bag id on its order
+    await openLabel(bag.inventar_id);
+  } catch (e) {
+    if (e.status !== 401) setBanner(e.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function openLabel(inventarId) {
+  try {
+    const label = await api(`/bags/${inventarId}/label`);
+    // The QR is shown through <img>, so it can never run script, whatever it contains.
+    el("label-qr").src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(label.qr_svg);
+    el("label-id").textContent = `#${label.inventar_id}`;
+    el("label-order").textContent = `Ordre #${label.shopify_order_number}`;
+    el("label-modal").hidden = false;
+    el("label-print").focus();
+  } catch (e) {
+    if (e.status !== 401) setBanner(e.message);
+  }
+}
+
+function closeLabel() {
+  el("label-modal").hidden = true;
+}
+
+el("label-print").addEventListener("click", () => window.print());
+el("label-close").addEventListener("click", closeLabel);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !el("label-modal").hidden) closeLabel();
+});
+
 function setLoginError(message) {
   const box = el("login-error");
   box.textContent = message;
@@ -186,6 +246,7 @@ async function login(email, password) {
 
 function logout(notice) {
   clearSession();
+  el("label-modal").hidden = true;
   showLogin(notice);
 }
 
