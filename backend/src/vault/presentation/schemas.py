@@ -130,6 +130,23 @@ class ShopifyOrderPayload(_Inbound):
     note_attributes: list[ShopifyNoteAttribute] = []
 
 
+class BagCreateRequest(WireModel):
+    order_id: int
+
+
+class LabelDimensions(WireModel):
+    width: float
+    height: float
+
+
+class BagLabelResponse(WireModel):
+    inventar_id: int
+    original_order_id: int
+    shopify_order_number: int
+    dimensions_mm: LabelDimensions
+    qr_svg: str
+
+
 class BagSummary(WireModel):
     inventar_id: int
     original_order_id: int

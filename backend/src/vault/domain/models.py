@@ -104,6 +104,15 @@ class InventoryBag:
 
 
 @dataclass(frozen=True)
+class BagWithOrder:
+    """A bag together with the facts of its original order (read model)."""
+
+    bag: InventoryBag
+    shopify_order_number: int
+    order_set_code: str | None = None
+
+
+@dataclass(frozen=True)
 class CardCatalogEntry:
     univ_kort_id: str
     name: str
