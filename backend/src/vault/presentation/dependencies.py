@@ -17,6 +17,7 @@ from fastapi import Depends, Path, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from vault.application.auth_service import AuthService, Principal
+from vault.application.order_sync_service import OrderSyncService
 from vault.domain.errors import ForbiddenError, UnauthorizedError
 
 # auto_error=False: we raise our own errors so every response uses ErrorResponse.
@@ -28,6 +29,10 @@ def get_auth_service(request: Request) -> AuthService:
     if service is None:  # mis-wired app: refuse rather than let requests through
         raise UnauthorizedError("Authentication is not available")
     return service
+
+
+def get_order_service(request: Request) -> OrderSyncService:
+    return request.app.state.order_service
 
 
 def get_current_principal(

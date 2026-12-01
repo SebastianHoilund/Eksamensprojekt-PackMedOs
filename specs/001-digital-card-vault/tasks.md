@@ -80,18 +80,18 @@
 
 ### Tests for User Story 1
 
-- [ ] T022 [P] [US1] Write unit tests for deterministic `infer_order_set_code` (single-set pack line items, mixed-set orders returning `None`, unknown titles) and `OrderSyncService` idempotency in `backend/tests/unit/test_us1_order_sync.py`
-- [ ] T023 [P] [US1] Write integration tests for `POST /api/v1/orders/sync`, `POST /api/v1/webhooks/shopify/orders`, `GET /api/v1/orders`, and `GET /api/v1/orders/{order_id}` covering idempotent re-sync, GDPR name truncation, `set_code` persistence, and `502` upstream outage in `backend/tests/integration/test_us1_orders_api.py`
+- [X] T022 [P] [US1] Write unit tests for deterministic `infer_order_set_code` (single-set pack line items, mixed-set orders returning `None`, unknown titles) and `OrderSyncService` idempotency in `backend/tests/unit/test_us1_order_sync.py`
+- [X] T023 [P] [US1] Write integration tests for `POST /api/v1/orders/sync`, `POST /api/v1/webhooks/shopify/orders`, `GET /api/v1/orders`, and `GET /api/v1/orders/{order_id}` covering idempotent re-sync, GDPR name truncation, `set_code` persistence, and `502` upstream outage in `backend/tests/integration/test_us1_orders_api.py`
 
 ### Implementation for User Story 1
 
-- [ ] T024 [P] [US1] Implement simulated Shopify REST Admin service (`GET /admin/api/2024-10/orders.json` with synthetic multi-set orders and `POST /__admin/fault` outage toggle) in `services/shopify_mock/app.py` and `services/shopify_mock/Dockerfile`
-- [ ] T025 [P] [US1] Add deterministic `infer_order_set_code` mapping rule (`line_items` → `set_code` or `None`) in `backend/src/vault/domain/rules.py`
-- [ ] T026 [P] [US1] Implement `ShopifyHttpAdapter` (`OrderSourcePort` against `SHOPIFY_BASE_URL`, `3.0s` timeout raising `UpstreamUnavailableError`) in `backend/src/vault/persistence/adapters/shopify_adapter.py`
-- [ ] T027 [US1] Implement order SQL queries (idempotent upsert on `shopify_order_id UNIQUE`, `shopify_order_number UNIQUE`, `pack_count > 0`, `set_code`, list/get with bag IDs) in `backend/src/vault/persistence/repositories/order_bag_repo.py`
-- [ ] T028 [US1] Implement `OrderSyncService` (`sync_orders`, `ingest_webhook_order`, `list_orders`, `get_order` applying GDPR minimization and `set_code` inference inside ACID transactions) in `backend/src/vault/application/order_sync_service.py`
-- [ ] T029 [US1] Implement `POST /api/v1/orders/sync`, `POST /api/v1/webhooks/shopify/orders`, `GET /api/v1/orders`, and `GET /api/v1/orders/{order_id}` in `backend/src/vault/presentation/routes/orders.py` and mount in `backend/src/vault/main.py`
-- [ ] T030 [P] [US1] Add "Synkronisér ordrer" action button, imported orders table (displaying `shopify_order_number`, customer, `pack_count`, `set_code`), and `502` error banner in `frontend/public/index.html` and `frontend/public/app.js`
+- [X] T024 [P] [US1] Implement simulated Shopify REST Admin service (`GET /admin/api/2024-10/orders.json` with synthetic multi-set orders and `POST /__admin/fault` outage toggle) in `services/shopify_mock/app.py` and `services/shopify_mock/Dockerfile`
+- [X] T025 [P] [US1] Add deterministic `infer_order_set_code` mapping rule (`line_items` → `set_code` or `None`) in `backend/src/vault/domain/rules.py`
+- [X] T026 [P] [US1] Implement `ShopifyHttpAdapter` (`OrderSourcePort` against `SHOPIFY_BASE_URL`, `3.0s` timeout raising `UpstreamUnavailableError`) in `backend/src/vault/persistence/adapters/shopify_adapter.py`
+- [X] T027 [US1] Implement order SQL queries (idempotent upsert on `shopify_order_id UNIQUE`, `shopify_order_number UNIQUE`, `pack_count > 0`, `set_code`, list/get with bag IDs) in `backend/src/vault/persistence/repositories/order_bag_repo.py`
+- [X] T028 [US1] Implement `OrderSyncService` (`sync_orders`, `ingest_webhook_order`, `list_orders`, `get_order` applying GDPR minimization and `set_code` inference inside ACID transactions) in `backend/src/vault/application/order_sync_service.py`
+- [X] T029 [US1] Implement `POST /api/v1/orders/sync`, `POST /api/v1/webhooks/shopify/orders`, `GET /api/v1/orders`, and `GET /api/v1/orders/{order_id}` in `backend/src/vault/presentation/routes/orders.py` and mount in `backend/src/vault/main.py`
+- [X] T030 [P] [US1] Add "Synkronisér ordrer" action button, imported orders table (displaying `shopify_order_number`, customer, `pack_count`, `set_code`), and `502` error banner in `frontend/public/index.html` and `frontend/public/app.js`
 
 **Checkpoint**: User Story 1 works end-to-end as a standalone MVP slice with `shopify-mock`.
 

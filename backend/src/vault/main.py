@@ -23,6 +23,7 @@ from psycopg_pool import ConnectionPool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from vault.application.auth_service import AuthService
+from vault.application.order_sync_service import OrderSyncService
 from vault.config import Config, load_config
 from vault.domain.errors import (
     ConflictError,
@@ -34,9 +35,12 @@ from vault.domain.errors import (
     ValidationError,
 )
 from vault.domain.ports import CardPricingPort, OrderSourcePort
-from vault.persistence.db import init_database
+from vault.persistence.adapters.shopify_adapter import ShopifyHttpAdapter
+from vault.persistence.db import init_database, transaction
+from vault.persistence.repositories.order_bag_repo import OrderRepository
 from vault.persistence.repositories.user_repo import UserRepository
 from vault.presentation.routes import auth as auth_routes
+from vault.presentation.routes import orders as order_routes
 from vault.presentation.schemas import ErrorResponse
 
 log = logging.getLogger(__name__)
@@ -138,8 +142,20 @@ def create_app(
             secret=state.config.jwt_secret,
             expire_minutes=state.config.jwt_expire_minutes,
         )
-        # Port adapters (ShopifyHttpAdapter, PokemonTcgPricingAdapter) and the
-        # remaining repositories/services are wired here as their tasks land.
+        if state.order_source is None:
+            state.order_source = ShopifyHttpAdapter(
+                state.config.shopify_base_url,
+                access_token=state.config.shopify_access_token,
+            )
+        pool_ = state.pool
+        state.order_service = OrderSyncService(
+            state.order_source,
+            OrderRepository(),
+            state.user_repo,
+            lambda: transaction(pool_),
+        )
+        # PokemonTcgPricingAdapter and the remaining repositories/services are
+        # wired here as their tasks land.
         try:
             yield
         finally:
@@ -166,6 +182,7 @@ def create_app(
     _register_exception_handlers(app)
     _register_system_routes(app)
     app.include_router(auth_routes.router, prefix=API_PREFIX)
+    app.include_router(order_routes.router, prefix=API_PREFIX)
     return app
 
 
