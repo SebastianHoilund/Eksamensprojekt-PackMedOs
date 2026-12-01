@@ -95,8 +95,78 @@ function showApp() {
 }
 
 function showView(name) {
-  el("app").textContent = `Visning: ${name}`;
+  el("view-stream").hidden = name !== "stream";
+  el("view-lager").hidden = name !== "lager";
+  if (name === "stream") loadOrders();
 }
+
+// --- Orders (US1) ------------------------------------------------------------------
+
+function setBanner(message) {
+  const box = el("sync-banner");
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+function setSyncStatus(message) {
+  const box = el("sync-status");
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+function describeOrderError(e) {
+  return e.status === 502
+    ? "Ordrekilden (Shopify) er utilgængelig. Der er ikke importeret noget – prøv igen om lidt."
+    : e.message;
+}
+
+function renderOrders(orders) {
+  const body = el("orders-body");
+  body.replaceChildren(
+    ...orders.map((order) => {
+      const row = document.createElement("tr");
+      const customer = order.customer.twitch_name
+        ? `${order.customer.name} (${order.customer.twitch_name})`
+        : order.customer.name;
+      // textContent only: server values are never injected as HTML
+      for (const text of [`#${order.shopify_order_number}`, customer, String(order.pack_count), order.set_code ?? "—"]) {
+        const cell = document.createElement("td");
+        cell.textContent = text;
+        row.append(cell);
+      }
+      return row;
+    }),
+  );
+  el("orders-empty").hidden = orders.length > 0;
+  el("orders-table").hidden = orders.length === 0;
+}
+
+async function loadOrders() {
+  try {
+    renderOrders(await api("/orders"));
+  } catch (e) {
+    if (e.status !== 401) setBanner(describeOrderError(e)); // 401 already logged us out
+  }
+}
+
+async function syncOrders() {
+  const button = el("sync-button");
+  button.disabled = true;
+  setBanner("");
+  setSyncStatus("Synkroniserer…");
+  try {
+    const result = await api("/orders/sync", { method: "POST" });
+    setSyncStatus(`${result.synced_orders} nye ordrer importeret, ${result.skipped_existing} fandtes allerede.`);
+    renderOrders(await api("/orders"));
+  } catch (e) {
+    setSyncStatus("");
+    if (e.status !== 401) setBanner(describeOrderError(e));
+  } finally {
+    button.disabled = false;
+  }
+}
+
+el("sync-button").addEventListener("click", syncOrders);
 
 function setLoginError(message) {
   const box = el("login-error");

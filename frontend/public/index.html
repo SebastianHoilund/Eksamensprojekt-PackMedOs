@@ -32,7 +32,26 @@
       </form>
     </section>
 
-    <section id="app" hidden></section>
+    <section id="app" hidden>
+      <section id="view-stream">
+        <div class="toolbar">
+          <h2>Ordrer</h2>
+          <button type="button" id="sync-button">Synkronisér ordrer</button>
+        </div>
+        <p id="sync-banner" class="banner" role="alert" hidden></p>
+        <p id="sync-status" class="status" role="status" hidden></p>
+        <div class="table-wrap">
+          <table id="orders-table">
+            <thead>
+              <tr><th>Ordre #</th><th>Kunde</th><th>Pakker</th><th>Sæt</th></tr>
+            </thead>
+            <tbody id="orders-body"></tbody>
+          </table>
+        </div>
+        <p id="orders-empty" class="status" hidden>Ingen ordrer endnu. Tryk på “Synkronisér ordrer”.</p>
+      </section>
+      <section id="view-lager" hidden>Lager kommer snart.</section>
+    </section>
   </main>
 
   <script src="app.js"></script>

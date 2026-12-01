@@ -67,3 +67,23 @@ input {
 }
 
 .error { color: #ff7b7b; margin: 0.25rem 0; font-size: 0.9rem; }
+
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.toolbar h2 { font-size: 1.1rem; margin: 0; }
+
+.banner {
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.8rem;
+  border-radius: 4px;
+  background: #4a1f24;
+  border: 1px solid #ff7b7b;
+  color: #ffd0d0;
+}
+
+.status { margin: 0.75rem 0; font-size: 0.9rem; opacity: 0.85; }
+
+.table-wrap { overflow-x: auto; }
+
+table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; font-size: 0.9rem; }
+th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid #2c333c; }
+th { font-weight: 600; opacity: 0.8; }

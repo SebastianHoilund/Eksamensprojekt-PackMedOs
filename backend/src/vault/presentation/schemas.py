@@ -91,6 +91,45 @@ class OrderResponse(WireModel):
     bag_ids: list[int] | None = None
 
 
+class SyncResponse(WireModel):
+    synced_orders: int
+    skipped_existing: int
+    orders: list[OrderResponse]
+
+
+class _Inbound(BaseModel):
+    """Third-party payloads carry many extra fields: ignore them, don't reject."""
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class ShopifyCustomer(_Inbound):
+    first_name: str
+    last_name: str
+    email: str
+
+
+class ShopifyNoteAttribute(_Inbound):
+    name: str
+    value: str | None = None
+
+
+class ShopifyLineItem(_Inbound):
+    title: str
+    quantity: int
+
+
+class ShopifyOrderPayload(_Inbound):
+    """Shape of swagger ``ShopifyOrderPayload`` (also Shopify's order webhook)."""
+
+    id: int
+    order_number: int
+    created_at: datetime
+    customer: ShopifyCustomer
+    line_items: list[ShopifyLineItem]
+    note_attributes: list[ShopifyNoteAttribute] = []
+
+
 class BagSummary(WireModel):
     inventar_id: int
     original_order_id: int
