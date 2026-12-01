@@ -155,3 +155,26 @@ Denne prompt omsætter den klarlagte funktionsspecifikation (`spec.md` efter `/s
 ### 3. Rød tråd og metodebidrag
 - **Kobling til Spec Kit & arkitektur:**  
   Phase 0 (`research.md`) og Phase 1 (`data-model.md`, `contracts/swagger.json`, `contracts/external-integrations.md`, `quickstart.md`, `plan.md`) binder **Systemudvikling** (klarlagt domænemodel → relationelt skema, tilstandsmaskiner og V-model testscenarier) direkte sammen med **Softwarearkitektur & IT-infrastruktur** (Claus' 10 fokusområder: 6-felts QA-scenarier, 3-lags Python + Ports & Adapters, OpenAPI-kontrakt, Docker Compose, RBAC/JWT og `.env`) og danner det direkte grundlag for `/speckit-checklist` og `/speckit-tasks`.
+
+
+---
+
+## 2026-12-01 — Fase: `tasks`
+
+### 1. Udvalgt nøgleprompt / brugerintention
+> *"/speckit-tasks"*
+
+**Kort forklaring på valg:**  
+Prompten nedbryder de godkendte designartefakter (`spec.md`, `plan.md`, `data-model.md`, `contracts/swagger.json` og `contracts/external-integrations.md`) til 73 afhængighedsordnede, eksekverbare opgaver i lodrette User Story-skiver (`T001`–`T073`), så hvert lag og hvert acceptkriterium kan implementeres og testes uafhængigt.
+
+### 2. AI-forslag vs. gruppens beslutning og verifikation
+- **Hvad AI'en foreslog i opgaveopdelingen:**  
+  1. **Sikkerhed før forretningsfeatures (`Phase 3: US9` før `US1`–`US8`):** At lægge JWT/RBAC (`401`/`403`), GDPR-navneminimering og database-triggere (`ownership_logs`/`card_items`) som den første User Story-fase lige efter `Foundational`, så alle efterfølgende endpoints fra første færd bygges *fail-closed*.  
+  2. **Spec-first `pytest` og ordrette DB-constraints:** At placere automatiserede unit- og integrationstests forud for implementeringsopgaver i samtlige faser (`constitution.md` Princip IX) og citere alle PostgreSQL-kolonneconstraints og triggers ordret fra `data-model.md` i `T007`.  
+  3. **Sæt-låst 4-trins pipeline i `US3`:** At samle server-sætlås (`system_settings.active_bag_id` / `active_set_code`), kortrettelse (`FR-010`) og `scanner_adapter/` i den lodrette skive for `US3` (`T036`–`T045`).
+- **Hvordan vi tjekkede, at agenten havde ret:**  
+  `specs/001-digital-card-vault/tasks.md` blev valideret maskinelt med regex-tjek over alle 73 `- [ ]`-linjer (`T001`–`T073`), så alle Setup/Foundational/Polish-opgaver mangler `[US#]`-tag, alle User Story-opgaver bærer korrekt `[US#]`-tag og eksakt filsti, og ingen krav fra `spec.md` eller `contracts/swagger.json` er udeladt.
+
+### 3. Rød tråd og metodebidrag
+- **Kobling til Spec Kit & arkitektur:**  
+  `tasks.md` omsætter V-modellens testniveauer (unit-tests af grænseværdier, API/DB-integrationstests, OpenAPI-kontraktparitet og `quickstart.md`-validering) og den 3-lagdelte arkitektur til konkrete arbejdspakker, der først krydstjekkes med `/speckit-analyze` og derefter afvikles i `/speckit-implement`.
