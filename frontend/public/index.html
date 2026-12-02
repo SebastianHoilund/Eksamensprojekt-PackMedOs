@@ -50,7 +50,56 @@
         </div>
         <p id="orders-empty" class="status" hidden>Ingen ordrer endnu. Tryk på “Synkronisér ordrer”.</p>
       </section>
-      <section id="view-lager" hidden>Lager kommer snart.</section>
+      <section id="view-lager" hidden>
+        <h2>Forsendelser og donationer</h2>
+        <p id="fulfil-banner" class="banner" role="alert" hidden></p>
+        <p id="fulfil-status" class="status" role="status" hidden></p>
+
+        <form id="request-form" class="card wide" novalidate>
+          <h3>Ny anmodning</h3>
+          <label for="req-type">Type</label>
+          <select id="req-type">
+            <option value="SHIPMENT">Forsendelse</option>
+            <option value="DONATION">Donation</option>
+          </select>
+          <label for="req-user">Kunde-ID (ejer af kortene)</label>
+          <input id="req-user" type="number" min="1" step="1" required>
+          <label for="req-bag">Hele pose: InventarID</label>
+          <input id="req-bag" type="number" min="1" step="1" placeholder="fx 734">
+          <label for="req-cards">…eller udvalgte kort: kort-ID'er (adskilt med mellemrum eller komma)</label>
+          <textarea id="req-cards" rows="2" placeholder="unik_kort_id, unik_kort_id, …"></textarea>
+          <button type="submit" id="req-submit">Registrér anmodning</button>
+        </form>
+
+        <form id="release-form" class="inline-form" novalidate>
+          <label for="release-cards">Frigiv låste kort (bytte/forsendelse) tilbage til lager – kort-ID'er</label>
+          <input id="release-cards" type="text" placeholder="unik_kort_id, …">
+          <button type="submit" class="secondary">Frigiv</button>
+        </form>
+
+        <div class="toolbar">
+          <h3>Forsendelser</h3>
+          <button type="button" id="shipments-refresh" class="secondary">Opdatér</button>
+        </div>
+        <div class="table-wrap">
+          <table id="shipments-table" hidden>
+            <thead>
+              <tr><th>#</th><th>Kunde-ID</th><th>Status</th><th>Kort</th><th>Track &amp; trace</th><th></th></tr>
+            </thead>
+            <tbody id="shipments-body"></tbody>
+          </table>
+        </div>
+        <p id="shipments-empty" class="status" hidden>Ingen forsendelser endnu.</p>
+
+        <section id="picklist-panel" class="card wide" hidden>
+          <div class="toolbar">
+            <h3 id="picklist-title">Plukliste</h3>
+            <button type="button" id="picklist-close" class="secondary">Luk</button>
+          </div>
+          <div id="picklist-groups"></div>
+          <div id="picklist-actions" class="actions"></div>
+        </section>
+      </section>
     </section>
 
     <div id="label-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="label-title" hidden>

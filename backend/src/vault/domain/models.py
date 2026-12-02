@@ -200,3 +200,32 @@ class IncomingOrder:
     email: str
     line_items: tuple[IncomingLineItem, ...]
     twitch_name: str | None = None
+
+
+@dataclass(frozen=True)
+class ShipmentOverview:
+    """A shipment with the number of cards on it (read model)."""
+
+    shipment: Shipment
+    item_count: int
+
+
+@dataclass(frozen=True)
+class RequestOutcome:
+    """Result of a SHIPMENT / TRADE / DONATION request."""
+
+    cards: tuple[CardItem, ...]
+    new_status: CardStatus
+    shipment_id: int | None = None
+    new_owner_id: int | None = None
+
+
+@dataclass(frozen=True)
+class PicklistSource:
+    """Everything needed to build and display one shipment's picklist."""
+
+    shipment: Shipment
+    shipment_cards: tuple[CardItem, ...]
+    bag_contents: dict[int, tuple[CardItem, ...]]
+    catalog: dict[str, CardCatalogEntry]
+    owners: dict[int, User]

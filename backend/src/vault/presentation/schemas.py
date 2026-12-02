@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 
@@ -178,3 +179,79 @@ class SystemSettings(WireModel):
     active_set_code: str
     updated_at: datetime
     active_bag_id: int | None = None
+
+
+# --- Cards, requests, shipments, picklist ---------------------------------------
+
+CardStatusLiteral = Literal["IN_VAULT", "LOCKED_IN_TRADE", "PENDING_SHIPMENT", "SHIPPED"]
+ShipmentStatusLiteral = Literal["REQUESTED", "PICKING", "SHIPPED", "CANCELLED"]
+RequestTypeLiteral = Literal["SHIPMENT", "DONATION", "TRADE", "BUYBACK"]
+
+
+class BagCardItem(WireModel):
+    unik_kort_id: UUID
+    univ_kort_id: str
+    status: CardStatusLiteral
+    is_hit: bool
+    created_at: datetime
+    owner: UserSummary
+    card: CardCatalogItem
+
+
+class RequestCreate(WireModel):
+    type: RequestTypeLiteral
+    user_id: int
+    inventar_id: int | None = None
+    unik_kort_ids: list[UUID] | None = None
+
+
+class RequestResponse(WireModel):
+    request_id: str
+    type: RequestTypeLiteral
+    affected_cards: int
+    new_card_status: Literal["IN_VAULT", "LOCKED_IN_TRADE", "PENDING_SHIPMENT"]
+    shipment_id: int | None = None
+    new_owner_id: int | None = None
+
+
+class CancelRequest(WireModel):
+    shipment_id: int | None = None
+    unik_kort_ids: list[UUID] | None = None
+
+
+class CancelResponse(WireModel):
+    released_cards: int
+    cancelled_shipment_id: int | None = None
+
+
+class ShipmentSummary(WireModel):
+    shipment_id: int
+    user_id: int
+    status: ShipmentStatusLiteral
+    created_at: datetime
+    item_count: int
+    tracking_nr: str | None = None
+    shipped_at: datetime | None = None
+
+
+class ShipmentStatusUpdate(WireModel):
+    status: Literal["PICKING", "SHIPPED", "CANCELLED"]
+    tracking_nr: Annotated[str | None, Field(max_length=100)] = None
+
+
+class ShipmentUpdateResponse(WireModel):
+    shipment: ShipmentSummary
+    emptied_bag_ids: list[int]
+
+
+class PicklistGroupResponse(WireModel):
+    inventar_id: int
+    take_whole_bag: bool
+    instruction: str
+    cards: list[BagCardItem]
+
+
+class PicklistResponse(WireModel):
+    shipment_id: int
+    status: ShipmentStatusLiteral
+    groups: list[PicklistGroupResponse]

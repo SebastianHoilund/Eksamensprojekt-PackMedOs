@@ -18,6 +18,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from vault.application.auth_service import AuthService, Principal
 from vault.application.bag_stream_service import BagStreamService
+from vault.application.fulfillment_trade_service import FulfillmentTradeService
 from vault.application.order_sync_service import OrderSyncService
 from vault.domain.errors import ForbiddenError, UnauthorizedError
 
@@ -38,6 +39,10 @@ def get_order_service(request: Request) -> OrderSyncService:
 
 def get_bag_service(request: Request) -> BagStreamService:
     return request.app.state.bag_service
+
+
+def get_fulfillment_service(request: Request) -> FulfillmentTradeService:
+    return request.app.state.fulfillment_service
 
 
 def get_current_principal(
