@@ -255,3 +255,20 @@ class PicklistResponse(WireModel):
     shipment_id: int
     status: ShipmentStatusLiteral
     groups: list[PicklistGroupResponse]
+
+
+class CardSearchItem(WireModel):
+    unik_kort_id: UUID
+    inventar_id: int
+    bag_status: BagStatusLiteral
+    status: CardStatusLiteral
+    is_hit: bool
+    created_at: datetime
+    owner: UserSummary
+    card: CardCatalogItem
+
+
+class UserPortfolioResponse(WireModel):
+    user: UserSummary
+    in_vault: list[CardSearchItem]
+    history: list[CardSearchItem]
