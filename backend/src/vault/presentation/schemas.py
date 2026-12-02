@@ -272,3 +272,20 @@ class UserPortfolioResponse(WireModel):
     user: UserSummary
     in_vault: list[CardSearchItem]
     history: list[CardSearchItem]
+
+
+class TransferItem(WireModel):
+    unik_kort_id: UUID
+    to_user_id: int
+
+
+class TradeRequest(WireModel):
+    type: Literal["TRADE", "BUYBACK"]
+    transfers: Annotated[list[TransferItem], Field(min_length=1)]
+
+
+class TradeResponse(WireModel):
+    trade_id: str
+    type: Literal["TRADE", "BUYBACK"]
+    transferred_cards: int
+    credit_deltas: dict[str, int]

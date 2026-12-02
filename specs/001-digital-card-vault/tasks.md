@@ -237,13 +237,13 @@
 
 ### Tests for User Story 8
 
-- [ ] T067 [P] [US8] Write integration tests for `POST /api/v1/trades` and `POST /api/v1/requests` (`type="BUYBACK"`): atomic `TRADE` returning cards from `IN_VAULT`/`LOCKED_IN_TRADE` to `IN_VAULT` under new owner + `OwnershipLog`, atomic `BUYBACK` to `SYSTEM_COMPANY` + `+1 store_credit` per card, unchanged `inventar_id`, `409` on `SHIPPED` cards, and full ACID rollback on injected mid-transaction error in `backend/tests/integration/test_us8_trades_and_buyback.py`
+- [X] T067 [P] [US8] Write integration tests for `POST /api/v1/trades` and `POST /api/v1/requests` (`type="BUYBACK"`): atomic `TRADE` returning cards from `IN_VAULT`/`LOCKED_IN_TRADE` to `IN_VAULT` under new owner + `OwnershipLog`, atomic `BUYBACK` to `SYSTEM_COMPANY` + `+1 store_credit` per card, unchanged `inventar_id`, `409` on `SHIPPED` cards, and full ACID rollback on injected mid-transaction error in `backend/tests/integration/test_us8_trades_and_buyback.py`
 
 ### Implementation for User Story 8
 
-- [ ] T068 [US8] Add atomic `execute_trade_or_buyback` method (`SELECT ... FOR UPDATE` on all target cards and users, update `current_owner_id`, set `status = 'IN_VAULT'`, increment `store_credit` by `+1` per card for `BUYBACK`, append `OwnershipLog` `TRADE`/`BUYBACK`) in `backend/src/vault/persistence/repositories/shipment_repo.py`
-- [ ] T069 [US8] Extend `FulfillmentTradeService` with `execute_trade_or_buyback` and `BUYBACK` request routing in `backend/src/vault/application/fulfillment_trade_service.py`
-- [ ] T070 [US8] Implement `POST /api/v1/trades` in `backend/src/vault/presentation/routes/requests_trades.py`
+- [X] T068 [US8] Add atomic `execute_trade_or_buyback` method (`SELECT ... FOR UPDATE` on all target cards and users, update `current_owner_id`, set `status = 'IN_VAULT'`, increment `store_credit` by `+1` per card for `BUYBACK`, append `OwnershipLog` `TRADE`/`BUYBACK`) in `backend/src/vault/persistence/repositories/shipment_repo.py`
+- [X] T069 [US8] Extend `FulfillmentTradeService` with `execute_trade_or_buyback` and `BUYBACK` request routing in `backend/src/vault/application/fulfillment_trade_service.py`
+- [X] T070 [US8] Implement `POST /api/v1/trades` in `backend/src/vault/presentation/routes/requests_trades.py`
 
 **Checkpoint**: Digital trading and store-credit buyback work atomically without physical bag movement.
 

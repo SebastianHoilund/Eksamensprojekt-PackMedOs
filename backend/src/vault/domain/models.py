@@ -248,3 +248,11 @@ class UserPortfolio:
     user: User
     in_vault: tuple[CardWithDetails, ...]
     history: tuple[CardWithDetails, ...]
+
+
+@dataclass(frozen=True)
+class TradeOutcome:
+    """Result of a TRADE or BUYBACK ownership transfer."""
+
+    cards: tuple[CardItem, ...]
+    credit_deltas: dict[int, int]  # seller user_id -> store credit gained (BUYBACK only)
