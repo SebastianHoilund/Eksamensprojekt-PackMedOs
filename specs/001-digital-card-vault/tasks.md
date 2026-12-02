@@ -126,8 +126,8 @@
 
 ### Tests for User Story 3
 
-- [ ] T036 [P] [US3] Write unit tests for `Decimal` bulk/hit boundary (`9.99`, `10.00`, `10.01`), 30-min price cache TTL check, EUR→DKK conversion, and 4-step scanner pipeline (`blur` rejection, collector-number OCR parsing, strict `active_set_code` filter, `N=3` multi-frame confirmation, set-restricted visual fallback) in `backend/tests/unit/test_us3_stream_and_pipeline.py`
-- [ ] T037 [P] [US3] Write integration tests for `GET /api/v1/stream/state`, `PUT/DELETE /api/v1/stream/active-bag`, `PUT /api/v1/stream/active-set`, `POST /api/v1/stream/cards` (cross-set `409` rejection & missing active bag `409`), `POST /api/v1/bags/{inventar_id}/cards` (manual fallback & pricing outage resilience), `GET /api/v1/catalog/cards`, and `PATCH /api/v1/cards/{unik_kort_id}` (`FR-010` update without `OwnershipLog` row and `409` on non-`IN_VAULT` / `EMPTY` target bag) in `backend/tests/integration/test_us3_stream_registration.py`
+- [X] T036 [P] [US3] Write unit tests for `Decimal` bulk/hit boundary (`9.99`, `10.00`, `10.01`), 30-min price cache TTL check, EUR→DKK conversion, and 4-step scanner pipeline (`blur` rejection, collector-number OCR parsing, strict `active_set_code` filter, `N=3` multi-frame confirmation, set-restricted visual fallback) in `backend/tests/unit/test_us3_stream_and_pipeline.py`
+- [X] T037 [P] [US3] Write integration tests for `GET /api/v1/stream/state`, `PUT/DELETE /api/v1/stream/active-bag`, `PUT /api/v1/stream/active-set`, `POST /api/v1/stream/cards` (cross-set `409` rejection & missing active bag `409`), `POST /api/v1/bags/{inventar_id}/cards` (manual fallback & pricing outage resilience), `GET /api/v1/catalog/cards`, and `PATCH /api/v1/cards/{unik_kort_id}` (`FR-010` update without `OwnershipLog` row and `409` on non-`IN_VAULT` / `EMPTY` target bag) in `backend/tests/integration/test_us3_stream_registration.py`
 
 ### Implementation for User Story 3
 
