@@ -217,13 +217,13 @@
 
 ### Tests for User Story 7
 
-- [ ] T063 [P] [US7] Write integration tests for `GET /api/v1/users/{user_id}/cards` (`in_vault` + `SHIPPED` history joined with `card_catalog` including `cached_price`, `store_credit`, `401` unauthenticated, `403` cross-customer access, `404` unknown user) in `backend/tests/integration/test_us7_portfolio.py`
+- [X] T063 [P] [US7] Write integration tests for `GET /api/v1/users/{user_id}/cards` (`in_vault` + `SHIPPED` history joined with `card_catalog` including `cached_price`, `store_credit`, `401` unauthenticated, `403` cross-customer access, `404` unknown user) in `backend/tests/integration/test_us7_portfolio.py`
 
 ### Implementation for User Story 7
 
-- [ ] T064 [US7] Add `get_user_portfolio_cards` SQL queries (fetching user summary + `IN_VAULT` cards + historical pulled/`SHIPPED` cards joined with `card_catalog`) in `backend/src/vault/persistence/repositories/catalog_card_repo.py`
-- [ ] T065 [US7] Extend `SearchOverviewService` with `get_user_portfolio` in `backend/src/vault/application/search_overview_service.py`
-- [ ] T066 [US7] Implement `GET /api/v1/users/{user_id}/cards` guarded by `require_self_or_admin` in `backend/src/vault/presentation/routes/users.py` and mount in `backend/src/vault/main.py`
+- [X] T064 [US7] Add `get_user_portfolio_cards` SQL queries (fetching user summary + `IN_VAULT` cards + historical pulled/`SHIPPED` cards joined with `card_catalog`) in `backend/src/vault/persistence/repositories/catalog_card_repo.py`
+- [X] T065 [US7] Extend `SearchOverviewService` with `get_user_portfolio` in `backend/src/vault/application/search_overview_service.py`
+- [X] T066 [US7] Implement `GET /api/v1/users/{user_id}/cards` guarded by `require_self_or_admin` in `backend/src/vault/presentation/routes/users.py` and mount in `backend/src/vault/main.py`
 
 **Checkpoint**: Customer portfolio API (`US-10`) is ready for future customer-facing frontend consumption.
 

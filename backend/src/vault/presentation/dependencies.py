@@ -20,6 +20,7 @@ from vault.application.auth_service import AuthService, Principal
 from vault.application.bag_stream_service import BagStreamService
 from vault.application.fulfillment_trade_service import FulfillmentTradeService
 from vault.application.order_sync_service import OrderSyncService
+from vault.application.search_overview_service import SearchOverviewService
 from vault.domain.errors import ForbiddenError, UnauthorizedError
 
 # auto_error=False: we raise our own errors so every response uses ErrorResponse.
@@ -43,6 +44,10 @@ def get_bag_service(request: Request) -> BagStreamService:
 
 def get_fulfillment_service(request: Request) -> FulfillmentTradeService:
     return request.app.state.fulfillment_service
+
+
+def get_search_service(request: Request) -> SearchOverviewService:
+    return request.app.state.search_service
 
 
 def get_current_principal(

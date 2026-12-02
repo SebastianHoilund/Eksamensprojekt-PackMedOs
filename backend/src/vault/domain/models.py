@@ -229,3 +229,22 @@ class PicklistSource:
     bag_contents: dict[int, tuple[CardItem, ...]]
     catalog: dict[str, CardCatalogEntry]
     owners: dict[int, User]
+
+
+@dataclass(frozen=True)
+class CardWithDetails:
+    """A card item with its bag status, owner and catalog entry (read model)."""
+
+    card: CardItem
+    bag_status: BagStatus
+    owner: User
+    catalog: CardCatalogEntry
+
+
+@dataclass(frozen=True)
+class UserPortfolio:
+    """A user with the cards on stock (``IN_VAULT``) and the shipped history."""
+
+    user: User
+    in_vault: tuple[CardWithDetails, ...]
+    history: tuple[CardWithDetails, ...]
