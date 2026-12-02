@@ -1,0 +1,364 @@
+"""Catalog lookup, manual catalog fallback, 30-min price cache, atomic card
+registration (``card_items`` + ``ownership_logs`` ``INIT``) and FR-010
+correction without deletion or extra audit log rows.
+
+Raw parameterised SQL only (no ORM). Stateless: every method operates on the
+caller's ``psycopg.Connection`` inside an explicit ACID transaction.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from decimal import Decimal
+from uuid import UUID
+
+import psycopg
+
+from vault.domain.errors import (
+    ConflictError,
+    NotFoundError,
+    UpstreamUnavailableError,
+    ValidationError,
+)
+from vault.domain.models import (
+    ALL_SETS,
+    BagStatus,
+    CardCatalogEntry,
+    CardItem,
+    CardStatus,
+    ManualCardInput,
+    OwnershipEventType,
+    RegisteredCard,
+)
+from vault.domain.ports import CardPricingPort
+from vault.domain.rules import (
+    DEFAULT_BULK_THRESHOLD_DKK,
+    classify_is_hit,
+    is_price_cache_fresh,
+    sanitize_text,
+)
+
+_CATALOG_COLUMNS = (
+    "univ_kort_id, cardmarket_product_id, name, set_code, card_number, "
+    "variant, image_url, cached_price, price_updated_at"
+)
+
+_CARD_ITEM_COLUMNS = (
+    "unik_kort_id, univ_kort_id, inventar_id, current_owner_id, "
+    "status, is_hit, created_at"
+)
+
+
+def _to_catalog_entry(row: dict) -> CardCatalogEntry:
+    raw_price = row["cached_price"]
+    cached_price = (
+        None
+        if raw_price is None
+        else (raw_price if isinstance(raw_price, Decimal) else Decimal(str(raw_price)))
+    )
+    return CardCatalogEntry(
+        univ_kort_id=row["univ_kort_id"],
+        cardmarket_product_id=row["cardmarket_product_id"],
+        name=row["name"],
+        set_code=row["set_code"],
+        card_number=row["card_number"],
+        variant=row["variant"],
+        image_url=row["image_url"],
+        cached_price=cached_price,
+        price_updated_at=row["price_updated_at"],
+    )
+
+
+def _to_card_item(row: dict) -> CardItem:
+    raw_uuid = row["unik_kort_id"]
+    card_uuid = raw_uuid if isinstance(raw_uuid, UUID) else UUID(str(raw_uuid))
+    return CardItem(
+        unik_kort_id=card_uuid,
+        univ_kort_id=row["univ_kort_id"],
+        inventar_id=row["inventar_id"],
+        current_owner_id=row["current_owner_id"],
+        is_hit=bool(row["is_hit"]),
+        status=CardStatus(row["status"]),
+        created_at=row["created_at"],
+    )
+
+
+def _escape_like(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+class CatalogCardRepository:
+    def get_catalog_entry(
+        self,
+        conn: psycopg.Connection,
+        univ_kort_id: str,
+        *,
+        for_update: bool = False,
+    ) -> CardCatalogEntry | None:
+        lock = " FOR UPDATE" if for_update else ""
+        row = conn.execute(
+            f"SELECT {_CATALOG_COLUMNS} FROM card_catalog WHERE univ_kort_id = %s{lock}",
+            (univ_kort_id,),
+        ).fetchone()
+        return _to_catalog_entry(row) if row else None
+
+    def search_catalog(
+        self,
+        conn: psycopg.Connection,
+        *,
+        set_code: str | None = None,
+        card_number: str | None = None,
+        q: str | None = None,
+    ) -> list[CardCatalogEntry]:
+        clauses: list[str] = []
+        params: list[object] = []
+
+        if set_code is not None:
+            clean_set = sanitize_text(set_code)
+            if clean_set and clean_set.casefold() != ALL_SETS.casefold():
+                clauses.append("LOWER(set_code) = LOWER(%s)")
+                params.append(clean_set)
+
+        if card_number is not None:
+            clean_num = sanitize_text(card_number)
+            if clean_num:
+                clauses.append("LOWER(card_number) = LOWER(%s)")
+                params.append(clean_num)
+
+        if q is not None:
+            clean_q = sanitize_text(q)
+            if clean_q:
+                pattern = f"%{_escape_like(clean_q)}%"
+                clauses.append(
+                    "(name ILIKE %s ESCAPE '\\' "
+                    "OR card_number ILIKE %s ESCAPE '\\' "
+                    "OR univ_kort_id ILIKE %s ESCAPE '\\')"
+                )
+                params.extend([pattern, pattern, pattern])
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = conn.execute(
+            f"""
+            SELECT {_CATALOG_COLUMNS}
+            FROM card_catalog
+            {where_sql}
+            ORDER BY set_code ASC, card_number ASC, variant ASC, univ_kort_id ASC
+            """,
+            params,
+        ).fetchall()
+        return [_to_catalog_entry(r) for r in rows]
+
+    def upsert_manual_catalog_entry(
+        self,
+        conn: psycopg.Connection,
+        *,
+        univ_kort_id: str,
+        manual: ManualCardInput,
+    ) -> CardCatalogEntry:
+        clean_id = sanitize_text(univ_kort_id)
+        clean_name = sanitize_text(manual.name)
+        clean_set = sanitize_text(manual.set_code)
+        clean_number = sanitize_text(manual.card_number)
+        clean_variant = sanitize_text(manual.variant or "NORMAL") or "NORMAL"
+        clean_image = sanitize_text(manual.image_url) if manual.image_url else None
+        clean_image = clean_image or None
+
+        if not clean_id or not clean_name or not clean_set or not clean_number:
+            raise ValidationError(
+                "univ_kort_id, name, set_code and card_number must not be blank"
+            )
+
+        row = conn.execute(
+            f"""
+            INSERT INTO card_catalog (univ_kort_id, name, set_code, card_number, variant, image_url)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            ON CONFLICT (univ_kort_id) DO UPDATE
+                SET name = EXCLUDED.name,
+                    set_code = EXCLUDED.set_code,
+                    card_number = EXCLUDED.card_number,
+                    variant = EXCLUDED.variant,
+                    image_url = COALESCE(EXCLUDED.image_url, card_catalog.image_url)
+            RETURNING {_CATALOG_COLUMNS}
+            """,
+            (clean_id, clean_name, clean_set, clean_number, clean_variant, clean_image),
+        ).fetchone()
+        return _to_catalog_entry(row)
+
+    def update_cached_price(
+        self,
+        conn: psycopg.Connection,
+        univ_kort_id: str,
+        price_dkk: Decimal,
+        *,
+        updated_at: datetime | None = None,
+    ) -> CardCatalogEntry:
+        if (
+            isinstance(price_dkk, bool)
+            or not isinstance(price_dkk, Decimal)
+            or not price_dkk.is_finite()
+            or price_dkk < Decimal("0")
+        ):
+            raise ValidationError("price_dkk must be a non-negative Decimal")
+        stamp = datetime.now(timezone.utc) if updated_at is None else updated_at
+        row = conn.execute(
+            f"""
+            UPDATE card_catalog
+            SET cached_price = %s,
+                price_updated_at = %s
+            WHERE univ_kort_id = %s
+            RETURNING {_CATALOG_COLUMNS}
+            """,
+            (price_dkk, stamp, univ_kort_id),
+        ).fetchone()
+        if row is None:
+            raise NotFoundError(f"Catalog card {univ_kort_id} not found")
+        return _to_catalog_entry(row)
+
+    def ensure_fresh_price(
+        self,
+        conn: psycopg.Connection,
+        entry: CardCatalogEntry,
+        pricing: CardPricingPort | None,
+        *,
+        now: datetime | None = None,
+    ) -> CardCatalogEntry:
+        """Return ``entry`` with a fresh (< 30 min) ``cached_price`` when available.
+
+        Preserves any existing ``cached_price`` if ``pricing`` is ``None``,
+        returns ``None``, or raises ``UpstreamUnavailableError`` (FR-008, FR-009).
+        """
+        current = datetime.now(timezone.utc) if now is None else now
+        if is_price_cache_fresh(entry.price_updated_at, current):
+            return entry
+        if pricing is None:
+            return entry
+        try:
+            fetched = pricing.fetch_price_dkk(entry.univ_kort_id, entry.variant)
+        except UpstreamUnavailableError:
+            fetched = None
+        if fetched is None:
+            return entry
+        return self.update_cached_price(
+            conn, entry.univ_kort_id, fetched, updated_at=current
+        )
+
+    def register_card_item(
+        self,
+        conn: psycopg.Connection,
+        *,
+        univ_kort_id: str,
+        inventar_id: int,
+        owner_user_id: int,
+        is_hit: bool,
+        actor_user_id: int,
+        reference_id: str | None = None,
+    ) -> CardItem:
+        """Atomically create an ``IN_VAULT`` ``CardItem`` and its ``INIT`` ``OwnershipLog``."""
+        item_row = conn.execute(
+            f"""
+            INSERT INTO card_items (univ_kort_id, inventar_id, current_owner_id, status, is_hit)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING {_CARD_ITEM_COLUMNS}
+            """,
+            (
+                univ_kort_id,
+                inventar_id,
+                owner_user_id,
+                CardStatus.IN_VAULT.value,
+                is_hit,
+            ),
+        ).fetchone()
+        item = _to_card_item(item_row)
+
+        conn.execute(
+            """
+            INSERT INTO ownership_logs (
+                unik_kort_id, from_user_id, to_user_id, type, reference_id, actor_user_id
+            )
+            VALUES (%s, NULL, %s, %s, %s, %s)
+            """,
+            (
+                item.unik_kort_id,
+                owner_user_id,
+                OwnershipEventType.INIT.value,
+                reference_id,
+                actor_user_id,
+            ),
+        )
+        return item
+
+    def correct_card(
+        self,
+        conn: psycopg.Connection,
+        unik_kort_id: UUID,
+        *,
+        univ_kort_id: str | None = None,
+        inventar_id: int | None = None,
+        is_hit: bool | None = None,
+        bulk_threshold_dkk: Decimal = DEFAULT_BULK_THRESHOLD_DKK,
+    ) -> RegisteredCard:
+        """FR-010 correction of an ``IN_VAULT`` card without deletion or ``OwnershipLog`` row."""
+        if univ_kort_id is None and inventar_id is None and is_hit is None:
+            raise ValidationError("At least one correction field must be provided")
+
+        clean_univ_id: str | None = None
+        if univ_kort_id is not None:
+            clean_univ_id = sanitize_text(univ_kort_id)
+            if not clean_univ_id:
+                raise ValidationError("univ_kort_id must not be blank")
+
+        current_row = conn.execute(
+            f"SELECT {_CARD_ITEM_COLUMNS} FROM card_items WHERE unik_kort_id = %s FOR UPDATE",
+            (unik_kort_id,),
+        ).fetchone()
+        if current_row is None:
+            raise NotFoundError(f"Card {unik_kort_id} not found")
+
+        if current_row["status"] != CardStatus.IN_VAULT.value:
+            raise ConflictError(
+                f"Card {unik_kort_id} has status {current_row['status']} and cannot be corrected"
+            )
+
+        target_univ_id = clean_univ_id if clean_univ_id is not None else current_row["univ_kort_id"]
+        catalog_entry = self.get_catalog_entry(conn, target_univ_id)
+        if catalog_entry is None:
+            raise NotFoundError(f"Catalog card {target_univ_id} not found")
+
+        if inventar_id is not None:
+            bag_row = conn.execute(
+                "SELECT inventar_id, status FROM inventory_bags WHERE inventar_id = %s FOR UPDATE",
+                (inventar_id,),
+            ).fetchone()
+            if bag_row is None:
+                raise NotFoundError(f"Bag {inventar_id} not found")
+            if bag_row["status"] != BagStatus.ACTIVE.value:
+                raise ConflictError(
+                    f"Target bag {inventar_id} has status {bag_row['status']} and cannot receive cards"
+                )
+            target_bag_id = inventar_id
+        else:
+            target_bag_id = current_row["inventar_id"]
+
+        if is_hit is not None:
+            target_is_hit = classify_is_hit(
+                catalog_entry.cached_price,
+                bulk_threshold_dkk,
+                is_hit_override=is_hit,
+            )
+        elif clean_univ_id is not None:
+            target_is_hit = classify_is_hit(catalog_entry.cached_price, bulk_threshold_dkk)
+        else:
+            target_is_hit = bool(current_row["is_hit"])
+
+        updated_row = conn.execute(
+            f"""
+            UPDATE card_items
+            SET univ_kort_id = %s,
+                    inventar_id = %s,
+                    is_hit = %s
+            WHERE unik_kort_id = %s
+            RETURNING {_CARD_ITEM_COLUMNS}
+            """,
+            (target_univ_id, target_bag_id, target_is_hit, unik_kort_id),
+        ).fetchone()
+        return RegisteredCard(item=_to_card_item(updated_row), card=catalog_entry)

@@ -8,12 +8,26 @@ service call can span several repositories inside a single transaction
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
 
 import psycopg
 from psycopg import errors as pg_errors
 
 from vault.domain.errors import ConflictError, ValidationError
-from vault.domain.models import BagStatus, BagWithOrder, InventoryBag, Order
+from vault.domain.models import (
+    BagCardDetail,
+    BagDetail,
+    BagStatus,
+    BagWithOrder,
+    CardCatalogEntry,
+    CardItem,
+    CardStatus,
+    InventoryBag,
+    Order,
+    User,
+    UserRole,
+)
 
 _ORDER_COLUMNS = (
     "order_id, shopify_order_id, shopify_order_number, user_id, "
@@ -35,7 +49,8 @@ def _to_order(row: dict) -> Order:
 
 _BAG_SELECT = """
     SELECT b.inventar_id, b.original_order_id, b.status, b.created_at,
-           o.shopify_order_number, o.set_code AS order_set_code
+           o.shopify_order_number, o.set_code AS order_set_code,
+           o.user_id AS order_user_id
     FROM inventory_bags b
     JOIN orders o ON o.order_id = b.original_order_id
 """
@@ -51,6 +66,49 @@ def _to_bag(row: dict) -> BagWithOrder:
         ),
         shopify_order_number=row["shopify_order_number"],
         order_set_code=row["order_set_code"],
+        order_user_id=row["order_user_id"],
+    )
+
+
+def _to_bag_card_detail(row: dict) -> BagCardDetail:
+    raw_uuid = row["unik_kort_id"]
+    card_uuid = raw_uuid if isinstance(raw_uuid, UUID) else UUID(str(raw_uuid))
+    raw_price = row["cached_price"]
+    cached_price = (
+        None
+        if raw_price is None
+        else (raw_price if isinstance(raw_price, Decimal) else Decimal(str(raw_price)))
+    )
+    return BagCardDetail(
+        item=CardItem(
+            unik_kort_id=card_uuid,
+            univ_kort_id=row["univ_kort_id"],
+            inventar_id=row["inventar_id"],
+            current_owner_id=row["current_owner_id"],
+            is_hit=bool(row["is_hit"]),
+            status=CardStatus(row["card_status"]),
+            created_at=row["card_created_at"],
+        ),
+        owner=User(
+            user_id=row["owner_user_id"],
+            name=row["owner_name"],
+            twitch_name=row["owner_twitch_name"],
+            email=row["owner_email"],
+            store_credit=row["owner_store_credit"],
+            role=UserRole(row["owner_role"]),
+            created_at=row["owner_created_at"],
+        ),
+        card=CardCatalogEntry(
+            univ_kort_id=row["univ_kort_id"],
+            cardmarket_product_id=row["cardmarket_product_id"],
+            name=row["card_name"],
+            set_code=row["card_set_code"],
+            card_number=row["card_number"],
+            variant=row["variant"],
+            image_url=row["image_url"],
+            cached_price=cached_price,
+            price_updated_at=row["price_updated_at"],
+        ),
     )
 
 
@@ -141,7 +199,8 @@ class OrderRepository:
                 RETURNING inventar_id, original_order_id, status, created_at
             )
             SELECT n.inventar_id, n.original_order_id, n.status, n.created_at,
-                   o.shopify_order_number, o.set_code AS order_set_code
+                   o.shopify_order_number, o.set_code AS order_set_code,
+                   o.user_id AS order_user_id
             FROM new_bag n
             JOIN orders o ON o.order_id = n.original_order_id
             """,
@@ -162,9 +221,43 @@ class OrderRepository:
         return [_to_bag(r) for r in rows]
 
     def get_bag_summary(
-        self, conn: psycopg.Connection, inventar_id: int
+        self, conn: psycopg.Connection, inventar_id: int, *, for_update: bool = False
     ) -> BagWithOrder | None:
+        lock = " FOR UPDATE OF b" if for_update else ""
         row = conn.execute(
-            f"{_BAG_SELECT} WHERE b.inventar_id = %s", (inventar_id,)
+            f"{_BAG_SELECT} WHERE b.inventar_id = %s{lock}", (inventar_id,)
         ).fetchone()
         return _to_bag(row) if row else None
+
+    def get_bag_detail(
+        self, conn: psycopg.Connection, inventar_id: int
+    ) -> BagDetail | None:
+        summary = self.get_bag_summary(conn, inventar_id)
+        if summary is None:
+            return None
+        card_rows = conn.execute(
+            """
+            SELECT
+                ci.unik_kort_id, ci.univ_kort_id, ci.inventar_id, ci.current_owner_id,
+                ci.status AS card_status, ci.is_hit, ci.created_at AS card_created_at,
+                u.user_id AS owner_user_id, u.name AS owner_name,
+                u.twitch_name AS owner_twitch_name, u.email AS owner_email,
+                u.store_credit AS owner_store_credit, u.role AS owner_role,
+                u.created_at AS owner_created_at,
+                cc.cardmarket_product_id, cc.name AS card_name,
+                cc.set_code AS card_set_code, cc.card_number, cc.variant,
+                cc.image_url, cc.cached_price, cc.price_updated_at
+            FROM card_items ci
+            JOIN users u ON u.user_id = ci.current_owner_id
+            JOIN card_catalog cc ON cc.univ_kort_id = ci.univ_kort_id
+            WHERE ci.inventar_id = %s
+            ORDER BY ci.created_at ASC, ci.unik_kort_id ASC
+            """,
+            (inventar_id,),
+        ).fetchall()
+        return BagDetail(
+            bag=summary.bag,
+            shopify_order_number=summary.shopify_order_number,
+            order_set_code=summary.order_set_code,
+            cards=tuple(_to_bag_card_detail(r) for r in card_rows),
+        )

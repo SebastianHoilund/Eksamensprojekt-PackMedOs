@@ -10,8 +10,9 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, model_validator
 
 # Domain code uses Decimal for money; the contract exposes plain JSON numbers.
 MoneyDKK = Annotated[
@@ -21,6 +22,7 @@ MoneyDKK = Annotated[
 
 UserRoleLiteral = Literal["CUSTOMER", "ADMIN", "SYSTEM_COMPANY", "SYSTEM_DONATION"]
 BagStatusLiteral = Literal["ACTIVE", "EMPTY"]
+CardStatusLiteral = Literal["IN_VAULT", "LOCKED_IN_TRADE", "PENDING_SHIPMENT", "SHIPPED"]
 
 
 class WireModel(BaseModel):
@@ -178,3 +180,83 @@ class SystemSettings(WireModel):
     active_set_code: str
     updated_at: datetime
     active_bag_id: int | None = None
+
+
+# --- Stream / cards (US3) -----------------------------------------------------
+
+
+class BagCardItem(WireModel):
+    unik_kort_id: UUID
+    univ_kort_id: str
+    status: CardStatusLiteral
+    is_hit: bool
+    created_at: datetime
+    owner: UserSummary
+    card: CardCatalogItem
+
+
+class BagDetailResponse(WireModel):
+    inventar_id: int
+    original_order_id: int
+    shopify_order_number: int
+    order_set_code: str | None = None
+    status: BagStatusLiteral
+    created_at: datetime
+    cards: list[BagCardItem]
+
+
+class StreamStateResponse(WireModel):
+    active_bag_id: int | None = None
+    active_set_code: str
+    active_bag: BagDetailResponse | None = None
+
+
+class ActivateBagRequest(WireModel):
+    inventar_id: int
+    set_code: str | None = None
+
+
+class CloseActiveBagResponse(WireModel):
+    closed_inventar_id: int | None = None
+
+
+class SetActiveSetRequest(WireModel):
+    set_code: str
+
+
+class ManualCardPayload(WireModel):
+    name: str
+    set_code: str
+    card_number: str
+    variant: str = "NORMAL"
+    image_url: str | None = None
+
+
+class RegisterCardRequest(WireModel):
+    univ_kort_id: str
+    enforce_set_lock: bool = True
+    is_hit_override: bool | None = None
+    manual_card: ManualCardPayload | None = None
+
+
+class RegisteredCardResponse(WireModel):
+    unik_kort_id: UUID
+    inventar_id: int
+    univ_kort_id: str
+    current_owner_id: int
+    status: CardStatusLiteral
+    is_hit: bool
+    cached_price: MoneyDKK | None = None
+    card: CardCatalogItem
+
+
+class CorrectCardRequest(WireModel):
+    univ_kort_id: str | None = None
+    inventar_id: int | None = None
+    is_hit: bool | None = None
+
+    @model_validator(mode="after")
+    def _require_at_least_one_field(self) -> CorrectCardRequest:
+        if self.univ_kort_id is None and self.inventar_id is None and self.is_hit is None:
+            raise ValueError("At least one field (univ_kort_id, inventar_id, is_hit) must be provided")
+        return self

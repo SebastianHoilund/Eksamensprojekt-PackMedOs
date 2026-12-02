@@ -1,0 +1,871 @@
+#!/usr/bin/env python3
+"""Standalone HTTP REST client & CLI for the 4-step set-locked scanner pipeline.
+
+License & Process Boundary (Anti-Corruption Layer):
+    ``HanClinto/CollectorVision`` is licensed under **GNU AGPL-3.0**. To keep the
+    FastAPI backend free of AGPL-3.0 network copyleft and avoid USB webcam
+    passthrough issues in Docker Desktop, all camera capture, corner detection,
+    perspective dewarping, OCR, and visual embedding run exclusively in this
+    standalone local client process and talk to ``backend`` strictly over HTTP
+    REST using Python's standard library (``urllib.request``):
+
+      * ``POST /api/v1/auth/tokens``
+      * ``GET  /api/v1/stream/state``
+      * ``GET  /api/v1/catalog/cards``
+      * ``POST /api/v1/stream/cards``
+
+Examples (from ``quickstart.md`` §4 Scenario 4):
+    python3 scanner_adapter/collectorvision_adapter.py --simulate sv3pt5-199 --frames 3
+    python3 scanner_adapter/collectorvision_adapter.py --simulate sv7-001 --frames 3
+    python3 scanner_adapter/collectorvision_adapter.py --simulate sv3pt5-199 --blur
+    python3 scanner_adapter/collectorvision_adapter.py --simulate sv3pt5-199 --frames 1
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TextIO
+
+# Ensure canonical package import works whether invoked via
+# `python3 scanner_adapter/collectorvision_adapter.py` or `-m scanner_adapter.collectorvision_adapter`.
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from scanner_adapter.pipeline import (  # noqa: E402
+    ALL_SETS,
+    DEFAULT_MIN_SHARPNESS,
+    DEFAULT_MIN_VISUAL_CONFIDENCE,
+    DEFAULT_REQUIRED_FRAMES,
+    DEWARPED_SIZE,
+    CatalogCandidate,
+    FrameObservation,
+    PipelineDecision,
+    PipelineStatus,
+    SetLockedScannerPipeline,
+    StreamState,
+    VisualMatch,
+    cosine_similarity,
+)
+
+DEFAULT_BASE_URL = "http://localhost:8000"
+DEFAULT_HTTP_TIMEOUT_SECONDS = 5.0
+SIMULATED_SHARP_SCORE = 165.0
+SIMULATED_BLUR_SCORE = 35.0
+
+
+# ---------------------------------------------------------------------------
+# Exceptions & DTOs
+# ---------------------------------------------------------------------------
+
+
+class ScannerClientError(Exception):
+    """Base error raised by the standalone HTTP scanner client."""
+
+
+class VaultConnectionError(ScannerClientError):
+    """Raised when the backend HTTP server cannot be reached."""
+
+
+class VaultApiError(ScannerClientError):
+    """Raised when the backend returns a non-2xx HTTP status code."""
+
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        details: dict[str, object] | None = None,
+    ) -> None:
+        super().__init__(f"HTTP {status_code} [{code}]: {message}")
+        self.status_code = status_code
+        self.code = code
+        self.message = message
+        self.details = details
+
+
+@dataclass(frozen=True)
+class SimulatedCardTarget:
+    """Normalized representation of a ``--simulate`` CLI target."""
+
+    raw_target: str
+    ocr_text: str
+    explicit_univ_kort_id: str | None = None
+    explicit_set_code: str | None = None
+
+
+@dataclass(frozen=True)
+class SimulationRunResult:
+    """Structured summary of a deterministic ``--simulate`` run."""
+
+    stream_state: StreamState
+    decisions: tuple[PipelineDecision, ...]
+    registered_cards: tuple[dict[str, object], ...]
+    conflict_error: VaultApiError | None = None
+
+    @property
+    def final_status(self) -> PipelineStatus | None:
+        return self.decisions[-1].status if self.decisions else None
+
+
+# ---------------------------------------------------------------------------
+# Pure-stdlib .env loader
+# ---------------------------------------------------------------------------
+
+
+def load_dotenv_values(env_path: Path | None = None) -> dict[str, str]:
+    """Parse ``KEY=VALUE`` pairs from a ``.env`` file using only Python stdlib."""
+    candidates: list[Path] = []
+    if env_path is not None:
+        candidates.append(env_path)
+    else:
+        candidates.extend([Path.cwd() / ".env", _REPO_ROOT / ".env"])
+
+    target_file: Path | None = None
+    for candidate in candidates:
+        if candidate.is_file():
+            target_file = candidate
+            break
+
+    if target_file is None:
+        return {}
+
+    parsed: dict[str, str] = {}
+    for raw_line in target_file.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if not key:
+            continue
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        parsed[key] = value
+    return parsed
+
+
+def resolve_setting(
+    cli_value: str | None,
+    env_key: str,
+    dotenv_values: dict[str, str],
+    default: str | None = None,
+) -> str | None:
+    """Resolve configuration in priority order: CLI arg -> OS env -> .env -> default."""
+    if cli_value is not None and cli_value.strip():
+        return cli_value.strip()
+    os_val = os.environ.get(env_key)
+    if os_val is not None and os_val.strip():
+        return os_val.strip()
+    dotenv_val = dotenv_values.get(env_key)
+    if dotenv_val is not None and dotenv_val.strip():
+        return dotenv_val.strip()
+    return default
+
+
+# ---------------------------------------------------------------------------
+# Pure-stdlib HTTP REST Client (urllib.request)
+# ---------------------------------------------------------------------------
+
+
+OpenerFn = Callable[[urllib.request.Request, float], object]
+
+
+def _default_urlopen(request: urllib.request.Request, timeout: float) -> object:
+    return urllib.request.urlopen(request, timeout=timeout)  # noqa: S310
+
+
+class VaultHttpClient:
+    """Minimal pure-stdlib HTTP client for the Digital Card Vault REST API."""
+
+    def __init__(
+        self,
+        base_url: str = DEFAULT_BASE_URL,
+        *,
+        token: str | None = None,
+        timeout: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
+        urlopen_fn: OpenerFn = _default_urlopen,
+    ) -> None:
+        cleaned_base = base_url.strip().rstrip("/")
+        if not cleaned_base.startswith(("http://", "https://")):
+            raise ValueError(f"base_url must start with http:// or https://, got {base_url!r}")
+        if timeout <= 0:
+            raise ValueError("timeout must be > 0.")
+        self.base_url: str = cleaned_base
+        self.token: str | None = token.strip() if token and token.strip() else None
+        self.timeout: float = float(timeout)
+        self._urlopen: OpenerFn = urlopen_fn
+
+    def _request_json(
+        self,
+        method: str,
+        path: str,
+        *,
+        query: dict[str, str] | None = None,
+        payload: dict[str, object] | None = None,
+        require_auth: bool = True,
+    ) -> object:
+        url = f"{self.base_url}{path}"
+        if query:
+            encoded = urllib.parse.urlencode(query)
+            url = f"{url}?{encoded}"
+
+        headers: dict[str, str] = {"Accept": "application/json"}
+        if require_auth:
+            if not self.token:
+                raise ScannerClientError(
+                    "Missing Bearer JWT token. Provide --token or ADMIN_EMAIL/ADMIN_PASSWORD."
+                )
+            headers["Authorization"] = f"Bearer {self.token}"
+
+        body_bytes: bytes | None = None
+        if payload is not None:
+            body_bytes = json.dumps(payload).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+
+        req = urllib.request.Request(url=url, data=body_bytes, headers=headers, method=method)
+        try:
+            response = self._urlopen(req, self.timeout)
+            with response as resp:  # type: ignore[attr-defined]
+                raw = resp.read().decode("utf-8")
+                return json.loads(raw) if raw.strip() else {}
+        except urllib.error.HTTPError as exc:
+            raw_err = ""
+            try:
+                raw_err = exc.read().decode("utf-8", errors="replace")
+            finally:
+                exc.close()
+            code = f"HTTP_{exc.code}"
+            message = exc.reason or "HTTP error"
+            details: dict[str, object] | None = None
+            if raw_err.strip():
+                try:
+                    parsed_err = json.loads(raw_err)
+                    if isinstance(parsed_err, dict) and isinstance(parsed_err.get("error"), dict):
+                        err_obj = parsed_err["error"]
+                        code = str(err_obj.get("code") or code)
+                        message = str(err_obj.get("message") or message)
+                        raw_details = err_obj.get("details")
+                        if isinstance(raw_details, dict):
+                            details = raw_details
+                    elif isinstance(parsed_err, dict) and "detail" in parsed_err:
+                        message = str(parsed_err["detail"])
+                except json.JSONDecodeError:
+                    message = raw_err.strip()
+            raise VaultApiError(exc.code, code, message, details) from exc
+        except urllib.error.URLError as exc:
+            raise VaultConnectionError(
+                f"Cannot reach backend at {self.base_url}: {exc.reason}"
+            ) from exc
+
+    def authenticate(self, email: str, password: str) -> str:
+        """Issue a stateless ADMIN JWT via ``POST /api/v1/auth/tokens``."""
+        data = self._request_json(
+            "POST",
+            "/api/v1/auth/tokens",
+            payload={"email": email, "password": password},
+            require_auth=False,
+        )
+        if not isinstance(data, dict) or not isinstance(data.get("access_token"), str):
+            raise ScannerClientError("POST /api/v1/auth/tokens response missing 'access_token'.")
+        self.token = data["access_token"]
+        return self.token
+
+    def get_stream_state(self) -> StreamState:
+        """Fetch active streaming bag & set lock via ``GET /api/v1/stream/state``."""
+        data = self._request_json("GET", "/api/v1/stream/state")
+        if not isinstance(data, dict):
+            raise ScannerClientError("Unexpected response shape from GET /api/v1/stream/state.")
+        raw_bag_id = data.get("active_bag_id")
+        active_bag_id = int(raw_bag_id) if isinstance(raw_bag_id, int) and not isinstance(raw_bag_id, bool) else None
+        active_set_code = str(data.get("active_set_code") or ALL_SETS)
+        return StreamState(active_bag_id=active_bag_id, active_set_code=active_set_code)
+
+    def lookup_catalog(
+        self,
+        set_code: str | None = None,
+        card_number: str | None = None,
+    ) -> list[CatalogCandidate]:
+        """Query ``GET /api/v1/catalog/cards`` with optional set and collector-number filters."""
+        query: dict[str, str] = {}
+        if set_code is not None and set_code.strip() and set_code.strip().upper() != ALL_SETS:
+            query["set_code"] = set_code.strip()
+        if card_number is not None and card_number.strip():
+            query["card_number"] = card_number.strip()
+
+        data = self._request_json("GET", "/api/v1/catalog/cards", query=query or None)
+        if not isinstance(data, list):
+            raise ScannerClientError("Unexpected response shape from GET /api/v1/catalog/cards.")
+
+        results: list[CatalogCandidate] = []
+        for row in data:
+            if not isinstance(row, dict):
+                continue
+            results.append(
+                CatalogCandidate(
+                    univ_kort_id=str(row["univ_kort_id"]),
+                    name=str(row["name"]),
+                    set_code=str(row["set_code"]),
+                    card_number=str(row["card_number"]),
+                    variant=str(row.get("variant") or "NORMAL"),
+                )
+            )
+        return results
+
+    def register_stream_card(self, registration_payload: dict[str, object]) -> dict[str, object]:
+        """Register a confirmed card into the server's active bag via ``POST /api/v1/stream/cards``."""
+        data = self._request_json("POST", "/api/v1/stream/cards", payload=registration_payload)
+        if not isinstance(data, dict):
+            raise ScannerClientError("Unexpected response shape from POST /api/v1/stream/cards.")
+        return data
+
+
+# ---------------------------------------------------------------------------
+# Simulation mode (--simulate)
+# ---------------------------------------------------------------------------
+
+
+def parse_simulation_target(raw_target: str) -> SimulatedCardTarget:
+    """Parse ``--simulate`` input (e.g. ``sv3pt5-199``, ``sv7-001``, ``045/165``)."""
+    cleaned = raw_target.strip()
+    if not cleaned:
+        raise ValueError("--simulate target must not be blank.")
+
+    if "/" in cleaned:
+        return SimulatedCardTarget(raw_target=cleaned, ocr_text=cleaned)
+
+    if "-" in cleaned:
+        set_part, num_part = cleaned.rsplit("-", 1)
+        set_part = set_part.strip()
+        num_part = num_part.strip()
+        if not set_part or not num_part:
+            raise ValueError(f"Invalid <set_code>-<card_number> target: {raw_target!r}")
+        return SimulatedCardTarget(
+            raw_target=cleaned,
+            ocr_text=f"{num_part}/{num_part}",
+            explicit_univ_kort_id=f"{set_part}-{num_part}",
+            explicit_set_code=set_part,
+        )
+
+    return SimulatedCardTarget(raw_target=cleaned, ocr_text=f"{cleaned}/{cleaned}")
+
+
+def run_simulation(
+    client: VaultHttpClient,
+    simulate_target: str,
+    *,
+    frames: int = DEFAULT_REQUIRED_FRAMES,
+    blur: bool = False,
+    required_frames: int = DEFAULT_REQUIRED_FRAMES,
+    min_sharpness: float = DEFAULT_MIN_SHARPNESS,
+    min_visual_confidence: float = DEFAULT_MIN_VISUAL_CONFIDENCE,
+    out: TextIO = sys.stdout,
+) -> SimulationRunResult:
+    """Execute ``--simulate`` through all 4 steps against ``VaultHttpClient``."""
+    if isinstance(frames, bool) or not isinstance(frames, int) or frames < 1:
+        raise ValueError("--frames must be an integer >= 1.")
+
+    target = parse_simulation_target(simulate_target)
+    stream_state = client.get_stream_state()
+    print(
+        f"[STEP 1] Stream state: active_bag_id={stream_state.active_bag_id}, "
+        f"active_set_code={stream_state.active_set_code!r}",
+        file=out,
+    )
+
+    def simulated_catalog_lookup(
+        set_code: str | None,
+        card_number: str | None,
+    ) -> Sequence[CatalogCandidate]:
+        candidates = client.lookup_catalog(set_code=set_code, card_number=card_number)
+        # When simulating a specific physical card `<set>-<num>` (e.g. `sv7-001`)
+        # under a set-locked OCR query (`card_number` present), prevent a reprint
+        # in a different set (e.g. `sv3pt5-001`) from pretending to be `sv7-001`.
+        if (
+            card_number is not None
+            and target.explicit_univ_kort_id is not None
+            and set_code is not None
+        ):
+            return [c for c in candidates if c.univ_kort_id == target.explicit_univ_kort_id]
+        return candidates
+
+    def simulated_visual_matcher(
+        _frame: FrameObservation,
+        pool: Sequence[CatalogCandidate],
+    ) -> VisualMatch | None:
+        if target.explicit_univ_kort_id is None:
+            return None
+        for candidate in pool:
+            if candidate.univ_kort_id == target.explicit_univ_kort_id:
+                return VisualMatch(univ_kort_id=candidate.univ_kort_id, confidence=0.98)
+        return None
+
+    pipeline = SetLockedScannerPipeline(
+        simulated_catalog_lookup,
+        visual_matcher=simulated_visual_matcher if target.explicit_univ_kort_id else None,
+        required_frames=required_frames,
+        min_sharpness=min_sharpness,
+        min_visual_confidence=min_visual_confidence,
+    )
+
+    frame_obs = FrameObservation(
+        card_isolated=True,
+        sharpness_score=SIMULATED_BLUR_SCORE if blur else SIMULATED_SHARP_SCORE,
+        dewarped_size=DEWARPED_SIZE,
+        ocr_text=target.ocr_text,
+    )
+
+    decisions: list[PipelineDecision] = []
+    registered_cards: list[dict[str, object]] = []
+    conflict_error: VaultApiError | None = None
+
+    for idx in range(1, frames + 1):
+        decision = pipeline.process_frame(frame_obs, stream_state)
+        decisions.append(decision)
+        print(
+            f"[FRAME {idx}/{frames}] status={decision.status.value} "
+            f"candidate={decision.candidate_univ_kort_id} "
+            f"streak={decision.streak}/{required_frames}",
+            file=out,
+        )
+
+        if decision.status == PipelineStatus.CONFIRMED and decision.registration_payload is not None:
+            try:
+                created = client.register_stream_card(decision.registration_payload)
+                registered_cards.append(created)
+                print(
+                    f"[REGISTERED] unik_kort_id={created.get('unik_kort_id')} "
+                    f"univ_kort_id={created.get('univ_kort_id')} "
+                    f"inventar_id={created.get('inventar_id')} "
+                    f"is_hit={created.get('is_hit')} "
+                    f"status={created.get('status')}",
+                    file=out,
+                )
+            except VaultApiError as exc:
+                if exc.status_code == 409:
+                    conflict_error = exc
+                    print(
+                        f"[CONFLICT 409] Server rejected registration ({exc.code}): {exc.message}",
+                        file=out,
+                    )
+                    break
+                raise
+
+    final_status = decisions[-1].status.value if decisions else "NONE"
+    print(
+        f"[SUMMARY] target={target.raw_target!r} final_status={final_status} "
+        f"registered_count={len(registered_cards)}",
+        file=out,
+    )
+    return SimulationRunResult(
+        stream_state=stream_state,
+        decisions=tuple(decisions),
+        registered_cards=tuple(registered_cards),
+        conflict_error=conflict_error,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Optional Live CollectorVision (GNU AGPL-3.0) Host Adapter Hook
+# ---------------------------------------------------------------------------
+
+
+class CollectorVisionLiveAdapter:
+    """Optional host-only webcam adapter wrapping ``HanClinto/CollectorVision``.
+
+    Loaded lazily at runtime ONLY when ``--camera`` is passed so ``scanner_adapter``
+    has zero third-party module-level dependencies and the backend stays strictly
+    isolated across an HTTP REST process boundary (GNU AGPL-3.0 compliance).
+    """
+
+    def __init__(
+        self,
+        camera_index: int = 0,
+        reference_embeddings: dict[str, tuple[float, ...]] | None = None,
+    ) -> None:
+        self.camera_index = camera_index
+        self.reference_embeddings = reference_embeddings or {}
+        self._cv2: object | None = None
+        self._cap: object | None = None
+        self._corner_detector: object | None = None
+        self._embedder: object | None = None
+        self._ocr_engine: object | None = None
+
+    def open(self) -> None:
+        try:
+            cv2 = importlib.import_module("cv2")
+        except ModuleNotFoundError as exc:
+            raise ScannerClientError(
+                "Live camera mode requires 'opencv-python' on the host machine. "
+                "Use '--simulate <univ_kort_id>' for headless/Docker testing."
+            ) from exc
+
+        self._cv2 = cv2
+        try:
+            cv_mod = importlib.import_module("collectorvision")
+            self._corner_detector = getattr(cv_mod, "NeuralCornerDetector", lambda: None)()
+            self._embedder = getattr(cv_mod, "NeuralEmbedder", lambda: None)()
+        except ModuleNotFoundError:
+            self._corner_detector = None
+            self._embedder = None
+
+        try:
+            rapidocr = importlib.import_module("rapidocr_onnxruntime")
+            self._ocr_engine = rapidocr.RapidOCR()
+        except ModuleNotFoundError:
+            self._ocr_engine = None
+
+        cap = cv2.VideoCapture(self.camera_index)
+        if not cap.isOpened():
+            raise ScannerClientError(f"Could not open webcam index {self.camera_index}.")
+        self._cap = cap
+
+    def close(self) -> None:
+        if self._cap is not None:
+            self._cap.release()  # type: ignore[attr-defined]
+            self._cap = None
+
+    def read_observation(self) -> FrameObservation:
+        if self._cv2 is None or self._cap is None:
+            raise ScannerClientError("Camera is not open.")
+        cv2 = self._cv2
+        ok, frame = self._cap.read()  # type: ignore[attr-defined]
+        if not ok or frame is None:
+            return FrameObservation(card_isolated=False)
+
+        dewarped = self._isolate_and_dewarp(cv2, frame)
+        if dewarped is None:
+            return FrameObservation(card_isolated=False)
+
+        gray = cv2.cvtColor(dewarped, cv2.COLOR_BGR2GRAY)  # type: ignore[attr-defined]
+        sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())  # type: ignore[attr-defined]
+
+        ocr_text, ocr_name = self._extract_ocr(dewarped)
+        embedding: tuple[float, ...] | None = None
+        if self._embedder is not None and hasattr(self._embedder, "embed"):
+            raw_vec = self._embedder.embed(dewarped)
+            embedding = tuple(float(x) for x in raw_vec)
+
+        return FrameObservation(
+            card_isolated=True,
+            sharpness_score=sharpness,
+            dewarped_size=(int(dewarped.shape[1]), int(dewarped.shape[0])),
+            ocr_text=ocr_text,
+            ocr_name=ocr_name,
+            visual_embedding=embedding,
+        )
+
+    def match_embedding(
+        self,
+        frame: FrameObservation,
+        candidates: Sequence[CatalogCandidate],
+    ) -> VisualMatch | None:
+        """Cosine-similarity matcher restricted strictly to ``candidates``."""
+        if frame.visual_embedding is None or not self.reference_embeddings:
+            return None
+        best_id: str | None = None
+        best_score = -1.0
+        for candidate in candidates:
+            ref = self.reference_embeddings.get(candidate.univ_kort_id)
+            if ref is None or len(ref) != len(frame.visual_embedding):
+                continue
+            score = cosine_similarity(frame.visual_embedding, ref)
+            if score > best_score:
+                best_score = score
+                best_id = candidate.univ_kort_id
+        if best_id is None:
+            return None
+        return VisualMatch(univ_kort_id=best_id, confidence=best_score)
+
+    def _isolate_and_dewarp(self, cv2: object, frame: object) -> object | None:
+        np = importlib.import_module("numpy")
+        corners = None
+        if self._corner_detector is not None and hasattr(self._corner_detector, "detect"):
+            corners = self._corner_detector.detect(frame)
+
+        if corners is None:
+            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)  # type: ignore[attr-defined]
+            blurred = cv2.GaussianBlur(gray, (5, 5), 0)  # type: ignore[attr-defined]
+            edges = cv2.Canny(blurred, 50, 150)  # type: ignore[attr-defined]
+            contours, _ = cv2.findContours(  # type: ignore[attr-defined]
+                edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE  # type: ignore[attr-defined]
+            )
+            for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:5]:  # type: ignore[attr-defined]
+                if cv2.contourArea(contour) < 5000:  # type: ignore[attr-defined]
+                    break
+                peri = cv2.arcLength(contour, True)  # type: ignore[attr-defined]
+                approx = cv2.approxPolyDP(contour, 0.02 * peri, True)  # type: ignore[attr-defined]
+                if len(approx) == 4:
+                    corners = approx.reshape(4, 2)
+                    break
+
+        if corners is None:
+            return None
+
+        pts = np.array(corners, dtype="float32")
+        s = pts.sum(axis=1)
+        diff = np.diff(pts, axis=1)
+        ordered = np.zeros((4, 2), dtype="float32")
+        ordered[0] = pts[np.argmin(s)]
+        ordered[2] = pts[np.argmax(s)]
+        ordered[1] = pts[np.argmin(diff)]
+        ordered[3] = pts[np.argmax(diff)]
+
+        w, h = DEWARPED_SIZE
+        dst = np.array([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]], dtype="float32")
+        matrix = cv2.getPerspectiveTransform(ordered, dst)  # type: ignore[attr-defined]
+        return cv2.warpPerspective(frame, matrix, (w, h))  # type: ignore[attr-defined]
+
+    def _extract_ocr(self, dewarped: object) -> tuple[str | None, str | None]:
+        if self._ocr_engine is None:
+            return None, None
+        h, w = dewarped.shape[:2]  # type: ignore[attr-defined]
+        footer_crop = dewarped[int(h * 0.86) : h, 0:w]  # type: ignore[index]
+        header_crop = dewarped[0 : int(h * 0.16), 0:w]  # type: ignore[index]
+
+        footer_res, _ = self._ocr_engine(footer_crop)  # type: ignore[misc]
+        header_res, _ = self._ocr_engine(header_crop)  # type: ignore[misc]
+
+        footer_text = " ".join(item[1] for item in (footer_res or []) if len(item) >= 2) or None
+        header_text = " ".join(item[1] for item in (header_res or []) if len(item) >= 2) or None
+        return footer_text, header_text
+
+
+def run_live_camera_loop(
+    client: VaultHttpClient,
+    *,
+    camera_index: int = 0,
+    max_frames: int | None = None,
+    poll_interval: float = 0.15,
+    required_frames: int = DEFAULT_REQUIRED_FRAMES,
+    min_sharpness: float = DEFAULT_MIN_SHARPNESS,
+    min_visual_confidence: float = DEFAULT_MIN_VISUAL_CONFIDENCE,
+    out: TextIO = sys.stdout,
+) -> int:
+    """Continuously capture frames from a host webcam and register confirmed cards."""
+    adapter = CollectorVisionLiveAdapter(camera_index=camera_index)
+    adapter.open()
+    pipeline = SetLockedScannerPipeline(
+        client.lookup_catalog,
+        visual_matcher=adapter.match_embedding,
+        required_frames=required_frames,
+        min_sharpness=min_sharpness,
+        min_visual_confidence=min_visual_confidence,
+    )
+    print(
+        f"[LIVE] CollectorVision host process started on camera #{camera_index} "
+        f"-> {client.base_url}",
+        file=out,
+    )
+    processed = 0
+    try:
+        while max_frames is None or processed < max_frames:
+            processed += 1
+            stream_state = client.get_stream_state()
+            observation = adapter.read_observation()
+            decision = pipeline.process_frame(observation, stream_state)
+
+            if decision.status == PipelineStatus.CONFIRMED and decision.registration_payload:
+                try:
+                    created = client.register_stream_card(decision.registration_payload)
+                    print(
+                        f"[REGISTERED] {created.get('univ_kort_id')} -> bag #{created.get('inventar_id')} "
+                        f"(is_hit={created.get('is_hit')})",
+                        file=out,
+                    )
+                except VaultApiError as exc:
+                    print(f"[REJECTED {exc.status_code}] {exc.code}: {exc.message}", file=out)
+            time.sleep(max(0.0, poll_interval))
+    except KeyboardInterrupt:
+        print("\n[LIVE] Stopped by user.", file=out)
+    finally:
+        adapter.close()
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# CLI Entry Point
+# ---------------------------------------------------------------------------
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="collectorvision_adapter.py",
+        description=(
+            "Standalone 4-step set-locked Pokémon TCG scanner client "
+            "(AGPL-3.0 process-isolated HTTP adapter for Pack Med Os Digital Card Vault)."
+        ),
+    )
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
+        "--simulate",
+        metavar="CARD_OR_OCR",
+        help=(
+            "Deterministic headless simulation target, e.g. 'sv3pt5-199', "
+            "'sv7-001', or collector number '045/165'."
+        ),
+    )
+    mode.add_argument(
+        "--camera",
+        type=int,
+        metavar="INDEX",
+        help="Run live webcam loop on host camera index (e.g. 0) via CollectorVision.",
+    )
+
+    parser.add_argument(
+        "--frames",
+        type=int,
+        default=None,
+        help=(
+            f"Number of frames to feed in --simulate mode (default: {DEFAULT_REQUIRED_FRAMES}), "
+            "or optional frame cap in --camera mode."
+        ),
+    )
+    parser.add_argument(
+        "--blur",
+        action="store_true",
+        help="Simulate blurry camera frames below the sharpness threshold (--simulate mode).",
+    )
+    parser.add_argument(
+        "--base-url",
+        default=None,
+        help=f"Vault backend base URL (default: {DEFAULT_BASE_URL} or VAULT_BASE_URL).",
+    )
+    parser.add_argument(
+        "--token",
+        default=None,
+        help="Explicit ADMIN Bearer JWT (otherwise logs in via ADMIN_EMAIL / ADMIN_PASSWORD).",
+    )
+    parser.add_argument(
+        "--email",
+        default=None,
+        help="ADMIN email for POST /api/v1/auth/tokens (defaults to ADMIN_EMAIL in env/.env).",
+    )
+    parser.add_argument(
+        "--password",
+        default=None,
+        help="ADMIN password for POST /api/v1/auth/tokens (defaults to ADMIN_PASSWORD in env/.env).",
+    )
+    parser.add_argument(
+        "--env-file",
+        type=Path,
+        default=None,
+        help="Optional path to .env file for ADMIN_EMAIL / ADMIN_PASSWORD discovery.",
+    )
+    parser.add_argument(
+        "--required-frames",
+        type=int,
+        default=DEFAULT_REQUIRED_FRAMES,
+        help=f"Consecutive matching sharp frames required to confirm (default: {DEFAULT_REQUIRED_FRAMES}).",
+    )
+    parser.add_argument(
+        "--min-sharpness",
+        type=float,
+        default=DEFAULT_MIN_SHARPNESS,
+        help=f"Minimum Laplacian sharpness score threshold (default: {DEFAULT_MIN_SHARPNESS}).",
+    )
+    parser.add_argument(
+        "--min-visual-confidence",
+        type=float,
+        default=DEFAULT_MIN_VISUAL_CONFIDENCE,
+        help=(
+            "Minimum visual fallback cosine confidence in (0.0, 1.0] "
+            f"(default: {DEFAULT_MIN_VISUAL_CONFIDENCE})."
+        ),
+    )
+    parser.add_argument(
+        "--poll-interval",
+        type=float,
+        default=0.15,
+        help="Frame polling interval in seconds for --camera mode (default: 0.15).",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=DEFAULT_HTTP_TIMEOUT_SECONDS,
+        help=f"HTTP request timeout in seconds (default: {DEFAULT_HTTP_TIMEOUT_SECONDS}).",
+    )
+    return parser
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    urlopen_fn: OpenerFn = _default_urlopen,
+    out: TextIO = sys.stdout,
+    err: TextIO = sys.stderr,
+) -> int:
+    """CLI entrypoint returning ``0`` on clean execution and non-zero on error."""
+    parser = build_arg_parser()
+    args = parser.parse_args(list(argv) if argv is not None else None)
+
+    dotenv_vals = load_dotenv_values(args.env_file)
+    base_url = resolve_setting(args.base_url, "VAULT_BASE_URL", dotenv_vals, DEFAULT_BASE_URL)
+    token = resolve_setting(args.token, "VAULT_API_TOKEN", dotenv_vals, None)
+    email = resolve_setting(args.email, "ADMIN_EMAIL", dotenv_vals, None)
+    password = resolve_setting(args.password, "ADMIN_PASSWORD", dotenv_vals, None)
+
+    try:
+        client = VaultHttpClient(
+            base_url=base_url or DEFAULT_BASE_URL,
+            token=token,
+            timeout=args.timeout,
+            urlopen_fn=urlopen_fn,
+        )
+        if not client.token:
+            if not email or not password:
+                print(
+                    "[ERROR] Missing authentication: supply --token or set ADMIN_EMAIL and "
+                    "ADMIN_PASSWORD (via CLI flags, environment variables, or .env).",
+                    file=err,
+                )
+                return 2
+            client.authenticate(email, password)
+
+        if args.simulate is not None:
+            sim_frames = args.frames if args.frames is not None else DEFAULT_REQUIRED_FRAMES
+            result = run_simulation(
+                client,
+                args.simulate,
+                frames=sim_frames,
+                blur=args.blur,
+                required_frames=args.required_frames,
+                min_sharpness=args.min_sharpness,
+                min_visual_confidence=args.min_visual_confidence,
+                out=out,
+            )
+            return 1 if result.conflict_error is not None else 0
+
+        return run_live_camera_loop(
+            client,
+            camera_index=args.camera,
+            max_frames=args.frames,
+            poll_interval=args.poll_interval,
+            required_frames=args.required_frames,
+            min_sharpness=args.min_sharpness,
+            min_visual_confidence=args.min_visual_confidence,
+            out=out,
+        )
+    except (ValueError, ScannerClientError) as exc:
+        print(f"[ERROR] {exc}", file=err)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
