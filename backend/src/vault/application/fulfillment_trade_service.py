@@ -23,6 +23,7 @@ from vault.domain.models import (
     Shipment,
     ShipmentOverview,
     ShipmentStatus,
+    TradeOutcome,
     User,
 )
 from vault.domain.rules import build_picklist_groups
@@ -40,6 +41,12 @@ class ShipmentStore(Protocol):
     def list_shipments(self, conn: Any) -> list[ShipmentOverview]: ...
     def get_shipment(self, conn: Any, shipment_id: int) -> ShipmentOverview | None: ...
     def get_picklist_rows(self, conn: Any, shipment_id: int) -> PicklistSource | None: ...
+    def execute_trade_or_buyback(self, conn: Any, *, trade_type: RequestType,
+                                 transfers: Sequence[tuple[UUID, int]], actor_id: int,
+                                 reference_id: str) -> TradeOutcome: ...
+    def execute_buyback_request(self, conn: Any, *, user_id: int, actor_id: int, reference_id: str,
+                                inventar_id: int | None = None,
+                                card_ids: Sequence[UUID] | None = None) -> RequestOutcome: ...
     def mark_picking(self, conn: Any, shipment_id: int) -> ShipmentOverview: ...
     def cancel_shipment(self, conn: Any, shipment_id: int) -> ShipmentOverview: ...
     def confirm_shipment_shipped(self, conn: Any, shipment_id: int, *, actor_id: int,
@@ -54,6 +61,13 @@ class RequestResult:
     request_id: str
     request_type: RequestType
     outcome: RequestOutcome
+
+
+@dataclass(frozen=True)
+class TradeResult:
+    trade_id: str
+    trade_type: RequestType
+    outcome: TradeOutcome
 
 
 @dataclass(frozen=True)
@@ -86,6 +100,10 @@ def new_request_id() -> str:
     return f"req-{uuid4().hex[:12]}"
 
 
+def new_trade_id() -> str:
+    return f"trd-{uuid4().hex[:12]}"
+
+
 class FulfillmentTradeService:
     def __init__(self, shipments: ShipmentStore, transaction: TransactionFactory) -> None:
         self._shipments = shipments
@@ -102,7 +120,8 @@ class FulfillmentTradeService:
         inventar_id: int | None = None,
         card_ids: Sequence[UUID] | None = None,
     ) -> RequestResult:
-        """SHIPMENT/TRADE lock the cards (step 1 of 2); DONATION transfers them at once."""
+        """SHIPMENT/TRADE lock the cards (step 1 of 2); DONATION and BUYBACK
+        transfer them at once (BUYBACK adds +1 store credit per card)."""
         _require_exactly_one(inventar_id, card_ids, "inventar_id", "unik_kort_ids")
         request_id = new_request_id()
         with self._transaction() as conn:
@@ -116,9 +135,38 @@ class FulfillmentTradeService:
                     conn, user_id=user_id, actor_id=actor_id, reference_id=request_id,
                     inventar_id=inventar_id, card_ids=card_ids,
                 )
-            else:  # BUYBACK arrives with US8 (Phase 11)
-                raise ValidationError(f"{request_type.value} requests are not supported yet")
+            elif request_type is RequestType.BUYBACK:
+                outcome = self._shipments.execute_buyback_request(
+                    conn, user_id=user_id, actor_id=actor_id, reference_id=request_id,
+                    inventar_id=inventar_id, card_ids=card_ids,
+                )
+            else:
+                raise ValidationError(f"Unsupported request type {request_type.value}")
         return RequestResult(request_id, request_type, outcome)
+
+    def execute_trade_or_buyback(
+        self,
+        *,
+        trade_type: RequestType,
+        transfers: Sequence[tuple[UUID, int]],
+        actor_id: int,
+    ) -> TradeResult:
+        """FR-018: transfer ownership atomically. TRADE -> another customer;
+        BUYBACK -> SYSTEM_COMPANY with +1 store credit per card to the seller."""
+        if trade_type not in (RequestType.TRADE, RequestType.BUYBACK):
+            raise ValidationError(f"{trade_type.value} is not a trade type")
+        if not transfers:
+            raise BadRequestError("At least one transfer is required")
+        card_ids = [card_id for card_id, _ in transfers]
+        if len(set(card_ids)) != len(card_ids):
+            raise BadRequestError("The same card appears more than once")
+        trade_id = new_trade_id()
+        with self._transaction() as conn:
+            outcome = self._shipments.execute_trade_or_buyback(
+                conn, trade_type=trade_type, transfers=transfers,
+                actor_id=actor_id, reference_id=trade_id,
+            )
+        return TradeResult(trade_id, trade_type, outcome)
 
     def cancel_request(
         self, *, shipment_id: int | None = None, card_ids: Sequence[UUID] | None = None,

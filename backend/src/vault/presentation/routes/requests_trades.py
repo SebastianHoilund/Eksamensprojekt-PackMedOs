@@ -15,6 +15,8 @@ from vault.presentation.schemas import (
     ErrorResponse,
     RequestCreate,
     RequestResponse,
+    TradeRequest,
+    TradeResponse,
 )
 
 router = APIRouter(tags=["Requests & Trades"])
@@ -54,4 +56,20 @@ def cancel_request(body: CancelRequest, _: AdminPrincipal, service: Service) -> 
     return CancelResponse(
         released_cards=result.released_cards,
         cancelled_shipment_id=result.cancelled_shipment_id,
+    )
+
+
+@router.post("/trades", response_model=TradeResponse, responses=_ERRORS,
+             summary="Gennemfør atomisk ejerskabsoverdragelse (bytte) eller store-credit-opkøb (ADMIN)")
+def execute_trade(body: TradeRequest, admin: AdminPrincipal, service: Service) -> TradeResponse:
+    result = service.execute_trade_or_buyback(
+        trade_type=RequestType(body.type),
+        transfers=[(t.unik_kort_id, t.to_user_id) for t in body.transfers],
+        actor_id=admin.user_id,
+    )
+    return TradeResponse(
+        trade_id=result.trade_id,
+        type=result.trade_type.value,
+        transferred_cards=len(result.outcome.cards),
+        credit_deltas={str(user_id): delta for user_id, delta in result.outcome.credit_deltas.items()},
     )

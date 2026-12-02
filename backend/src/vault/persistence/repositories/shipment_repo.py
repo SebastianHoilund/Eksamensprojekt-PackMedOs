@@ -16,7 +16,7 @@ from uuid import UUID
 
 import psycopg
 
-from vault.domain.errors import ConflictError, NotFoundError, ValidationError
+from vault.domain.errors import BadRequestError, ConflictError, NotFoundError, ValidationError
 from vault.domain.models import (
     CardCatalogEntry,
     CardItem,
@@ -28,6 +28,7 @@ from vault.domain.models import (
     Shipment,
     ShipmentOverview,
     ShipmentStatus,
+    TradeOutcome,
     User,
     UserRole,
 )
@@ -445,3 +446,146 @@ class ShipmentRepository:
                     (emptied,),
                 )
             return self.get_shipment(conn, shipment_id), emptied
+
+
+    # ------------------------------------------------------- trade & buyback
+
+    _TRANSFERABLE = frozenset({CardStatus.IN_VAULT, CardStatus.LOCKED_IN_TRADE})
+
+    def _transfer(
+        self,
+        conn: psycopg.Connection,
+        *,
+        trade_type: RequestType,
+        cards: Sequence[CardItem],
+        targets: dict[UUID, int],
+        actor_id: int,
+        reference_id: str,
+    ) -> TradeOutcome:
+        """Shared core: lock users, validate, move ownership, add credit, write logs.
+
+        The caller has already locked ``cards`` (FOR UPDATE, in id order).
+        """
+        user_ids = sorted({c.current_owner_id for c in cards} | set(targets.values()))
+        roles = {
+            r["user_id"]: UserRole(r["role"])
+            for r in conn.execute(
+                "SELECT user_id, role FROM users WHERE user_id = ANY(%s) ORDER BY user_id FOR UPDATE",
+                (user_ids,),
+            ).fetchall()
+        }
+        missing = sorted(set(targets.values()) - set(roles))
+        if missing:
+            raise NotFoundError(f"Unknown user(s): {', '.join(map(str, missing))}")
+
+        for card in cards:
+            to_user = targets[card.unik_kort_id]
+            if trade_type is RequestType.BUYBACK and roles[to_user] is not UserRole.SYSTEM_COMPANY:
+                raise BadRequestError("A BUYBACK must transfer cards to SYSTEM_COMPANY")
+            if card.status not in self._TRANSFERABLE:
+                raise ConflictError(f"Card {card.unik_kort_id} is {card.status.value}")
+            if roles[card.current_owner_id] is not UserRole.CUSTOMER:
+                raise ConflictError(f"Card {card.unik_kort_id} is not owned by a customer")
+            if trade_type is RequestType.TRADE:
+                if roles[to_user] is not UserRole.CUSTOMER:
+                    raise ConflictError(f"User {to_user} is not a customer")
+                if to_user == card.current_owner_id:
+                    raise ConflictError(f"Card {card.unik_kort_id} already belongs to user {to_user}")
+
+        updated: list[CardItem] = []
+        for card in cards:
+            row = conn.execute(
+                f"UPDATE card_items SET current_owner_id = %s, status = 'IN_VAULT' "
+                f"WHERE unik_kort_id = %s RETURNING {_CARD_COLUMNS}",
+                (targets[card.unik_kort_id], card.unik_kort_id),
+            ).fetchone()
+            updated.append(_to_card(row))
+
+        credit_deltas: dict[int, int] = {}
+        if trade_type is RequestType.BUYBACK:
+            for card in cards:  # MVP: +1 store credit per bought card (FR-018)
+                credit_deltas[card.current_owner_id] = credit_deltas.get(card.current_owner_id, 0) + 1
+            for user_id, delta in sorted(credit_deltas.items()):
+                conn.execute(
+                    "UPDATE users SET store_credit = store_credit + %s WHERE user_id = %s",
+                    (delta, user_id),
+                )
+
+        event = (OwnershipEventType.BUYBACK if trade_type is RequestType.BUYBACK
+                 else OwnershipEventType.TRADE)
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO ownership_logs (unik_kort_id, from_user_id, to_user_id, type, "
+                "reference_id, actor_user_id) VALUES (%s, %s, %s, %s, %s, %s)",
+                [(card.unik_kort_id, card.current_owner_id, targets[card.unik_kort_id],
+                  event.value, reference_id, actor_id) for card in cards],
+            )
+        return TradeOutcome(tuple(sorted(updated, key=lambda c: str(c.unik_kort_id))), credit_deltas)
+
+    def execute_trade_or_buyback(
+        self,
+        conn: psycopg.Connection,
+        *,
+        trade_type: RequestType,
+        transfers: Sequence[tuple[UUID, int]],
+        actor_id: int,
+        reference_id: str,
+    ) -> TradeOutcome:
+        """FR-018/FR-019: move each card to its ``to_user_id`` in ONE transaction.
+
+        TRADE: to another customer. BUYBACK: to SYSTEM_COMPANY, +1 store credit
+        per card to the seller. Cards must be ``IN_VAULT`` or ``LOCKED_IN_TRADE``
+        and owned by a customer; they end ``IN_VAULT`` in the same bag. Any error
+        (validation, a failed log insert, ...) rolls everything back.
+        """
+        if trade_type not in (RequestType.TRADE, RequestType.BUYBACK):
+            raise ValidationError(f"{trade_type.value} is not a trade")
+        if not transfers:
+            raise BadRequestError("At least one transfer is required")
+        card_ids = [card_id for card_id, _ in transfers]
+        if len(set(card_ids)) != len(card_ids):
+            raise BadRequestError("The same card appears more than once")
+
+        with conn.transaction():
+            rows = conn.execute(
+                f"SELECT {_CARD_COLUMNS} FROM card_items WHERE unik_kort_id = ANY(%s) "
+                "ORDER BY unik_kort_id FOR UPDATE",
+                (sorted(card_ids, key=str),),
+            ).fetchall()
+            missing = set(card_ids) - {r["unik_kort_id"] for r in rows}
+            if missing:
+                raise NotFoundError(f"Unknown card(s): {', '.join(sorted(map(str, missing)))}")
+            return self._transfer(
+                conn, trade_type=trade_type, cards=[_to_card(r) for r in rows],
+                targets=dict(transfers), actor_id=actor_id, reference_id=reference_id,
+            )
+
+    def execute_buyback_request(
+        self,
+        conn: psycopg.Connection,
+        *,
+        user_id: int,
+        actor_id: int,
+        reference_id: str,
+        inventar_id: int | None = None,
+        card_ids: Sequence[UUID] | None = None,
+    ) -> RequestOutcome:
+        """BUYBACK via ``POST /requests``: the request rules pick the cards (the
+        user's ``IN_VAULT`` cards only), then the shared core sells them to
+        SYSTEM_COMPANY with +1 store credit each, atomically."""
+        with conn.transaction():
+            cards = self._lock_request_targets(
+                conn, user_id=user_id, inventar_id=inventar_id, card_ids=card_ids
+            )
+            row = conn.execute(
+                "SELECT user_id FROM users WHERE role = %s", (UserRole.SYSTEM_COMPANY.value,)
+            ).fetchone()
+            if row is None:
+                raise NotFoundError("SYSTEM_COMPANY account is missing")
+            company_id = row["user_id"]
+            outcome = self._transfer(
+                conn, trade_type=RequestType.BUYBACK, cards=cards,
+                targets={c.unik_kort_id: company_id for c in cards},
+                actor_id=actor_id, reference_id=reference_id,
+            )
+            return RequestOutcome(outcome.cards, CardStatus.IN_VAULT, new_owner_id=company_id)
