@@ -98,6 +98,7 @@ function showView(name) {
   el("view-stream").hidden = name !== "stream";
   el("view-lager").hidden = name !== "lager";
   if (name === "stream") loadOrders();
+  if (name === "lager") loadShipments();
 }
 
 // --- Orders (US1) ------------------------------------------------------------------
@@ -247,6 +248,7 @@ async function login(email, password) {
 function logout(notice) {
   clearSession();
   el("label-modal").hidden = true;
+  el("picklist-panel").hidden = true;
   showLogin(notice);
 }
 
@@ -292,3 +294,227 @@ if (getToken()) {
 } else {
   showLogin();
 }
+
+
+// --- Fulfilment: requests, shipments, picklist (US6) --------------------------------
+
+const STATUS_LABELS = {
+  REQUESTED: "Anmodet",
+  PICKING: "Plukkes",
+  SHIPPED: "Afsendt",
+  CANCELLED: "Annulleret",
+};
+
+function setFulfilBanner(message) {
+  const box = el("fulfil-banner");
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+function setFulfilStatus(message) {
+  const box = el("fulfil-status");
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+/** Runs a fulfilment call; shows server errors in the banner (a 401 already logged us out). */
+async function fulfil(action) {
+  setFulfilBanner("");
+  try {
+    return await action();
+  } catch (e) {
+    if (e.status !== 401) setFulfilBanner(e.message);
+    return undefined;
+  }
+}
+
+function parseCardIds(text) {
+  return text.split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean);
+}
+
+function button(label, onClick, className = "") {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  if (className) b.className = className;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function renderShipments(shipments) {
+  const body = el("shipments-body");
+  body.replaceChildren(
+    ...shipments.map((shipment) => {
+      const row = document.createElement("tr");
+      for (const text of [
+        `#${shipment.shipment_id}`,
+        String(shipment.user_id),
+        STATUS_LABELS[shipment.status] ?? shipment.status,
+        String(shipment.item_count),
+        shipment.tracking_nr ?? "—",
+      ]) {
+        const cell = document.createElement("td");
+        cell.textContent = text; // never HTML
+        row.append(cell);
+      }
+      const actions = document.createElement("td");
+      actions.className = "actions";
+      actions.append(button("Plukliste", () => openPicklist(shipment.shipment_id), "secondary"));
+      if (shipment.status === "REQUESTED" || shipment.status === "PICKING") {
+        actions.append(button("Annullér", () => cancelShipment(shipment.shipment_id), "secondary"));
+      }
+      row.append(actions);
+      return row;
+    }),
+  );
+  el("shipments-table").hidden = shipments.length === 0;
+  el("shipments-empty").hidden = shipments.length > 0;
+}
+
+async function loadShipments() {
+  const shipments = await fulfil(() => api("/shipments"));
+  if (shipments) renderShipments(shipments);
+}
+
+async function submitRequest(event) {
+  event.preventDefault();
+  const userId = Number(el("req-user").value);
+  const bag = el("req-bag").value.trim();
+  const cards = parseCardIds(el("req-cards").value);
+  if (!userId) return setFulfilBanner("Angiv kunde-ID.");
+  if ((bag ? 1 : 0) + (cards.length ? 1 : 0) !== 1) {
+    return setFulfilBanner("Angiv enten en hel pose (InventarID) eller udvalgte kort – ikke begge dele.");
+  }
+  const body = { type: el("req-type").value, user_id: userId };
+  if (bag) body.inventar_id = Number(bag);
+  else body.unik_kort_ids = cards;
+
+  const submit = el("req-submit");
+  submit.disabled = true;
+  const result = await fulfil(() => api("/requests", { method: "POST", body: JSON.stringify(body) }));
+  submit.disabled = false;
+  if (!result) return;
+
+  setFulfilStatus(
+    result.type === "DONATION"
+      ? `${result.affected_cards} kort doneret.`
+      : `Forsendelse #${result.shipment_id} oprettet med ${result.affected_cards} kort.`,
+  );
+  el("req-cards").value = "";
+  el("req-bag").value = "";
+  loadShipments();
+}
+
+async function releaseCards(event) {
+  event.preventDefault();
+  const cards = parseCardIds(el("release-cards").value);
+  if (!cards.length) return setFulfilBanner("Angiv mindst ét kort-ID.");
+  const result = await fulfil(() =>
+    api("/requests/cancel", { method: "POST", body: JSON.stringify({ unik_kort_ids: cards }) }),
+  );
+  if (!result) return;
+  setFulfilStatus(`${result.released_cards} kort frigivet til lager.`);
+  el("release-cards").value = "";
+  loadShipments();
+}
+
+async function cancelShipment(shipmentId) {
+  if (!window.confirm(`Annullér forsendelse #${shipmentId}? Kortene frigives tilbage til lageret.`)) return;
+  const result = await fulfil(() =>
+    api("/requests/cancel", { method: "POST", body: JSON.stringify({ shipment_id: shipmentId }) }),
+  );
+  if (!result) return;
+  setFulfilStatus(`Forsendelse #${shipmentId} annulleret – ${result.released_cards} kort frigivet.`);
+  el("picklist-panel").hidden = true;
+  loadShipments();
+}
+
+function safeImageUrl(url) {
+  return typeof url === "string" && /^https?:\/\//i.test(url) ? url : null;
+}
+
+function renderPicklistCard(item) {
+  const li = document.createElement("li");
+  li.className = "pick-card";
+  const imageUrl = safeImageUrl(item.card.image_url);
+  if (imageUrl) {
+    const img = document.createElement("img");
+    img.src = imageUrl;
+    img.alt = item.card.name;
+    img.className = "pick-img";
+    img.loading = "lazy";
+    li.append(img);
+  }
+  const text = document.createElement("span");
+  text.textContent =
+    `${item.card.name} · ${item.card.set_code} #${item.card.card_number} · ${item.card.variant}` +
+    ` · ${item.owner.name}`;
+  li.append(text);
+  return li;
+}
+
+async function openPicklist(shipmentId) {
+  const list = await fulfil(() => api(`/shipments/${shipmentId}/picklist`));
+  if (!list) return;
+  el("picklist-title").textContent = `Plukliste – forsendelse #${list.shipment_id} (${STATUS_LABELS[list.status] ?? list.status})`;
+
+  el("picklist-groups").replaceChildren(
+    ...list.groups.map((group) => {
+      const box = document.createElement("div");
+      box.className = "pick-group";
+      const heading = document.createElement("h4");
+      heading.textContent = group.instruction; // "Tag hele pose #ID" or "Tag N kort fra pose #ID"
+      box.append(heading);
+      if (!group.take_whole_bag) {
+        const ul = document.createElement("ul");
+        ul.className = "pick-list";
+        ul.append(...group.cards.map(renderPicklistCard));
+        box.append(ul);
+      }
+      return box;
+    }),
+  );
+
+  const actions = el("picklist-actions");
+  actions.replaceChildren();
+  if (list.status === "REQUESTED") {
+    actions.append(button("Start plukning", () => updateShipment(shipmentId, "PICKING")));
+  }
+  if (list.status === "PICKING") {
+    const tracking = document.createElement("input");
+    tracking.type = "text";
+    tracking.id = "tracking-input";
+    tracking.placeholder = "Track & trace (valgfri)";
+    tracking.maxLength = 100;
+    actions.append(
+      tracking,
+      button("Bekræft afsendt", () => updateShipment(shipmentId, "SHIPPED", tracking.value.trim())),
+    );
+  }
+  el("picklist-panel").hidden = false;
+}
+
+async function updateShipment(shipmentId, status, trackingNr) {
+  const body = { status };
+  if (trackingNr) body.tracking_nr = trackingNr;
+  const result = await fulfil(() =>
+    api(`/shipments/${shipmentId}`, { method: "PATCH", body: JSON.stringify(body) }),
+  );
+  if (!result) return;
+  if (status === "SHIPPED") {
+    const emptied = result.emptied_bag_ids.length
+      ? ` Poser tømt: ${result.emptied_bag_ids.map((id) => `#${id}`).join(", ")}.`
+      : "";
+    setFulfilStatus(`Forsendelse #${shipmentId} afsendt.${emptied}`);
+    el("picklist-panel").hidden = true;
+  } else {
+    setFulfilStatus(`Forsendelse #${shipmentId}: ${STATUS_LABELS[status] ?? status}.`);
+    await openPicklist(shipmentId);
+  }
+  loadShipments();
+}
+
+el("request-form").addEventListener("submit", submitRequest);
+el("release-form").addEventListener("submit", releaseCards);
+el("shipments-refresh").addEventListener("click", loadShipments);
+el("picklist-close").addEventListener("click", () => { el("picklist-panel").hidden = true; });

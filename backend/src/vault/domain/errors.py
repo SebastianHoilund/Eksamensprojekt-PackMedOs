@@ -31,6 +31,10 @@ class ForbiddenError(DomainError):
     """Authenticated but not allowed (HTTP 403)."""
 
 
+class BadRequestError(DomainError):
+    """Request is structurally contradictory, e.g. both or neither of two targets (HTTP 400)."""
+
+
 class ValidationError(DomainError):
     """Input violates a domain rule (HTTP 400/422)."""
 
