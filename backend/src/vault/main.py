@@ -39,15 +39,19 @@ from vault.domain.errors import (
     ValidationError,
 )
 from vault.domain.ports import CardPricingPort, OrderSourcePort
+from vault.persistence.adapters.pricing_adapter import PokemonTcgPricingAdapter
 from vault.persistence.adapters.shopify_adapter import ShopifyHttpAdapter
 from vault.persistence.db import init_database, transaction
 from vault.persistence.repositories.catalog_card_repo import CatalogCardRepository
+from vault.persistence.repositories.config_repo import SystemConfigRepository
 from vault.persistence.repositories.order_bag_repo import OrderRepository
 from vault.persistence.repositories.shipment_repo import ShipmentRepository
 from vault.persistence.repositories.user_repo import UserRepository
 from vault.presentation.routes import auth as auth_routes
 from vault.presentation.routes import bags as bag_routes
+from vault.presentation.routes import cards as card_routes
 from vault.presentation.routes import orders as order_routes
+from vault.presentation.routes import stream as stream_routes
 from vault.presentation.routes import requests_trades as request_routes
 from vault.presentation.routes import shipments as shipment_routes
 from vault.presentation.routes import users as user_routes
@@ -158,23 +162,36 @@ def create_app(
                 state.config.shopify_base_url,
                 access_token=state.config.shopify_access_token,
             )
+        if state.pricing is None:
+            state.pricing = PokemonTcgPricingAdapter(
+                api_key=state.config.pokemon_tcg_api_key,
+                eur_to_dkk_rate=state.config.eur_to_dkk_rate,
+            )
         pool_ = state.pool
         order_repo = OrderRepository()
+        config_repo = SystemConfigRepository()
+        catalog_repo = CatalogCardRepository()
+        state.config_repo = config_repo
+        state.catalog_repo = catalog_repo
         state.order_service = OrderSyncService(
             state.order_source,
             order_repo,
             state.user_repo,
             lambda: transaction(pool_),
         )
-        state.bag_service = BagStreamService(order_repo, lambda: transaction(pool_))
+        state.bag_service = BagStreamService(
+            order_repo,
+            lambda: transaction(pool_),
+            config_repo=config_repo,
+            catalog_repo=catalog_repo,
+            pricing=state.pricing,
+        )
         state.search_service = SearchOverviewService(
-            CatalogCardRepository(), lambda: transaction(pool_)
+            catalog_repo, lambda: transaction(pool_)
         )
         state.fulfillment_service = FulfillmentTradeService(
             ShipmentRepository(), lambda: transaction(pool_)
         )
-        # PokemonTcgPricingAdapter and the remaining repositories/services are
-        # wired here as their tasks land.
         try:
             yield
         finally:
@@ -203,6 +220,8 @@ def create_app(
     app.include_router(auth_routes.router, prefix=API_PREFIX)
     app.include_router(order_routes.router, prefix=API_PREFIX)
     app.include_router(bag_routes.router, prefix=API_PREFIX)
+    app.include_router(stream_routes.router, prefix=API_PREFIX)
+    app.include_router(card_routes.router, prefix=API_PREFIX)
     app.include_router(request_routes.router, prefix=API_PREFIX)
     app.include_router(shipment_routes.router, prefix=API_PREFIX)
     app.include_router(user_routes.router, prefix=API_PREFIX)

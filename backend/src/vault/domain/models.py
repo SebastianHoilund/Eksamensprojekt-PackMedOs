@@ -110,6 +110,7 @@ class BagWithOrder:
     bag: InventoryBag
     shopify_order_number: int
     order_set_code: str | None = None
+    order_user_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -200,6 +201,53 @@ class IncomingOrder:
     email: str
     line_items: tuple[IncomingLineItem, ...]
     twitch_name: str | None = None
+
+
+@dataclass(frozen=True)
+class ManualCardInput:
+    """Manual fallback catalog metadata when a card is not yet in ``card_catalog``."""
+
+    name: str
+    set_code: str
+    card_number: str
+    variant: str = "NORMAL"
+    image_url: str | None = None
+
+
+@dataclass(frozen=True)
+class RegisteredCard:
+    """A registered physical ``CardItem`` paired with its ``CardCatalogEntry``."""
+
+    item: CardItem
+    card: CardCatalogEntry
+
+
+@dataclass(frozen=True)
+class BagCardDetail:
+    """One physical card in a bag together with its current owner and catalog entry."""
+
+    item: CardItem
+    owner: User
+    card: CardCatalogEntry
+
+
+@dataclass(frozen=True)
+class BagDetail:
+    """Full bag read model including order metadata and all cards in the bag."""
+
+    bag: InventoryBag
+    shopify_order_number: int
+    order_set_code: str | None = None
+    cards: tuple[BagCardDetail, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True)
+class StreamStateInfo:
+    """Server-persisted live-stream state (active bag + active set lock)."""
+
+    active_bag_id: int | None
+    active_set_code: str = ALL_SETS
+    active_bag: BagDetail | None = None
 
 
 @dataclass(frozen=True)

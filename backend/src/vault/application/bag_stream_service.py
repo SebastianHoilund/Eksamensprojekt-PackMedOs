@@ -1,9 +1,10 @@
-"""Inventory-bag use cases: create bags on orders and build Zebra QR labels.
+"""Inventory-bag and live-stream use cases (US2 & US3).
 
-The label is a plain QR code of the InventarID (so a scan gives exactly the id
-to look the bag up with), drawn as an inline SVG by the pure-Python ``segno``
-library. Label size is fixed at 50.8 x 38.1 mm; the browser prints it with an
-``@page`` rule (research.md R7).
+* US2: create bags on orders, list bags, and build Zebra 50.8 x 38.1 mm SVG QR labels.
+* US3: server-persisted active stream bag mutex + auto set-lock from order,
+  set-lock override, 30-min cached pricing with graceful fallback, atomic
+  ``IN_VAULT`` + ``INIT`` card registration, catalog search, and FR-010 card
+  correction without deletion or extra ``OwnershipLog`` entries.
 """
 
 from __future__ import annotations
@@ -11,12 +12,40 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any, Protocol
+from uuid import UUID
 
 import segno
 
-from vault.domain.errors import NotFoundError
-from vault.domain.models import BagStatus, BagWithOrder
+from vault.domain.errors import (
+    ConflictError,
+    NotFoundError,
+    UpstreamUnavailableError,
+    ValidationError,
+)
+from vault.domain.models import (
+    ALL_SETS,
+    BagDetail,
+    BagStatus,
+    BagWithOrder,
+    CardCatalogEntry,
+    CardItem,
+    ManualCardInput,
+    Order,
+    RegisteredCard,
+    StreamStateInfo,
+    SystemSettings,
+)
+from vault.domain.ports import CardPricingPort
+from vault.domain.rules import (
+    classify_is_hit,
+    enforce_set_lock as enforce_set_lock_rule,
+    is_price_cache_fresh,
+    resolve_active_set_code,
+    sanitize_text,
+)
 
 LABEL_WIDTH_MM = 50.8
 LABEL_HEIGHT_MM = 38.1
@@ -27,7 +56,65 @@ QR_QUIET_ZONE_MODULES = 2
 class BagStore(Protocol):
     def create_bag(self, conn: Any, order_id: int) -> BagWithOrder | None: ...
     def list_bags(self, conn: Any, status: BagStatus | None = None) -> list[BagWithOrder]: ...
-    def get_bag_summary(self, conn: Any, inventar_id: int) -> BagWithOrder | None: ...
+    def get_bag_summary(
+        self, conn: Any, inventar_id: int, *, for_update: bool = False
+    ) -> BagWithOrder | None: ...
+    def get_bag_detail(self, conn: Any, inventar_id: int) -> BagDetail | None: ...
+    def get_order(self, conn: Any, order_id: int) -> Order | None: ...
+
+
+class ConfigStore(Protocol):
+    def get_settings(self, conn: Any, *, for_update: bool = False) -> SystemSettings: ...
+    def set_active_stream(
+        self, conn: Any, *, active_bag_id: int | None, active_set_code: str
+    ) -> SystemSettings: ...
+    def set_active_set_code(self, conn: Any, active_set_code: str) -> SystemSettings: ...
+
+
+class CatalogCardStore(Protocol):
+    def get_catalog_entry(
+        self, conn: Any, univ_kort_id: str, *, for_update: bool = False
+    ) -> CardCatalogEntry | None: ...
+    def search_catalog(
+        self,
+        conn: Any,
+        *,
+        set_code: str | None = None,
+        card_number: str | None = None,
+        q: str | None = None,
+    ) -> list[CardCatalogEntry]: ...
+    def upsert_manual_catalog_entry(
+        self, conn: Any, *, univ_kort_id: str, manual: ManualCardInput
+    ) -> CardCatalogEntry: ...
+    def update_cached_price(
+        self,
+        conn: Any,
+        univ_kort_id: str,
+        price_dkk: Decimal,
+        *,
+        updated_at: datetime | None = None,
+    ) -> CardCatalogEntry: ...
+    def register_card_item(
+        self,
+        conn: Any,
+        *,
+        univ_kort_id: str,
+        inventar_id: int,
+        owner_user_id: int,
+        is_hit: bool,
+        actor_user_id: int,
+        reference_id: str | None = None,
+    ) -> CardItem: ...
+    def correct_card(
+        self,
+        conn: Any,
+        unik_kort_id: UUID,
+        *,
+        univ_kort_id: str | None = None,
+        inventar_id: int | None = None,
+        is_hit: bool | None = None,
+        bulk_threshold_dkk: Decimal = Decimal("10.00"),
+    ) -> RegisteredCard: ...
 
 
 TransactionFactory = Callable[[], AbstractContextManager[Any]]
@@ -52,10 +139,51 @@ def build_qr_svg(inventar_id: int) -> str:
     return qr.svg_inline(border=QR_QUIET_ZONE_MODULES, omitsize=True, dark="#000", light="#fff")
 
 
+def _validate_manual_input(manual: ManualCardInput) -> ManualCardInput:
+    name = sanitize_text(manual.name)
+    set_code = sanitize_text(manual.set_code)
+    card_number = sanitize_text(manual.card_number)
+    variant = sanitize_text(manual.variant or "NORMAL") or "NORMAL"
+    image_url = sanitize_text(manual.image_url) if manual.image_url else None
+    image_url = image_url or None
+    if not name or not set_code or not card_number:
+        raise ValidationError("Manual card name, set_code, and card_number must not be blank")
+    return ManualCardInput(
+        name=name,
+        set_code=set_code,
+        card_number=card_number,
+        variant=variant,
+        image_url=image_url,
+    )
+
+
 class BagStreamService:
-    def __init__(self, bags: BagStore, transaction: TransactionFactory) -> None:
+    def __init__(
+        self,
+        bags: BagStore,
+        transaction: TransactionFactory,
+        *,
+        config_repo: ConfigStore | None = None,
+        catalog_repo: CatalogCardStore | None = None,
+        pricing: CardPricingPort | None = None,
+    ) -> None:
         self._bags = bags
         self._transaction = transaction
+        self._config = config_repo
+        self._catalog = catalog_repo
+        self._pricing = pricing
+
+    def _require_config(self) -> ConfigStore:
+        if self._config is None:
+            raise RuntimeError("SystemConfigRepository is not wired on BagStreamService")
+        return self._config
+
+    def _require_catalog(self) -> CatalogCardStore:
+        if self._catalog is None:
+            raise RuntimeError("CatalogCardRepository is not wired on BagStreamService")
+        return self._catalog
+
+    # -- US2: bags & Zebra QR labels -------------------------------------------
 
     def create_bag(self, order_id: int) -> BagWithOrder:
         with self._transaction() as conn:
@@ -81,3 +209,294 @@ class BagStreamService:
             height_mm=LABEL_HEIGHT_MM,
             qr_svg=build_qr_svg(summary.bag.inventar_id),
         )
+
+    # -- US3: live stream state & set lock -------------------------------------
+
+    def get_stream_state(self) -> StreamStateInfo:
+        config_repo = self._require_config()
+        with self._transaction() as conn:
+            settings = config_repo.get_settings(conn)
+            active_bag = (
+                self._bags.get_bag_detail(conn, settings.active_bag_id)
+                if settings.active_bag_id is not None
+                else None
+            )
+        return StreamStateInfo(
+            active_bag_id=settings.active_bag_id,
+            active_set_code=settings.active_set_code,
+            active_bag=active_bag,
+        )
+
+    def activate_stream_bag(
+        self, inventar_id: int, *, set_code: str | None = None
+    ) -> StreamStateInfo:
+        config_repo = self._require_config()
+        with self._transaction() as conn:
+            settings = config_repo.get_settings(conn, for_update=True)
+            summary = self._bags.get_bag_summary(conn, inventar_id, for_update=True)
+            if summary is None:
+                raise NotFoundError(f"Bag {inventar_id} not found")
+            if settings.active_bag_id is not None:
+                raise ConflictError(
+                    f"Bag {settings.active_bag_id} is already active; close it before activating another bag"
+                )
+            if summary.bag.status is not BagStatus.ACTIVE:
+                raise ConflictError(
+                    f"Bag {inventar_id} has status {summary.bag.status.value} and cannot be activated"
+                )
+            resolved_set = resolve_active_set_code(summary.order_set_code, set_code)
+            updated = config_repo.set_active_stream(
+                conn,
+                active_bag_id=inventar_id,
+                active_set_code=resolved_set,
+            )
+            active_bag = self._bags.get_bag_detail(conn, inventar_id)
+        return StreamStateInfo(
+            active_bag_id=updated.active_bag_id,
+            active_set_code=updated.active_set_code,
+            active_bag=active_bag,
+        )
+
+    def close_stream_bag(self) -> int | None:
+        config_repo = self._require_config()
+        with self._transaction() as conn:
+            settings = config_repo.get_settings(conn, for_update=True)
+            closed_id = settings.active_bag_id
+            config_repo.set_active_stream(
+                conn,
+                active_bag_id=None,
+                active_set_code=ALL_SETS,
+            )
+        return closed_id
+
+    def set_active_set(self, set_code: str) -> StreamStateInfo:
+        resolved_set = resolve_active_set_code(None, override_set_code=set_code)
+        config_repo = self._require_config()
+        with self._transaction() as conn:
+            config_repo.get_settings(conn, for_update=True)
+            updated = config_repo.set_active_set_code(conn, resolved_set)
+            active_bag = (
+                self._bags.get_bag_detail(conn, updated.active_bag_id)
+                if updated.active_bag_id is not None
+                else None
+            )
+        return StreamStateInfo(
+            active_bag_id=updated.active_bag_id,
+            active_set_code=updated.active_set_code,
+            active_bag=active_bag,
+        )
+
+    # -- US3: card registration, catalog lookup & FR-010 correction ------------
+
+    def register_in_active_stream_bag(
+        self,
+        *,
+        univ_kort_id: str,
+        actor_user_id: int,
+        enforce_set_lock: bool = True,
+        is_hit_override: bool | None = None,
+        manual_card: ManualCardInput | None = None,
+    ) -> RegisteredCard:
+        return self._register_card(
+            explicit_bag_id=None,
+            univ_kort_id=univ_kort_id,
+            actor_user_id=actor_user_id,
+            enforce_set_lock=enforce_set_lock,
+            is_hit_override=is_hit_override,
+            manual_card=manual_card,
+        )
+
+    def register_in_bag(
+        self,
+        inventar_id: int,
+        *,
+        univ_kort_id: str,
+        actor_user_id: int,
+        enforce_set_lock: bool = True,
+        is_hit_override: bool | None = None,
+        manual_card: ManualCardInput | None = None,
+    ) -> RegisteredCard:
+        return self._register_card(
+            explicit_bag_id=inventar_id,
+            univ_kort_id=univ_kort_id,
+            actor_user_id=actor_user_id,
+            enforce_set_lock=enforce_set_lock,
+            is_hit_override=is_hit_override,
+            manual_card=manual_card,
+        )
+
+    def search_catalog(
+        self,
+        *,
+        set_code: str | None = None,
+        card_number: str | None = None,
+        q: str | None = None,
+    ) -> list[CardCatalogEntry]:
+        catalog_repo = self._require_catalog()
+        with self._transaction() as conn:
+            return catalog_repo.search_catalog(
+                conn, set_code=set_code, card_number=card_number, q=q
+            )
+
+    def correct_card(
+        self,
+        unik_kort_id: UUID,
+        *,
+        univ_kort_id: str | None = None,
+        inventar_id: int | None = None,
+        is_hit: bool | None = None,
+    ) -> RegisteredCard:
+        config_repo = self._require_config()
+        catalog_repo = self._require_catalog()
+        with self._transaction() as conn:
+            settings = config_repo.get_settings(conn)
+            return catalog_repo.correct_card(
+                conn,
+                unik_kort_id,
+                univ_kort_id=univ_kort_id,
+                inventar_id=inventar_id,
+                is_hit=is_hit,
+                bulk_threshold_dkk=settings.bulk_threshold_dkk,
+            )
+
+    # -- internals -------------------------------------------------------------
+
+    def _fetch_live_price(self, univ_kort_id: str, variant: str) -> Decimal | None:
+        if self._pricing is None:
+            return None
+        try:
+            return self._pricing.fetch_price_dkk(univ_kort_id, variant)
+        except UpstreamUnavailableError:
+            return None
+
+    def _resolve_bag_owner_id(self, conn: Any, summary: BagWithOrder) -> int:
+        if summary.order_user_id is not None:
+            return summary.order_user_id
+        order = self._bags.get_order(conn, summary.bag.original_order_id)
+        if order is None:
+            raise NotFoundError(f"Order {summary.bag.original_order_id} not found")
+        return order.user_id
+
+    def _register_card(
+        self,
+        *,
+        explicit_bag_id: int | None,
+        univ_kort_id: str,
+        actor_user_id: int,
+        enforce_set_lock: bool,
+        is_hit_override: bool | None,
+        manual_card: ManualCardInput | None,
+    ) -> RegisteredCard:
+        clean_univ_id = sanitize_text(univ_kort_id)
+        if not clean_univ_id:
+            raise ValidationError("univ_kort_id must not be blank")
+        clean_manual = _validate_manual_input(manual_card) if manual_card is not None else None
+        if is_hit_override is not None and not isinstance(is_hit_override, bool):
+            raise ValidationError("is_hit_override must be a boolean")
+        if not isinstance(enforce_set_lock, bool):
+            raise ValidationError("enforce_set_lock must be a boolean")
+
+        config_repo = self._require_config()
+        catalog_repo = self._require_catalog()
+        now = datetime.now(timezone.utc)
+
+        # Phase 1: fast pre-check before any external HTTP call so invalid
+        # requests fail immediately without holding DB locks during network I/O.
+        with self._transaction() as conn:
+            settings = config_repo.get_settings(conn)
+            target_bag_id = (
+                explicit_bag_id if explicit_bag_id is not None else settings.active_bag_id
+            )
+            if target_bag_id is None:
+                raise ConflictError("No active stream bag is open")
+
+            summary = self._bags.get_bag_summary(conn, target_bag_id)
+            if summary is None:
+                raise NotFoundError(f"Bag {target_bag_id} not found")
+            if summary.bag.status is not BagStatus.ACTIVE:
+                raise ConflictError(
+                    f"Bag {target_bag_id} has status {summary.bag.status.value} and cannot receive cards"
+                )
+
+            existing_entry = catalog_repo.get_catalog_entry(conn, clean_univ_id)
+            if existing_entry is None and clean_manual is None:
+                raise NotFoundError(f"Catalog card {clean_univ_id} not found")
+
+            candidate_set = (
+                clean_manual.set_code if clean_manual is not None else existing_entry.set_code
+            )
+            candidate_variant = (
+                clean_manual.variant if clean_manual is not None else existing_entry.variant
+            )
+            effective_set_lock = (
+                settings.active_set_code
+                if explicit_bag_id is None or settings.active_bag_id == target_bag_id
+                else resolve_active_set_code(summary.order_set_code)
+            )
+            enforce_set_lock_rule(candidate_set, effective_set_lock, enforce=enforce_set_lock)
+            needs_price_fetch = existing_entry is None or not is_price_cache_fresh(
+                existing_entry.price_updated_at, now
+            )
+
+        fetched_price = (
+            self._fetch_live_price(clean_univ_id, candidate_variant)
+            if needs_price_fetch
+            else None
+        )
+
+        # Phase 2: single ACID write transaction with row-level locks.
+        with self._transaction() as conn:
+            settings = config_repo.get_settings(conn, for_update=True)
+            target_bag_id = (
+                explicit_bag_id if explicit_bag_id is not None else settings.active_bag_id
+            )
+            if target_bag_id is None:
+                raise ConflictError("No active stream bag is open")
+
+            summary = self._bags.get_bag_summary(conn, target_bag_id, for_update=True)
+            if summary is None:
+                raise NotFoundError(f"Bag {target_bag_id} not found")
+            if summary.bag.status is not BagStatus.ACTIVE:
+                raise ConflictError(
+                    f"Bag {target_bag_id} has status {summary.bag.status.value} and cannot receive cards"
+                )
+
+            if clean_manual is not None:
+                entry = catalog_repo.upsert_manual_catalog_entry(
+                    conn, univ_kort_id=clean_univ_id, manual=clean_manual
+                )
+            else:
+                loaded = catalog_repo.get_catalog_entry(conn, clean_univ_id, for_update=True)
+                if loaded is None:
+                    raise NotFoundError(f"Catalog card {clean_univ_id} not found")
+                entry = loaded
+
+            effective_set_lock = (
+                settings.active_set_code
+                if explicit_bag_id is None or settings.active_bag_id == target_bag_id
+                else resolve_active_set_code(summary.order_set_code)
+            )
+            enforce_set_lock_rule(entry.set_code, effective_set_lock, enforce=enforce_set_lock)
+
+            write_now = datetime.now(timezone.utc)
+            if not is_price_cache_fresh(entry.price_updated_at, write_now) and fetched_price is not None:
+                entry = catalog_repo.update_cached_price(
+                    conn, entry.univ_kort_id, fetched_price, updated_at=write_now
+                )
+
+            is_hit = classify_is_hit(
+                entry.cached_price,
+                settings.bulk_threshold_dkk,
+                is_hit_override=is_hit_override,
+            )
+            owner_user_id = self._resolve_bag_owner_id(conn, summary)
+            item = catalog_repo.register_card_item(
+                conn,
+                univ_kort_id=entry.univ_kort_id,
+                inventar_id=target_bag_id,
+                owner_user_id=owner_user_id,
+                is_hit=is_hit,
+                actor_user_id=actor_user_id,
+                reference_id=f"order:{summary.bag.original_order_id}",
+            )
+        return RegisteredCard(item=item, card=entry)

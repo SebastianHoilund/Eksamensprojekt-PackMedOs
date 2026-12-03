@@ -1,6 +1,18 @@
 "use strict";
 
 const API_BASE = "http://localhost:8000/api/v1";
+const STREAM_POLL_MS = 3000;
+
+const KNOWN_SETS = [
+  { code: "sv3pt5", label: "sv3pt5 · Pokémon 151" },
+  { code: "sv7", label: "sv7 · Stellar Crown" },
+  { code: "sv8", label: "sv8 · Surging Sparks" },
+  { code: "sv8pt5", label: "sv8pt5 · Prismatic Evolutions" },
+  { code: "sv6", label: "sv6 · Twilight Masquerade" },
+  { code: "sv6pt5", label: "sv6pt5 · Shrouded Fable" },
+  { code: "sv5", label: "sv5 · Temporal Forces" },
+  { code: "sv4pt5", label: "sv4pt5 · Paldean Fates" },
+];
 
 // --- Session (JWT lives in sessionStorage only, never localStorage/cookies) ---
 
@@ -69,13 +81,83 @@ async function api(path, options = {}) {
   throw new ApiError(res.status, err?.code ?? "ERROR", err?.message ?? `Fejl ${res.status}`);
 }
 
-// --- Views ---------------------------------------------------------------------
+// --- Client state --------------------------------------------------------------
+
+let currentView = "stream";
+let streamState = { active_bag_id: null, active_set_code: "ALL", active_bag: null };
+let activeBags = [];
+let discoveredSetCodes = new Set();
+let catalogSuggestions = new Map();
+let editingCardId = null;
+let streamPollTimer = null;
+let streamPollInFlight = false;
+let catalogSearchDebounce = null;
+let catalogBootstrapped = false;
+
+// --- Helpers -------------------------------------------------------------------
 
 const el = (id) => document.getElementById(id);
 
+function formatDkk(value) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) {
+    return "Ukendt pris";
+  }
+  return `${Number(value).toFixed(2).replace(".", ",")} kr.`;
+}
+
+function describeStreamError(e) {
+  if (e.status === 409) return `Konflikt (409): ${e.message}`;
+  if (e.status === 404) return `Ikke fundet (404): ${e.message}`;
+  if (e.status === 422) return `Valideringsfejl (422): ${e.message}`;
+  if (e.status === 400) return `Ugyldig forespørgsel (400): ${e.message}`;
+  if (e.status === 403) return "Ingen adgang (403): Handlingen kræver ADMIN-rolle.";
+  return e.message;
+}
+
+function setStreamError(message) {
+  const box = el("stream-error");
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+function setStreamStatus(message) {
+  const box = el("stream-status");
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+function recordCatalogSuggestions(items) {
+  for (const item of items) {
+    if (item?.univ_kort_id) catalogSuggestions.set(item.univ_kort_id, item);
+    if (item?.set_code) discoveredSetCodes.add(item.set_code);
+  }
+  const datalist = el("catalog-id-suggestions");
+  datalist.replaceChildren(
+    ...Array.from(catalogSuggestions.values()).map((item) => {
+      const opt = document.createElement("option");
+      opt.value = item.univ_kort_id;
+      opt.label = `${item.name} (${item.set_code} #${item.card_number}, ${item.variant})`;
+      return opt;
+    }),
+  );
+}
+
+// --- Views & OBS Sub-tabs ------------------------------------------------------
+
+function setStreamTab(mode) {
+  const workspace = el("stream-workspace");
+  workspace.dataset.mode = mode;
+  document.querySelectorAll("[data-stream-tab]").forEach((btn) => {
+    btn.setAttribute("aria-selected", String(btn.dataset.streamTab === mode));
+  });
+}
+
 function showLogin(notice) {
+  stopStreamPolling();
+  editingCardId = null;
   el("main-nav").hidden = true;
   el("session").hidden = true;
+  el("topbar-live-pill").hidden = true;
   el("app").hidden = true;
   el("login-view").hidden = false;
   setLoginError(notice || "");
@@ -88,20 +170,31 @@ function showApp() {
   el("login-view").hidden = true;
   el("main-nav").hidden = false;
   el("session").hidden = false;
+  el("topbar-live-pill").hidden = false;
   el("app").hidden = false;
   // textContent only: server-provided values are never injected as HTML
   el("session-user").textContent = `${session.user.name} (${session.user.role})`;
+  setStreamTab(window.innerWidth < 760 ? "live" : "split");
   showView("stream");
 }
 
 function showView(name) {
+  currentView = name;
   el("view-stream").hidden = name !== "stream";
   el("view-lager").hidden = name !== "lager";
-  if (name === "stream") loadOrders();
+  document.querySelectorAll("nav [data-view]").forEach((btn) => {
+    btn.setAttribute("aria-pressed", String(btn.dataset.view === name));
+  });
+  if (name === "stream") {
+    loadOrders();
+    loadStreamPanel();
+  } else {
+    stopStreamPolling();
+  }
   if (name === "lager") loadShipments();
 }
 
-// --- Orders (US1) ------------------------------------------------------------------
+// --- Orders (US1) --------------------------------------------------------------
 
 function setBanner(message) {
   const box = el("sync-banner");
@@ -122,6 +215,11 @@ function describeOrderError(e) {
 }
 
 function renderOrders(orders) {
+  for (const order of orders) {
+    if (order.set_code) discoveredSetCodes.add(order.set_code);
+  }
+  renderSetOptions();
+
   const body = el("orders-body");
   body.replaceChildren(
     ...orders.map((order) => {
@@ -130,7 +228,12 @@ function renderOrders(orders) {
         ? `${order.customer.name} (${order.customer.twitch_name})`
         : order.customer.name;
       // textContent only: server values are never injected as HTML
-      for (const text of [`#${order.shopify_order_number}`, customer, String(order.pack_count), order.set_code ?? "—"]) {
+      for (const text of [
+        `#${order.shopify_order_number}`,
+        customer,
+        String(order.pack_count),
+        order.set_code ?? "—",
+      ]) {
         const cell = document.createElement("td");
         cell.textContent = text;
         row.append(cell);
@@ -146,10 +249,11 @@ function renderOrders(orders) {
         link.addEventListener("click", () => openLabel(bagId));
         bagsCell.append(link);
       }
+
       const actionCell = document.createElement("td");
       const create = document.createElement("button");
       create.type = "button";
-      create.className = "create-bag";
+      create.className = "create-bag compact-btn";
       create.textContent = "Opret pose";
       create.addEventListener("click", () => createBag(order.order_id, create));
       actionCell.append(create);
@@ -189,14 +293,14 @@ async function syncOrders() {
 
 el("sync-button").addEventListener("click", syncOrders);
 
-// --- Bags and printable Zebra label (US2) ----------------------------------------
+// --- Bags and printable Zebra label (US2) --------------------------------------
 
 async function createBag(orderId, button) {
   button.disabled = true;
   setBanner("");
   try {
     const bag = await api("/bags", { method: "POST", body: JSON.stringify({ order_id: orderId }) });
-    await loadOrders(); // shows the new bag id on its order
+    await Promise.all([loadOrders(), loadActiveBags()]); // updates order list and stream bag selector
     await openLabel(bag.inventar_id);
   } catch (e) {
     if (e.status !== 401) setBanner(e.message);
@@ -229,13 +333,948 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !el("label-modal").hidden) closeLabel();
 });
 
+// --- Stream: Active Bag, Set Lock, Catalog, Manual Fallback & Live Feed (US3) --
+
+function stopStreamPolling() {
+  if (streamPollTimer !== null) {
+    clearInterval(streamPollTimer);
+    streamPollTimer = null;
+  }
+  el("stream-poll-indicator").hidden = true;
+}
+
+function syncStreamPolling() {
+  const shouldPoll =
+    Boolean(getToken()) &&
+    currentView === "stream" &&
+    streamState.active_bag_id !== null;
+
+  if (!shouldPoll) {
+    stopStreamPolling();
+    return;
+  }
+
+  el("stream-poll-indicator").hidden = false;
+  if (streamPollTimer === null) {
+    streamPollTimer = setInterval(() => {
+      if (document.hidden || editingCardId !== null || streamPollInFlight) return;
+      pollStreamState();
+    }, STREAM_POLL_MS);
+  }
+}
+
+async function pollStreamState() {
+  streamPollInFlight = true;
+  try {
+    await loadStreamState({ silent: true });
+  } finally {
+    streamPollInFlight = false;
+  }
+}
+
+function renderActiveBagSelectors() {
+  const streamSelect = el("stream-bag-select");
+  const prevStreamVal = streamSelect.value;
+
+  if (activeBags.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "Ingen ACTIVE poser endnu (opret på en ordre)";
+    streamSelect.replaceChildren(opt);
+    el("activate-bag-btn").disabled = true;
+  } else {
+    el("activate-bag-btn").disabled = false;
+    streamSelect.replaceChildren(
+      ...activeBags.map((bag) => {
+        const opt = document.createElement("option");
+        opt.value = String(bag.inventar_id);
+        const setTag = bag.order_set_code ? ` (${bag.order_set_code})` : " (blandet/intet sæt)";
+        const liveMark = bag.inventar_id === streamState.active_bag_id ? " ★ AKTIV" : "";
+        opt.textContent = `Pose #${bag.inventar_id} · Ordre #${bag.shopify_order_number}${setTag}${liveMark}`;
+        return opt;
+      }),
+    );
+    if (prevStreamVal && activeBags.some((b) => String(b.inventar_id) === prevStreamVal)) {
+      streamSelect.value = prevStreamVal;
+    } else if (streamState.active_bag_id !== null) {
+      streamSelect.value = String(streamState.active_bag_id);
+    }
+  }
+
+  // Manual fallback target selector: supports both /stream/cards and /bags/{inventar_id}/cards
+  const manualSelect = el("manual-target-bag");
+  const prevManualVal = manualSelect.value;
+  const manualOptions = [];
+
+  const activeOpt = document.createElement("option");
+  activeOpt.value = "active";
+  activeOpt.textContent =
+    streamState.active_bag_id !== null
+      ? `Aktiv stream-pose (#${streamState.active_bag_id})`
+      : "Aktiv stream-pose (ingen valgt)";
+  manualOptions.push(activeOpt);
+
+  for (const bag of activeBags) {
+    const opt = document.createElement("option");
+    opt.value = `bag:${bag.inventar_id}`;
+    const setTag = bag.order_set_code ? ` · ${bag.order_set_code}` : "";
+    opt.textContent = `Eksplicit pose #${bag.inventar_id} (Ordre #${bag.shopify_order_number}${setTag})`;
+    manualOptions.push(opt);
+  }
+  manualSelect.replaceChildren(...manualOptions);
+
+  if (prevManualVal && manualOptions.some((o) => o.value === prevManualVal)) {
+    manualSelect.value = prevManualVal;
+  } else if (streamState.active_bag_id !== null) {
+    manualSelect.value = "active";
+  } else if (activeBags.length > 0) {
+    manualSelect.value = `bag:${activeBags[0].inventar_id}`;
+    el("manual-enforce-set-lock").checked = false;
+  }
+}
+
+function renderSetOptions() {
+  const select = el("stream-set-select");
+  const currentSet = streamState.active_set_code || "ALL";
+  const labelMap = new Map(KNOWN_SETS.map((s) => [s.code, s.label]));
+  const orderedCodes = [];
+  const seen = new Set(["ALL"]);
+
+  for (const entry of KNOWN_SETS) {
+    seen.add(entry.code);
+    orderedCodes.push(entry.code);
+  }
+
+  const extraCodes = new Set(discoveredSetCodes);
+  if (currentSet && currentSet !== "ALL") extraCodes.add(currentSet);
+  if (streamState.active_bag?.order_set_code) extraCodes.add(streamState.active_bag.order_set_code);
+
+  for (const code of Array.from(extraCodes).sort()) {
+    if (!seen.has(code)) {
+      seen.add(code);
+      orderedCodes.push(code);
+    }
+  }
+
+  const options = [];
+  const allOpt = document.createElement("option");
+  allOpt.value = "ALL";
+  allOpt.textContent = "All Sets / Auto (ALL)";
+  options.push(allOpt);
+
+  for (const code of orderedCodes) {
+    const opt = document.createElement("option");
+    opt.value = code;
+    opt.textContent = labelMap.get(code) ?? code;
+    options.push(opt);
+  }
+
+  select.replaceChildren(...options);
+  select.value = currentSet;
+}
+
+function renderStreamState() {
+  const bag = streamState.active_bag;
+  const activeBagId = streamState.active_bag_id;
+  const activeSet = streamState.active_set_code || "ALL";
+  const cards = bag?.cards ?? [];
+  const hitCount = cards.filter((c) => c.is_hit).length;
+  const bulkCount = cards.length - hitCount;
+
+  // Topbar live pill & panel state badge
+  const topPill = el("topbar-live-pill");
+  const stateBadge = el("stream-state-badge");
+  if (activeBagId !== null) {
+    topPill.textContent = `LIVE · Pose #${activeBagId} · ${activeSet}`;
+    topPill.className = "pill pill-live";
+    stateBadge.textContent = `LIVE · Pose #${activeBagId}`;
+    stateBadge.className = "pill pill-live";
+  } else {
+    topPill.textContent = "Ingen aktiv pose";
+    topPill.className = "pill pill-idle";
+    stateBadge.textContent = "Inaktiv";
+    stateBadge.className = "pill pill-idle";
+  }
+
+  // Active bag details bar
+  const bagBar = el("active-bag-bar");
+  const bagSummary = el("active-bag-summary");
+  const bagHint = el("stream-bag-hint");
+  if (activeBagId !== null && bag) {
+    bagBar.hidden = false;
+    el("active-bag-id-label").textContent = `Pose #${bag.inventar_id}`;
+    el("active-bag-order-label").textContent =
+      `Ordre #${bag.shopify_order_number}` +
+      (bag.order_set_code ? ` · Ordresæt: ${bag.order_set_code}` : " · Intet ordresæt");
+    el("active-bag-counts").textContent = `${cards.length} kort (${hitCount} HIT · ${bulkCount} BULK)`;
+    bagSummary.textContent = `Status: ${bag.status}`;
+    bagHint.textContent = "Luk den aktive pose før en anden pose aktiveres (serveren afviser ellers med 409).";
+    bagHint.hidden = false;
+  } else {
+    bagBar.hidden = true;
+    bagSummary.textContent = "Ingen pose valgt";
+    bagHint.textContent = "Vælg en ACTIVE pose for at aktivere live-scanning og auto-sætlås.";
+    bagHint.hidden = false;
+  }
+
+  // Set lock badges & select
+  const setBadge = el("active-set-badge");
+  const setSource = el("active-set-source");
+  if (activeSet === "ALL") {
+    setBadge.textContent = "ALL · All Sets / Auto";
+    setBadge.className = "pill pill-set-all";
+    setSource.textContent = bag?.order_set_code ? "Manuelt overstyret" : "Åben for alle sæt";
+  } else {
+    setBadge.textContent = activeSet;
+    setBadge.className = "pill pill-set";
+    if (bag?.order_set_code && bag.order_set_code === activeSet) {
+      setSource.textContent = "Auto fra ordre";
+    } else if (activeBagId !== null) {
+      setSource.textContent = "Manuelt låst";
+    } else {
+      setSource.textContent = "Låst";
+    }
+  }
+
+  // Catalog filter badge
+  const catalogFilterBadge = el("catalog-filter-badge");
+  if (activeSet === "ALL") {
+    catalogFilterBadge.textContent = "Filter: Alle sæt";
+    catalogFilterBadge.className = "pill pill-muted";
+  } else {
+    catalogFilterBadge.textContent = `Filter: ${activeSet}`;
+    catalogFilterBadge.className = "pill pill-set";
+  }
+
+  // Pre-fill manual card set field if empty
+  const manualSetInput = el("manual-card-set");
+  if (!manualSetInput.value && activeSet !== "ALL") {
+    manualSetInput.value = activeSet;
+  }
+
+  renderSetOptions();
+  renderActiveBagSelectors();
+  renderLiveFeed();
+  syncStreamPolling();
+}
+
+function renderLiveFeed() {
+  const list = el("live-feed-list");
+  const empty = el("live-feed-empty");
+  const stats = el("live-feed-stats");
+  const bag = streamState.active_bag;
+
+  if (!bag) {
+    list.replaceChildren();
+    stats.textContent = "0 kort";
+    empty.textContent = "Vælg en aktiv pose for at se live-registrerede kort.";
+    empty.hidden = false;
+    return;
+  }
+
+  const cards = [...(bag.cards ?? [])].sort((a, b) => {
+    const tb = Date.parse(b.created_at || "") || 0;
+    const ta = Date.parse(a.created_at || "") || 0;
+    return tb - ta;
+  });
+
+  const hitCount = cards.filter((c) => c.is_hit).length;
+  const bulkCount = cards.length - hitCount;
+  stats.textContent = `${cards.length} kort · ${hitCount} HIT · ${bulkCount} BULK`;
+
+  if (cards.length === 0) {
+    list.replaceChildren();
+    empty.textContent = `Ingen kort registreret i pose #${bag.inventar_id} endnu. Scan eller søg i kataloget ovenfor.`;
+    empty.hidden = false;
+    return;
+  }
+
+  empty.hidden = true;
+  if (editingCardId && !cards.some((c) => c.unik_kort_id === editingCardId)) {
+    editingCardId = null;
+  }
+
+  list.replaceChildren(...cards.map((item) => buildFeedCardElement(item, bag.inventar_id)));
+}
+
+function buildFeedCardElement(item, bagInventarId) {
+  const cardEl = document.createElement("article");
+  cardEl.className = `feed-card ${item.is_hit ? "is-hit" : "is-bulk"}`;
+  cardEl.dataset.cardId = item.unik_kort_id;
+
+  const top = document.createElement("div");
+  top.className = "feed-card-top";
+
+  const info = document.createElement("div");
+  info.className = "feed-card-info";
+
+  const titleRow = document.createElement("div");
+  titleRow.className = "feed-card-title-row";
+
+  const hitBadge = document.createElement("span");
+  hitBadge.className = `pill ${item.is_hit ? "badge-hit" : "badge-bulk"}`;
+  hitBadge.textContent = item.is_hit ? "HIT" : "BULK";
+
+  const nameSpan = document.createElement("span");
+  nameSpan.className = "feed-card-name";
+  nameSpan.textContent = item.card.name;
+
+  const statusBadge = document.createElement("span");
+  statusBadge.className = "pill badge-status";
+  statusBadge.textContent = item.status;
+
+  titleRow.append(hitBadge, nameSpan, statusBadge);
+
+  const metaPrimary = document.createElement("div");
+  metaPrimary.className = "feed-card-meta";
+
+  const setNum = document.createElement("span");
+  setNum.className = "mono";
+  setNum.textContent = `${item.card.set_code} #${item.card.card_number}`;
+
+  const variantSpan = document.createElement("span");
+  variantSpan.textContent = item.card.variant;
+
+  const priceSpan = document.createElement("span");
+  priceSpan.className = "mono";
+  priceSpan.textContent = formatDkk(item.card.cached_price);
+
+  const bagSpan = document.createElement("span");
+  bagSpan.className = "mono";
+  bagSpan.textContent = `Pose #${bagInventarId}`;
+
+  metaPrimary.append(setNum, variantSpan, priceSpan, bagSpan);
+
+  const metaIds = document.createElement("div");
+  metaIds.className = "feed-card-meta";
+
+  const univSpan = document.createElement("span");
+  univSpan.className = "mono";
+  univSpan.textContent = item.univ_kort_id;
+
+  const uuidSpan = document.createElement("span");
+  uuidSpan.className = "mono";
+  uuidSpan.textContent = `UUID: ${item.unik_kort_id.slice(0, 8)}…`;
+  uuidSpan.title = item.unik_kort_id;
+
+  const ownerSpan = document.createElement("span");
+  const ownerLabel = item.owner?.twitch_name
+    ? `${item.owner.name} (${item.owner.twitch_name})`
+    : item.owner?.name ?? "";
+  ownerSpan.textContent = ownerLabel ? `Ejer: ${ownerLabel}` : "";
+
+  metaIds.append(univSpan, uuidSpan);
+  if (ownerLabel) metaIds.append(ownerSpan);
+
+  info.append(titleRow, metaPrimary, metaIds);
+
+  const actions = document.createElement("div");
+  actions.className = "feed-card-actions";
+
+  const isEditing = editingCardId === item.unik_kort_id;
+  if (item.status === "IN_VAULT") {
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "secondary compact-btn";
+    editBtn.textContent = isEditing ? "Luk" : "Ret";
+    editBtn.setAttribute("aria-expanded", String(isEditing));
+    editBtn.addEventListener("click", () => {
+      editingCardId = isEditing ? null : item.unik_kort_id;
+      renderLiveFeed();
+    });
+    actions.append(editBtn);
+  }
+
+  top.append(info, actions);
+  cardEl.append(top);
+
+  if (isEditing && item.status === "IN_VAULT") {
+    cardEl.append(buildInlineCorrectionForm(item, bagInventarId));
+  }
+
+  return cardEl;
+}
+
+function buildInlineCorrectionForm(item, currentBagId) {
+  const form = document.createElement("form");
+  form.className = "edit-form";
+  form.noValidate = true;
+
+  const grid = document.createElement("div");
+  grid.className = "form-grid";
+
+  // 1) univ_kort_id
+  const univField = document.createElement("div");
+  univField.className = "field";
+  const univId = `edit-univ-${item.unik_kort_id}`;
+  const univLabel = document.createElement("label");
+  univLabel.htmlFor = univId;
+  univLabel.textContent = "Katalog-ID (univ_kort_id)";
+  const univInput = document.createElement("input");
+  univInput.id = univId;
+  univInput.type = "text";
+  univInput.value = item.univ_kort_id;
+  univInput.setAttribute("list", "catalog-id-suggestions");
+  univInput.autocomplete = "off";
+  univField.append(univLabel, univInput);
+
+  // 2) inventar_id (ACTIVE bags)
+  const bagField = document.createElement("div");
+  bagField.className = "field";
+  const bagFieldId = `edit-bag-${item.unik_kort_id}`;
+  const bagLabel = document.createElement("label");
+  bagLabel.htmlFor = bagFieldId;
+  bagLabel.textContent = "Flyt til ACTIVE pose";
+  const bagSelect = document.createElement("select");
+  bagSelect.id = bagFieldId;
+
+  const bagList = activeBags.some((b) => b.inventar_id === currentBagId)
+    ? activeBags
+    : [{ inventar_id: currentBagId, shopify_order_number: streamState.active_bag?.shopify_order_number ?? "?" }, ...activeBags];
+
+  for (const bag of bagList) {
+    const opt = document.createElement("option");
+    opt.value = String(bag.inventar_id);
+    opt.textContent =
+      bag.inventar_id === currentBagId
+        ? `Pose #${bag.inventar_id} (nuværende · Ordre #${bag.shopify_order_number})`
+        : `Pose #${bag.inventar_id} · Ordre #${bag.shopify_order_number}`;
+    bagSelect.append(opt);
+  }
+  bagSelect.value = String(currentBagId);
+  bagField.append(bagLabel, bagSelect);
+
+  // 3) is_hit
+  const hitField = document.createElement("div");
+  hitField.className = "field";
+  const hitFieldId = `edit-hit-${item.unik_kort_id}`;
+  const hitLabel = document.createElement("label");
+  hitLabel.htmlFor = hitFieldId;
+  hitLabel.textContent = "Klassificering (is_hit)";
+  const hitSelect = document.createElement("select");
+  hitSelect.id = hitFieldId;
+  for (const [val, text] of [
+    ["keep", `Behold (${item.is_hit ? "HIT" : "BULK"}) / genberegn ved nyt kort`],
+    ["true", "HIT (true)"],
+    ["false", "BULK (false)"],
+  ]) {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = text;
+    hitSelect.append(opt);
+  }
+  hitField.append(hitLabel, hitSelect);
+
+  grid.append(univField, bagField, hitField);
+
+  const errMsg = document.createElement("p");
+  errMsg.className = "error";
+  errMsg.setAttribute("role", "alert");
+  errMsg.hidden = true;
+
+  const actions = document.createElement("div");
+  actions.className = "edit-actions";
+
+  const note = document.createElement("span");
+  note.className = "hint";
+  note.textContent = "FR-010: Retter uden sletning og uden ekstra ejerskabslog.";
+
+  const buttons = document.createElement("div");
+  buttons.className = "edit-buttons";
+
+  const saveBtn = document.createElement("button");
+  saveBtn.type = "submit";
+  saveBtn.className = "compact-btn";
+  saveBtn.textContent = "Gem rettelse";
+
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "secondary compact-btn";
+  cancelBtn.textContent = "Annullér";
+  cancelBtn.addEventListener("click", () => {
+    editingCardId = null;
+    renderLiveFeed();
+  });
+
+  buttons.append(saveBtn, cancelBtn);
+  actions.append(note, buttons);
+
+  form.append(grid, errMsg, actions);
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    errMsg.hidden = true;
+    errMsg.textContent = "";
+
+    const nextUniv = univInput.value.trim();
+    const nextBagId = Number(bagSelect.value);
+    const hitChoice = hitSelect.value;
+
+    if (!nextUniv) {
+      errMsg.textContent = "Udfyld et gyldigt katalog-ID (univ_kort_id).";
+      errMsg.hidden = false;
+      return;
+    }
+
+    const patch = {};
+    if (nextUniv !== item.univ_kort_id) {
+      patch.univ_kort_id = nextUniv;
+    }
+    if (Number.isInteger(nextBagId) && nextBagId > 0 && nextBagId !== currentBagId) {
+      patch.inventar_id = nextBagId;
+    }
+    if (hitChoice === "true" && (item.is_hit !== true || Object.keys(patch).length > 0)) {
+      patch.is_hit = true;
+    } else if (hitChoice === "false" && (item.is_hit !== false || Object.keys(patch).length > 0)) {
+      patch.is_hit = false;
+    }
+
+    if (Object.keys(patch).length === 0) {
+      errMsg.textContent = "Ingen ændringer at gemme.";
+      errMsg.hidden = false;
+      return;
+    }
+
+    saveBtn.disabled = true;
+    setStreamError("");
+    try {
+      const updated = await api(`/cards/${encodeURIComponent(item.unik_kort_id)}`, {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      });
+      editingCardId = null;
+      const movedNote =
+        updated.inventar_id !== currentBagId ? ` og flyttet til pose #${updated.inventar_id}` : "";
+      setStreamStatus(
+        `Kort rettet til ${updated.card.name} (${updated.is_hit ? "HIT" : "BULK"})${movedNote}.`,
+      );
+      await loadStreamState({ silent: true });
+    } catch (e) {
+      if (e.status !== 401) {
+        errMsg.textContent = describeStreamError(e);
+        errMsg.hidden = false;
+      }
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  return form;
+}
+
+async function loadActiveBags() {
+  try {
+    activeBags = await api("/bags?status=ACTIVE");
+    for (const bag of activeBags) {
+      if (bag.order_set_code) discoveredSetCodes.add(bag.order_set_code);
+    }
+    renderActiveBagSelectors();
+    renderSetOptions();
+  } catch (e) {
+    if (e.status !== 401) setStreamError(describeStreamError(e));
+  }
+}
+
+async function loadStreamState({ silent = false, refreshCatalog = false } = {}) {
+  const prevSet = streamState.active_set_code;
+  try {
+    streamState = await api("/stream/state");
+    if (streamState.active_set_code && streamState.active_set_code !== "ALL") {
+      discoveredSetCodes.add(streamState.active_set_code);
+    }
+    renderStreamState();
+    if (refreshCatalog || prevSet !== streamState.active_set_code) {
+      await loadCatalogCards({ silent: true });
+    }
+  } catch (e) {
+    if (!silent && e.status !== 401) setStreamError(describeStreamError(e));
+  }
+}
+
+async function loadStreamPanel() {
+  await Promise.all([loadActiveBags(), loadStreamState()]);
+  // One-time unfiltered fetch populates datalist & known set codes from catalog
+  if (!catalogBootstrapped) {
+    catalogBootstrapped = true;
+    try {
+      const allCatalog = await api("/catalog/cards");
+      recordCatalogSuggestions(allCatalog);
+      renderSetOptions();
+    } catch {
+      /* ignore: filtered search below will surface errors if needed */
+    }
+  }
+  await loadCatalogCards({ silent: true });
+}
+
+async function activateStreamBag(inventarId) {
+  const btn = el("activate-bag-btn");
+  btn.disabled = true;
+  setStreamError("");
+  setStreamStatus("");
+  try {
+    streamState = await api("/stream/active-bag", {
+      method: "PUT",
+      body: JSON.stringify({ inventar_id: inventarId }),
+    });
+    editingCardId = null;
+    renderStreamState();
+    setStreamStatus(
+      `Pose #${streamState.active_bag_id} aktiveret · Sætlås: ${streamState.active_set_code}.`,
+    );
+    await loadCatalogCards({ silent: true });
+  } catch (e) {
+    if (e.status !== 401) setStreamError(describeStreamError(e));
+  } finally {
+    btn.disabled = activeBags.length === 0;
+  }
+}
+
+async function closeStreamBag() {
+  const btn = el("close-bag-btn");
+  btn.disabled = true;
+  setStreamError("");
+  setStreamStatus("");
+  try {
+    const res = await api("/stream/active-bag", { method: "DELETE" });
+    editingCardId = null;
+    await Promise.all([loadStreamState({ refreshCatalog: true }), loadActiveBags()]);
+    if (res?.closed_inventar_id != null) {
+      setStreamStatus(
+        `Pose #${res.closed_inventar_id} lukket fra stream (forbliver ACTIVE på lager).`,
+      );
+    } else {
+      setStreamStatus("Ingen aktiv pose var åben.");
+    }
+  } catch (e) {
+    if (e.status !== 401) setStreamError(describeStreamError(e));
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function updateActiveSet(setCode) {
+  const cleaned = setCode.trim();
+  if (!cleaned) {
+    setStreamError("Indtast en gyldig sætkode (eller vælg All Sets / Auto).");
+    return;
+  }
+  const select = el("stream-set-select");
+  const btn = el("stream-set-custom-btn");
+  select.disabled = true;
+  btn.disabled = true;
+  setStreamError("");
+  setStreamStatus("");
+  try {
+    streamState = await api("/stream/active-set", {
+      method: "PUT",
+      body: JSON.stringify({ set_code: cleaned }),
+    });
+    if (streamState.active_set_code !== "ALL") {
+      discoveredSetCodes.add(streamState.active_set_code);
+    }
+    el("stream-set-custom").value = "";
+    renderStreamState();
+    setStreamStatus(
+      streamState.active_set_code === "ALL"
+        ? "Sætlås sat til All Sets / Auto (ALL)."
+        : `Aktiv sætlås sat til ${streamState.active_set_code}.`,
+    );
+    await loadCatalogCards({ silent: true });
+  } catch (e) {
+    if (e.status !== 401) {
+      setStreamError(describeStreamError(e));
+      renderSetOptions(); // restore server value in dropdown
+    }
+  } finally {
+    select.disabled = false;
+    btn.disabled = false;
+  }
+}
+
+// --- Catalog lookup & card registration (FR-007 / FR-008) ----------------------
+
+function renderCatalogResults(items) {
+  const container = el("catalog-results");
+  const empty = el("catalog-empty");
+  recordCatalogSuggestions(items);
+
+  if (items.length === 0) {
+    container.replaceChildren();
+    const activeSet = streamState.active_set_code || "ALL";
+    empty.textContent =
+      activeSet === "ALL"
+        ? "Ingen katalogkort matcher søgningen. Brug manuel fallback nedenfor for ukendte kort."
+        : `Ingen katalogkort i sæt "${activeSet}" matcher søgningen. Skift til ALL eller brug manuel fallback.`;
+    empty.hidden = false;
+    return;
+  }
+
+  empty.hidden = true;
+  container.replaceChildren(
+    ...items.map((item) => {
+      const row = document.createElement("div");
+      row.className = "catalog-item";
+
+      const main = document.createElement("div");
+      main.className = "catalog-item-main";
+
+      const title = document.createElement("div");
+      title.className = "catalog-item-title";
+      title.textContent = item.name;
+
+      const meta = document.createElement("div");
+      meta.className = "catalog-item-meta";
+      for (const text of [
+        item.univ_kort_id,
+        `${item.set_code} #${item.card_number}`,
+        item.variant,
+      ]) {
+        const span = document.createElement("span");
+        span.className = "mono";
+        span.textContent = text;
+        meta.append(span);
+      }
+
+      main.append(title, meta);
+
+      const actions = document.createElement("div");
+      actions.className = "catalog-item-actions";
+
+      const price = document.createElement("span");
+      price.className = "price-tag";
+      price.textContent = formatDkk(item.cached_price);
+
+      const addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "compact-btn";
+      addBtn.textContent = "+ Registrér";
+      addBtn.addEventListener("click", () =>
+        registerCard({ target: "active", payload: { univ_kort_id: item.univ_kort_id } }, addBtn),
+      );
+
+      actions.append(price, addBtn);
+      row.append(main, actions);
+      return row;
+    }),
+  );
+}
+
+async function loadCatalogCards({ silent = false } = {}) {
+  const params = new URLSearchParams();
+  const q = el("catalog-query").value.trim();
+  const cardNumber = el("catalog-number").value.trim();
+  const activeSet = streamState.active_set_code || "ALL";
+
+  if (q) params.set("q", q);
+  if (cardNumber) params.set("card_number", cardNumber);
+  if (activeSet !== "ALL") params.set("set_code", activeSet);
+
+  const query = params.toString();
+  try {
+    const items = await api(query ? `/catalog/cards?${query}` : "/catalog/cards");
+    renderCatalogResults(items);
+  } catch (e) {
+    if (!silent && e.status !== 401) setStreamError(describeStreamError(e));
+  }
+}
+
+/**
+ * Registers a card via either POST /api/v1/stream/cards (target === "active")
+ * or POST /api/v1/bags/{inventar_id}/cards (target === "bag:<id>").
+ */
+async function registerCard({ target, payload }, triggerButton) {
+  if (triggerButton) triggerButton.disabled = true;
+  setStreamError("");
+  setStreamStatus("");
+
+  let endpoint = "/stream/cards";
+  if (target && target.startsWith("bag:")) {
+    const bagId = Number(target.slice(4));
+    if (!Number.isInteger(bagId) || bagId <= 0) {
+      setStreamError("Vælg en gyldig pose.");
+      if (triggerButton) triggerButton.disabled = false;
+      return null;
+    }
+    endpoint = `/bags/${bagId}/cards`;
+  }
+
+  try {
+    const registered = await api(endpoint, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    const badge = registered.is_hit ? "HIT" : "BULK";
+    const priceText =
+      registered.cached_price !== null && registered.cached_price !== undefined
+        ? formatDkk(registered.cached_price)
+        : "ukendt pris";
+    setStreamStatus(
+      `Registreret: ${registered.card.name} (${badge} · ${priceText}) i pose #${registered.inventar_id}.`,
+    );
+    await loadStreamState({ silent: true });
+    if (payload.manual_card) {
+      recordCatalogSuggestions([registered.card]);
+      renderSetOptions();
+      await loadCatalogCards({ silent: true });
+    }
+    return registered;
+  } catch (e) {
+    if (e.status !== 401) setStreamError(describeStreamError(e));
+    return null;
+  } finally {
+    if (triggerButton) triggerButton.disabled = false;
+  }
+}
+
+// --- Stream Event Listeners ----------------------------------------------------
+
+document.querySelectorAll("[data-stream-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => setStreamTab(btn.dataset.streamTab));
+});
+
+el("stream-refresh-button").addEventListener("click", async () => {
+  const btn = el("stream-refresh-button");
+  btn.disabled = true;
+  setStreamError("");
+  try {
+    await Promise.all([loadActiveBags(), loadStreamState({ refreshCatalog: true })]);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+el("activate-bag-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const bagId = Number(el("stream-bag-select").value);
+  if (!Number.isInteger(bagId) || bagId <= 0) {
+    setStreamError("Vælg en gyldig ACTIVE pose først.");
+    return;
+  }
+  await activateStreamBag(bagId);
+});
+
+el("active-bag-label-btn").addEventListener("click", () => {
+  if (streamState.active_bag_id !== null) openLabel(streamState.active_bag_id);
+});
+
+el("close-bag-btn").addEventListener("click", closeStreamBag);
+
+el("stream-set-select").addEventListener("change", (event) => {
+  updateActiveSet(event.target.value);
+});
+
+el("custom-set-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await updateActiveSet(el("stream-set-custom").value);
+});
+
+el("quick-register-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = el("quick-univ-id");
+  const univKortId = input.value.trim();
+  if (!univKortId) {
+    setStreamError("Indtast et katalog-ID (univ_kort_id), fx sv3pt5-199.");
+    return;
+  }
+  const res = await registerCard(
+    { target: "active", payload: { univ_kort_id: univKortId, enforce_set_lock: true } },
+    el("quick-register-btn"),
+  );
+  if (res) {
+    input.value = "";
+    input.focus();
+  }
+});
+
+el("catalog-search-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  loadCatalogCards();
+});
+
+for (const id of ["catalog-query", "catalog-number"]) {
+  el(id).addEventListener("input", () => {
+    clearTimeout(catalogSearchDebounce);
+    catalogSearchDebounce = setTimeout(() => loadCatalogCards({ silent: true }), 200);
+  });
+}
+
+el("manual-target-bag").addEventListener("change", (event) => {
+  el("manual-enforce-set-lock").checked = event.target.value === "active";
+});
+
+el("manual-include-card-data").addEventListener("change", (event) => {
+  const checked = event.target.checked;
+  el("manual-card-fields").hidden = !checked;
+  if (checked && !el("manual-card-set").value && streamState.active_set_code !== "ALL") {
+    el("manual-card-set").value = streamState.active_set_code;
+  }
+});
+
+el("manual-register-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const target = el("manual-target-bag").value || "active";
+  const univKortId = el("manual-univ-id").value.trim();
+  const hitOverride = el("manual-hit-override").value;
+  const enforceSetLock = el("manual-enforce-set-lock").checked;
+  const includeManual = el("manual-include-card-data").checked;
+
+  if (!univKortId) {
+    setStreamError("Udfyld Katalog-ID (univ_kort_id) i manuel registrering.");
+    return;
+  }
+
+  const payload = {
+    univ_kort_id: univKortId,
+    enforce_set_lock: enforceSetLock,
+  };
+
+  if (hitOverride === "true") payload.is_hit_override = true;
+  else if (hitOverride === "false") payload.is_hit_override = false;
+
+  if (includeManual) {
+    const name = el("manual-card-name").value.trim();
+    const setCode = el("manual-card-set").value.trim();
+    const cardNumber = el("manual-card-number").value.trim();
+    const variant = el("manual-card-variant").value.trim() || "NORMAL";
+    const imageUrl = el("manual-card-image").value.trim();
+
+    if (!name || !setCode || !cardNumber) {
+      setStreamError("Manuelle kortstamdata kræver kortnavn, sætkode og kortnummer.");
+      return;
+    }
+    const manualCard = { name, set_code: setCode, card_number: cardNumber, variant };
+    if (imageUrl) manualCard.image_url = imageUrl;
+    payload.manual_card = manualCard;
+  }
+
+  const res = await registerCard({ target, payload }, el("manual-register-btn"));
+  if (res) {
+    el("manual-univ-id").value = "";
+    el("manual-hit-override").value = "";
+    if (includeManual) {
+      el("manual-card-name").value = "";
+      el("manual-card-number").value = "";
+      el("manual-card-variant").value = "NORMAL";
+      el("manual-card-image").value = "";
+    }
+  }
+});
+
+el("manual-reset-btn").addEventListener("click", () => {
+  el("manual-register-form").reset();
+  el("manual-card-fields").hidden = true;
+  el("manual-card-variant").value = "NORMAL";
+  renderActiveBagSelectors();
+});
+
+// --- Auth actions (US9) --------------------------------------------------------
+
 function setLoginError(message) {
   const box = el("login-error");
   box.textContent = message;
   box.hidden = !message;
 }
-
-// --- Auth actions ----------------------------------------------------------------
 
 async function login(email, password) {
   const result = await api("/auth/tokens", {
@@ -246,7 +1285,12 @@ async function login(email, password) {
 }
 
 function logout(notice) {
+  stopStreamPolling();
   clearSession();
+  editingCardId = null;
+  catalogBootstrapped = false;
+  streamState = { active_bag_id: null, active_set_code: "ALL", active_bag: null };
+  activeBags = [];
   el("label-modal").hidden = true;
   el("picklist-panel").hidden = true;
   showLogin(notice);
@@ -286,7 +1330,7 @@ document.querySelectorAll("nav [data-view]").forEach((btn) => {
   btn.addEventListener("click", () => showView(btn.dataset.view));
 });
 
-// --- Boot ------------------------------------------------------------------------
+// --- Boot ----------------------------------------------------------------------
 
 // The server is the authority: a stored token is only trusted until the first 401.
 if (getToken()) {
