@@ -520,6 +520,53 @@ def test_held_card_after_confirmation_does_not_double_register_until_removed(
     assert second_copy[-1] == pipeline_mod.PipelineStatus.CONFIRMED
 
 
+def test_inconclusive_frame_keeps_latch_so_held_card_never_double_registers(
+    pipeline_mod, recording_lookup
+):
+    """A MANUAL_REQUIRED frame on a still-isolated card must not clear the duplicate latch."""
+    pipe = pipeline_mod.SetLockedScannerPipeline(recording_lookup, required_frames=3)
+    state = pipeline_mod.StreamState(active_bag_id=734, active_set_code="sv3pt5")
+    card_frame = pipeline_mod.FrameObservation(sharpness_score=150.0, ocr_text="199/165")
+    unreadable = pipeline_mod.FrameObservation(sharpness_score=150.0, ocr_text=None)
+
+    statuses = [pipe.process_frame(card_frame, state).status for _ in range(3)]
+    assert statuses[-1] == pipeline_mod.PipelineStatus.CONFIRMED
+
+    assert pipe.process_frame(unreadable, state).status == pipeline_mod.PipelineStatus.MANUAL_REQUIRED
+    after = [pipe.process_frame(card_frame, state).status for _ in range(4)]
+    assert after == [pipeline_mod.PipelineStatus.ALREADY_CONFIRMED] * 4
+
+
+def test_inconclusive_frame_still_breaks_pending_streak(pipeline_mod, recording_lookup):
+    pipe = pipeline_mod.SetLockedScannerPipeline(recording_lookup, required_frames=3)
+    state = pipeline_mod.StreamState(active_bag_id=734, active_set_code="sv3pt5")
+    card_frame = pipeline_mod.FrameObservation(sharpness_score=150.0, ocr_text="199/165")
+    unreadable = pipeline_mod.FrameObservation(sharpness_score=150.0, ocr_text=None)
+
+    assert pipe.process_frame(card_frame, state).streak == 1
+    assert pipe.process_frame(card_frame, state).streak == 2
+    assert pipe.process_frame(unreadable, state).status == pipeline_mod.PipelineStatus.MANUAL_REQUIRED
+    restarted = pipe.process_frame(card_frame, state)
+    assert restarted.status == pipeline_mod.PipelineStatus.PENDING_CONFIRMATION
+    assert restarted.streak == 1
+
+
+def test_release_latch_lets_held_card_reconfirm_after_n_fresh_frames(pipeline_mod, recording_lookup):
+    pipe = pipeline_mod.SetLockedScannerPipeline(recording_lookup, required_frames=3)
+    state = pipeline_mod.StreamState(active_bag_id=734, active_set_code="sv3pt5")
+    card_frame = pipeline_mod.FrameObservation(sharpness_score=150.0, ocr_text="199/165")
+
+    assert [pipe.process_frame(card_frame, state).status for _ in range(3)][-1] == (
+        pipeline_mod.PipelineStatus.CONFIRMED
+    )
+    pipe.release_latch()
+    assert [pipe.process_frame(card_frame, state).status for _ in range(3)] == [
+        pipeline_mod.PipelineStatus.PENDING_CONFIRMATION,
+        pipeline_mod.PipelineStatus.PENDING_CONFIRMATION,
+        pipeline_mod.PipelineStatus.CONFIRMED,
+    ]
+
+
 def test_blur_or_flicker_resets_multi_frame_streak(pipeline_mod, recording_lookup):
     pipe = pipeline_mod.SetLockedScannerPipeline(recording_lookup, required_frames=3)
     state = pipeline_mod.StreamState(active_bag_id=734, active_set_code="sv3pt5")

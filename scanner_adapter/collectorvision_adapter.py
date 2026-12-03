@@ -486,6 +486,102 @@ def run_simulation(
 # ---------------------------------------------------------------------------
 
 
+COLLECTOR_VISION_MODULE = "collector_vision"
+# Missing modules that legitimately disable CollectorVision (package itself or its
+# optional ONNX runtime); any other ModuleNotFoundError is a broken install and is raised.
+_OPTIONAL_CV_MODULES = frozenset({COLLECTOR_VISION_MODULE, "onnxruntime"})
+
+DEFAULT_REGISTRATION_ATTEMPTS = 3
+DEFAULT_REGISTRATION_BACKOFF_SECONDS = 0.5
+
+
+def detection_to_pixel_corners(
+    detection: object,
+    width: int,
+    height: int,
+) -> list[tuple[float, float]] | None:
+    """Convert a CollectorVision ``DetectionResult`` into 4 pixel-space ``(x, y)`` corners.
+
+    ``NeuralCornerDetector.detect()`` returns a ``DetectionResult`` whose ``corners``
+    are a ``(4, 2)`` array normalized to ``[0, 1]`` relative to the frame width/height.
+    Returns ``None`` when ``card_present`` is false or no 4 corners are available.
+    """
+    if not getattr(detection, "card_present", False):
+        return None
+    raw = getattr(detection, "corners", None)
+    if raw is None:
+        return None
+    points = [tuple(point) for point in raw]
+    if len(points) != 4 or any(len(point) != 2 for point in points):
+        return None
+    return [(float(x) * width, float(y) * height) for x, y in points]
+
+
+def is_transient_registration_error(exc: ScannerClientError) -> bool:
+    """``True`` for failures worth retrying: unreachable backend, 408, 429 or any 5xx."""
+    if isinstance(exc, VaultConnectionError):
+        return True
+    if isinstance(exc, VaultApiError):
+        return exc.status_code in (408, 429) or exc.status_code >= 500
+    return False
+
+
+def register_confirmed_card(
+    client: VaultHttpClient,
+    pipeline: SetLockedScannerPipeline,
+    registration_payload: dict[str, object],
+    *,
+    max_attempts: int = DEFAULT_REGISTRATION_ATTEMPTS,
+    backoff_seconds: float = DEFAULT_REGISTRATION_BACKOFF_SECONDS,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    out: TextIO = sys.stdout,
+) -> dict[str, object] | None:
+    """POST a confirmed card, retrying transient failures with exponential backoff.
+
+    * Success: returns the created card item; the pipeline latch stays set.
+    * Permanent rejection (e.g. ``409`` set-lock conflict, other ``4xx``): the latch
+      stays set so the same card in view is not re-posted on every frame.
+    * Transient failures still failing after ``max_attempts``: the latch is released so
+      the card is re-confirmed (``N`` fresh frames) and retried while it stays in view,
+      instead of being silently lost.
+    """
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be >= 1.")
+    for attempt in range(1, max_attempts + 1):
+        try:
+            created = client.register_stream_card(registration_payload)
+        except (VaultApiError, VaultConnectionError) as exc:
+            if not is_transient_registration_error(exc):
+                status = exc.status_code if isinstance(exc, VaultApiError) else "?"
+                code = exc.code if isinstance(exc, VaultApiError) else type(exc).__name__
+                detail = exc.message if isinstance(exc, VaultApiError) else str(exc)
+                print(f"[REJECTED {status}] {code}: {detail}", file=out)
+                return None
+            if attempt < max_attempts:
+                delay = max(0.0, backoff_seconds) * (2 ** (attempt - 1))
+                print(
+                    f"[RETRY {attempt}/{max_attempts}] Registration failed ({exc}); "
+                    f"retrying in {delay:.2f}s",
+                    file=out,
+                )
+                sleep_fn(delay)
+                continue
+            pipeline.release_latch()
+            print(
+                f"[FAILED] Registration failed after {max_attempts} attempts ({exc}); "
+                "card will be re-confirmed and retried while it stays in view.",
+                file=out,
+            )
+            return None
+        print(
+            f"[REGISTERED] {created.get('univ_kort_id')} -> bag #{created.get('inventar_id')} "
+            f"(is_hit={created.get('is_hit')})",
+            file=out,
+        )
+        return created
+    return None
+
+
 class CollectorVisionLiveAdapter:
     """Optional host-only webcam adapter wrapping ``HanClinto/CollectorVision``.
 
@@ -518,12 +614,21 @@ class CollectorVisionLiveAdapter:
 
         self._cv2 = cv2
         try:
-            cv_mod = importlib.import_module("collectorvision")
-            self._corner_detector = getattr(cv_mod, "NeuralCornerDetector", lambda: None)()
-            self._embedder = getattr(cv_mod, "NeuralEmbedder", lambda: None)()
-        except ModuleNotFoundError:
+            # Import name is ``collector_vision``; the pip distribution is ``collectorvision``.
+            cv_mod = importlib.import_module(COLLECTOR_VISION_MODULE)
+        except ModuleNotFoundError as exc:
+            if exc.name not in _OPTIONAL_CV_MODULES:
+                raise
+            print(
+                f"[WARN] CollectorVision unavailable ({exc.name!r} not installed); falling back to "
+                "OpenCV contour detection without visual embeddings.",
+                file=sys.stderr,
+            )
             self._corner_detector = None
             self._embedder = None
+        else:
+            self._corner_detector = cv_mod.NeuralCornerDetector()
+            self._embedder = cv_mod.NeuralEmbedder()
 
         try:
             rapidocr = importlib.import_module("rapidocr_onnxruntime")
@@ -558,9 +663,8 @@ class CollectorVisionLiveAdapter:
 
         ocr_text, ocr_name = self._extract_ocr(dewarped)
         embedding: tuple[float, ...] | None = None
-        if self._embedder is not None and hasattr(self._embedder, "embed"):
-            raw_vec = self._embedder.embed(dewarped)
-            embedding = tuple(float(x) for x in raw_vec)
+        if self._embedder is not None:
+            embedding = self._embed_dewarped(cv2, dewarped)
 
         return FrameObservation(
             card_isolated=True,
@@ -593,13 +697,24 @@ class CollectorVisionLiveAdapter:
             return None
         return VisualMatch(univ_kort_id=best_id, confidence=best_score)
 
+    def _embed_dewarped(self, cv2: object, dewarped: object) -> tuple[float, ...]:
+        """Embed the BGR NumPy crop as the RGB PIL image ``NeuralEmbedder.embed`` expects."""
+        pil_image_mod = importlib.import_module("PIL.Image")
+        rgb = cv2.cvtColor(dewarped, cv2.COLOR_BGR2RGB)  # type: ignore[attr-defined]
+        raw_vec = self._embedder.embed(pil_image_mod.fromarray(rgb))  # type: ignore[union-attr]
+        return tuple(float(x) for x in raw_vec)
+
     def _isolate_and_dewarp(self, cv2: object, frame: object) -> object | None:
         np = importlib.import_module("numpy")
         corners = None
-        if self._corner_detector is not None and hasattr(self._corner_detector, "detect"):
-            corners = self._corner_detector.detect(frame)
-
-        if corners is None:
+        if self._corner_detector is not None:
+            detection = self._corner_detector.detect(frame)
+            height, width = frame.shape[:2]  # type: ignore[attr-defined]
+            corners = detection_to_pixel_corners(detection, width, height)
+            if corners is None:
+                # The neural detector saw no card: trust it rather than contour-guessing.
+                return None
+        else:
             gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)  # type: ignore[attr-defined]
             blurred = cv2.GaussianBlur(gray, (5, 5), 0)  # type: ignore[attr-defined]
             edges = cv2.Canny(blurred, 50, 150)  # type: ignore[attr-defined]
@@ -682,15 +797,9 @@ def run_live_camera_loop(
             decision = pipeline.process_frame(observation, stream_state)
 
             if decision.status == PipelineStatus.CONFIRMED and decision.registration_payload:
-                try:
-                    created = client.register_stream_card(decision.registration_payload)
-                    print(
-                        f"[REGISTERED] {created.get('univ_kort_id')} -> bag #{created.get('inventar_id')} "
-                        f"(is_hit={created.get('is_hit')})",
-                        file=out,
-                    )
-                except VaultApiError as exc:
-                    print(f"[REJECTED {exc.status_code}] {exc.code}: {exc.message}", file=out)
+                register_confirmed_card(
+                    client, pipeline, decision.registration_payload, out=out
+                )
             time.sleep(max(0.0, poll_interval))
     except KeyboardInterrupt:
         print("\n[LIVE] Stopped by user.", file=out)
