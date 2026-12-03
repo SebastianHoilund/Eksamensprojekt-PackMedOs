@@ -101,6 +101,37 @@ _CARD_DETAIL_SELECT = """
 """
 
 
+# Card details plus the current owner, for searches spanning several owners.
+_CARD_SEARCH_SELECT = """
+    SELECT c.unik_kort_id, c.univ_kort_id, c.inventar_id, c.current_owner_id,
+           c.status, c.is_hit, c.created_at,
+           b.status AS bag_status,
+           cc.cardmarket_product_id, cc.name, cc.set_code, cc.card_number, cc.variant,
+           cc.image_url, cc.cached_price, cc.price_updated_at,
+           u.user_id AS owner_user_id, u.name AS owner_name,
+           u.twitch_name AS owner_twitch_name, u.email AS owner_email,
+           u.store_credit AS owner_store_credit, u.role AS owner_role,
+           u.created_at AS owner_created_at
+    FROM card_items c
+    JOIN inventory_bags b ON b.inventar_id = c.inventar_id
+    JOIN card_catalog cc ON cc.univ_kort_id = c.univ_kort_id
+    JOIN users u ON u.user_id = c.current_owner_id
+"""
+
+
+def _owner_from_row(row: dict) -> User:
+    # password_hash is deliberately not selected: read models never carry it
+    return User(
+        user_id=row["owner_user_id"],
+        name=row["owner_name"],
+        email=row["owner_email"],
+        role=UserRole(row["owner_role"]),
+        twitch_name=row["owner_twitch_name"],
+        store_credit=row["owner_store_credit"],
+        created_at=row["owner_created_at"],
+    )
+
+
 def _to_user(row: dict) -> User:
     # password_hash is deliberately not selected: read models never carry it
     return User(
@@ -432,3 +463,51 @@ class CatalogCardRepository:
             item = _to_card_with_details(row, user)
             (in_vault if item.card.status is CardStatus.IN_VAULT else history).append(item)
         return UserPortfolio(user, tuple(in_vault), tuple(history))
+
+    def search_cards(
+        self,
+        conn: psycopg.Connection,
+        *,
+        customer: str | None = None,
+        inventar_id: int | None = None,
+        bag_status: BagStatus | None = None,
+        card_status: CardStatus | None = None,
+        donated: bool | None = None,
+    ) -> list[CardWithDetails]:
+        """Cards across bags matching every given filter (FR-011, FR-012).
+
+        * ``customer``: case-insensitive substring of the owner's name or Twitch
+          name; LIKE wildcards are matched literally; blank means no filter.
+        * ``donated``: owned by ``SYSTEM_DONATION`` (``True``) or not (``False``).
+
+        Unknown customers or bags simply match nothing. Ordered by bag, then
+        card creation time, then card id, so the order is stable.
+        """
+        clauses: list[str] = []
+        params: list[object] = []
+
+        clean_customer = sanitize_text(customer) if customer is not None else ""
+        if clean_customer:
+            pattern = f"%{_escape_like(clean_customer)}%"
+            clauses.append("(u.name ILIKE %s ESCAPE '\\' OR u.twitch_name ILIKE %s ESCAPE '\\')")
+            params.extend([pattern, pattern])
+        if inventar_id is not None:
+            clauses.append("c.inventar_id = %s")
+            params.append(inventar_id)
+        if bag_status is not None:
+            clauses.append("b.status = %s")
+            params.append(bag_status.value)
+        if card_status is not None:
+            clauses.append("c.status = %s")
+            params.append(card_status.value)
+        if donated is not None:
+            clauses.append("u.role = %s" if donated else "u.role <> %s")
+            params.append(UserRole.SYSTEM_DONATION.value)
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = conn.execute(
+            f"{_CARD_SEARCH_SELECT} {where_sql} "
+            "ORDER BY c.inventar_id ASC, c.created_at ASC, c.unik_kort_id ASC",
+            params,
+        ).fetchall()
+        return [_to_card_with_details(row, _owner_from_row(row)) for row in rows]

@@ -1562,3 +1562,190 @@ el("request-form").addEventListener("submit", submitRequest);
 el("release-form").addEventListener("submit", releaseCards);
 el("shipments-refresh").addEventListener("click", loadShipments);
 el("picklist-close").addEventListener("click", () => { el("picklist-panel").hidden = true; });
+
+
+// --- Warehouse Search: bag lookup by InventarID/QR and customer search (US4) --------
+
+const CARD_STATUS_LABELS = {
+  IN_VAULT: "På lager",
+  LOCKED_IN_TRADE: "Låst i bytte",
+  PENDING_SHIPMENT: "Afventer forsendelse",
+  SHIPPED: "Afsendt",
+};
+
+const BAG_STATUS_LABELS = { ACTIVE: "Aktiv", EMPTY: "Tom" };
+
+function setSearchBanner(message) {
+  const box = el("search-banner");
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+/** A USB QR scanner types the label's payload (the decimal InventarID) plus Enter. */
+function parseInventarId(raw) {
+  const match = /^#?\s*(\d{1,18})$/.exec(raw.trim());
+  return match ? Number(match[1]) : null;
+}
+
+function queryString(params) {
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== "" && value !== null && value !== undefined) qs.set(key, value);
+  }
+  const text = qs.toString();
+  return text ? `?${text}` : "";
+}
+
+function textCell(text) {
+  const cell = document.createElement("td");
+  cell.textContent = text; // never HTML
+  return cell;
+}
+
+function pill(text, className) {
+  const span = document.createElement("span");
+  span.className = `pill ${className}`;
+  span.textContent = text;
+  return span;
+}
+
+function ownerLabel(owner) {
+  return owner.twitch_name ? `${owner.name} (${owner.twitch_name})` : owner.name;
+}
+
+function cardStatusCell(item) {
+  const cell = document.createElement("td");
+  const row = document.createElement("span");
+  row.className = "status-badge-row";
+  row.append(pill(CARD_STATUS_LABELS[item.status] ?? item.status, "badge-status"));
+  if (item.owner.role === "SYSTEM_DONATION") row.append(pill("Doneret", "pill-muted"));
+  cell.append(row);
+  return cell;
+}
+
+function hitCell(isHit) {
+  const cell = document.createElement("td");
+  cell.append(pill(isHit ? "HIT" : "BULK", isHit ? "badge-hit" : "badge-bulk"));
+  return cell;
+}
+
+function cardSetLabel(card) {
+  return `${card.set_code} #${card.card_number}`;
+}
+
+/** Runs a search call; shows server errors in the banner (a 401 already logged us out). */
+async function searchCall(action) {
+  setSearchBanner("");
+  try {
+    return await action();
+  } catch (e) {
+    if (e.status !== 401) setSearchBanner(e.message);
+    return undefined;
+  }
+}
+
+function renderBagResult(bag) {
+  el("bag-result-title").textContent = `Pose #${bag.inventar_id}`;
+  const status = el("bag-result-status");
+  status.textContent = BAG_STATUS_LABELS[bag.status] ?? bag.status;
+  status.className = `pill ${bag.status === "ACTIVE" ? "pill-live" : "pill-idle"}`;
+
+  const owners = new Set(bag.cards.map((c) => c.owner.user_id));
+  const created = bag.created_at ? new Date(bag.created_at).toLocaleDateString("da-DK") : "—";
+  el("bag-result-meta").textContent =
+    `Ordre #${bag.shopify_order_number} · Sæt: ${bag.order_set_code ?? "—"} · ` +
+    `Oprettet ${created} · ${bag.cards.length} kort · ${owners.size} ejer${owners.size === 1 ? "" : "e"}`;
+
+  el("bag-result-body").replaceChildren(
+    ...bag.cards.map((item) => {
+      const row = document.createElement("tr");
+      row.append(
+        textCell(item.card.name),
+        textCell(cardSetLabel(item.card)),
+        textCell(item.card.variant),
+        textCell(ownerLabel(item.owner)),
+        cardStatusCell(item),
+        hitCell(item.is_hit),
+      );
+      return row;
+    }),
+  );
+  el("bag-result-table").hidden = bag.cards.length === 0;
+  el("bag-result-empty").hidden = bag.cards.length > 0;
+  el("bag-result").hidden = false;
+}
+
+async function lookupBag(inventarId) {
+  const qs = queryString({
+    card_status: el("bag-search-card-status").value,
+    donated: el("bag-search-donated").value,
+  });
+  setSearchBanner("");
+  try {
+    renderBagResult(await api(`/bags/${inventarId}${qs}`));
+  } catch (e) {
+    el("bag-result").hidden = true;
+    if (e.status === 404) setSearchBanner(`Pose #${inventarId} blev ikke fundet.`);
+    else if (e.status !== 401) setSearchBanner(e.message);
+  }
+}
+
+async function submitBagSearch(event) {
+  event.preventDefault();
+  const input = el("bag-search-id");
+  const inventarId = parseInventarId(input.value);
+  if (inventarId === null) {
+    setSearchBanner("Angiv et gyldigt InventarID (kun tal), eller scan posens QR-kode.");
+    el("bag-result").hidden = true;
+    return;
+  }
+  await lookupBag(inventarId);
+  input.select(); // ready for the next QR scan
+}
+
+function renderCardResults(items, term) {
+  el("card-results-title").textContent = term
+    ? `Kort for “${term}” (${items.length})`
+    : `Kort (${items.length})`;
+  el("card-results-body").replaceChildren(
+    ...items.map((item) => {
+      const row = document.createElement("tr");
+      const bagCell = document.createElement("td");
+      bagCell.append(
+        button(`#${item.inventar_id}`, () => {
+          el("bag-search-id").value = String(item.inventar_id);
+          lookupBag(item.inventar_id);
+        }, "link"),
+      );
+      row.append(
+        bagCell,
+        textCell(BAG_STATUS_LABELS[item.bag_status] ?? item.bag_status),
+        textCell(`${item.card.name} · ${item.card.variant}`),
+        textCell(cardSetLabel(item.card)),
+        textCell(ownerLabel(item.owner)),
+        cardStatusCell(item),
+        hitCell(item.is_hit),
+      );
+      return row;
+    }),
+  );
+  el("card-results-table").hidden = items.length === 0;
+  el("card-results-empty").hidden = items.length > 0;
+  el("card-results").hidden = false;
+}
+
+async function submitCustomerSearch(event) {
+  event.preventDefault();
+  const term = el("customer-search-term").value.trim();
+  const qs = queryString({
+    customer: term,
+    bag_status: el("customer-search-bag-status").value,
+    card_status: el("customer-search-card-status").value,
+    donated: el("customer-search-donated").value,
+  });
+  const items = await searchCall(() => api(`/cards${qs}`));
+  if (items) renderCardResults(items, term);
+}
+
+el("bag-search-form").addEventListener("submit", submitBagSearch);
+el("customer-search-form").addEventListener("submit", submitCustomerSearch);

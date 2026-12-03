@@ -234,6 +234,110 @@
         <datalist id="catalog-id-suggestions"></datalist>
       </section>
       <section id="view-lager" hidden>
+        <!-- Warehouse Search: bag lookup by InventarID/QR and customer search (US4 / T050) -->
+        <section id="warehouse-search" aria-labelledby="search-heading">
+          <h2 id="search-heading">Søg pose eller kunde</h2>
+          <p id="search-banner" class="banner" role="alert" hidden></p>
+
+          <div class="search-grid">
+            <form id="bag-search-form" class="card search-card" novalidate>
+              <h3>Pose (InventarID / QR-scan)</h3>
+              <label for="bag-search-id">InventarID</label>
+              <input id="bag-search-id" type="text" inputmode="numeric" autocomplete="off"
+                     placeholder="Scan QR eller skriv fx 734">
+              <div class="filter-row">
+                <div class="field">
+                  <label for="bag-search-card-status">Kortstatus</label>
+                  <select id="bag-search-card-status">
+                    <option value="">Alle</option>
+                    <option value="IN_VAULT">På lager</option>
+                    <option value="LOCKED_IN_TRADE">Låst i bytte</option>
+                    <option value="PENDING_SHIPMENT">Afventer forsendelse</option>
+                    <option value="SHIPPED">Afsendt</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="bag-search-donated">Donation</label>
+                  <select id="bag-search-donated">
+                    <option value="">Alle</option>
+                    <option value="true">Kun doneret</option>
+                    <option value="false">Ikke doneret</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" id="bag-search-submit">Find pose</button>
+            </form>
+
+            <form id="customer-search-form" class="card search-card" novalidate>
+              <h3>Kunde (navn / Twitch-navn)</h3>
+              <label for="customer-search-term">Kunde</label>
+              <input id="customer-search-term" type="search" autocomplete="off"
+                     placeholder="fx Mads K. eller MadsTCG">
+              <div class="filter-row">
+                <div class="field">
+                  <label for="customer-search-bag-status">Posestatus</label>
+                  <select id="customer-search-bag-status">
+                    <option value="">Alle</option>
+                    <option value="ACTIVE">Aktiv (ACTIVE)</option>
+                    <option value="EMPTY">Tom (EMPTY)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="customer-search-card-status">Kortstatus</label>
+                  <select id="customer-search-card-status">
+                    <option value="">Alle</option>
+                    <option value="IN_VAULT">På lager</option>
+                    <option value="LOCKED_IN_TRADE">Låst i bytte</option>
+                    <option value="PENDING_SHIPMENT">Afventer forsendelse</option>
+                    <option value="SHIPPED">Afsendt</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="customer-search-donated">Donation</label>
+                  <select id="customer-search-donated">
+                    <option value="">Alle</option>
+                    <option value="true">Kun doneret</option>
+                    <option value="false">Ikke doneret</option>
+                  </select>
+                </div>
+              </div>
+              <button type="submit" id="customer-search-submit">Søg kort</button>
+            </form>
+          </div>
+
+          <section id="bag-result" class="card wide search-result" aria-live="polite" hidden>
+            <div class="toolbar">
+              <h3 id="bag-result-title"></h3>
+              <span id="bag-result-status" class="pill"></span>
+            </div>
+            <p id="bag-result-meta" class="meta-text"></p>
+            <div class="table-wrap">
+              <table id="bag-result-table">
+                <thead>
+                  <tr><th>Kort</th><th>Sæt / nr.</th><th>Variant</th><th>Ejer</th><th>Status</th><th>Hit</th></tr>
+                </thead>
+                <tbody id="bag-result-body"></tbody>
+              </table>
+            </div>
+            <p id="bag-result-empty" class="status" hidden>Ingen kort i posen matcher filtrene.</p>
+          </section>
+
+          <section id="card-results" class="card wide search-result" aria-live="polite" hidden>
+            <div class="toolbar">
+              <h3 id="card-results-title">Kort</h3>
+            </div>
+            <div class="table-wrap">
+              <table id="card-results-table">
+                <thead>
+                  <tr><th>InventarID</th><th>Pose</th><th>Kort</th><th>Sæt / nr.</th><th>Ejer</th><th>Status</th><th>Hit</th></tr>
+                </thead>
+                <tbody id="card-results-body"></tbody>
+              </table>
+            </div>
+            <p id="card-results-empty" class="status" hidden>Ingen kort fundet.</p>
+          </section>
+        </section>
+
         <h2>Forsendelser og donationer</h2>
         <p id="fulfil-banner" class="banner" role="alert" hidden></p>
         <p id="fulfil-status" class="status" role="status" hidden></p>

@@ -152,14 +152,14 @@
 
 ### Tests for User Story 4
 
-- [ ] T046 [P] [US4] Write integration tests for `GET /api/v1/bags/{inventar_id}` (shared ownership across multiple owners, `card_status`/`donated` filters, `404` unknown bag) and `GET /api/v1/cards` (`customer` name/Twitch query, `inventar_id`, `bag_status`, `card_status`, `donated` filters) in `backend/tests/integration/test_us4_search.py`
+- [X] T046 [P] [US4] Write integration tests for `GET /api/v1/bags/{inventar_id}` (shared ownership across multiple owners, `card_status`/`donated` filters, `404` unknown bag) and `GET /api/v1/cards` (`customer` name/Twitch query, `inventar_id`, `bag_status`, `card_status`, `donated` filters) in `backend/tests/integration/test_us4_search.py`
 
 ### Implementation for User Story 4
 
-- [ ] T047 [US4] Add `get_bag_detail` (joining `orders`, `card_items`, `card_catalog`, `users`) and multi-filter `search_cards` SQL queries in `backend/src/vault/persistence/repositories/order_bag_repo.py` and `backend/src/vault/persistence/repositories/catalog_card_repo.py`
-- [ ] T048 [US4] Implement `SearchOverviewService` (`get_bag_detail`, `search_cards`) in `backend/src/vault/application/search_overview_service.py`
-- [ ] T049 [US4] Wire `GET /api/v1/bags/{inventar_id}` in `backend/src/vault/presentation/routes/bags.py` and `GET /api/v1/cards` in `backend/src/vault/presentation/routes/cards.py`
-- [ ] T050 [P] [US4] Add Warehouse Search view (`InventarID` / QR-wedge input, customer/Twitch search input, and `ACTIVE`/`EMPTY`/`IN_VAULT`/`SHIPPED`/donated filters) in `frontend/public/index.html` and `frontend/public/app.js`
+- [X] T047 [US4] Add `get_bag_detail` (joining `orders`, `card_items`, `card_catalog`, `users`) and multi-filter `search_cards` SQL queries in `backend/src/vault/persistence/repositories/order_bag_repo.py` and `backend/src/vault/persistence/repositories/catalog_card_repo.py`
+- [X] T048 [US4] Implement `SearchOverviewService` (`get_bag_detail`, `search_cards`) in `backend/src/vault/application/search_overview_service.py`
+- [X] T049 [US4] Wire `GET /api/v1/bags/{inventar_id}` in `backend/src/vault/presentation/routes/bags.py` and `GET /api/v1/cards` in `backend/src/vault/presentation/routes/cards.py`
+- [X] T050 [P] [US4] Add Warehouse Search view (`InventarID` / QR-wedge input, customer/Twitch search input, and `ACTIVE`/`EMPTY`/`IN_VAULT`/`SHIPPED`/donated filters) in `frontend/public/index.html` and `frontend/public/app.js`
 
 **Checkpoint**: Bag lookup (including shared ownership) and customer search work cleanly without opening physical bags.
 
