@@ -60,13 +60,14 @@ def list_shipments(_: AdminPrincipal, service: Service) -> list[ShipmentSummary]
 
 
 @router.get("/shipments/{shipment_id}", response_model=ShipmentSummary,
-            responses={**_ERRORS, **_NOT_FOUND}, summary="Hent én forsendelse (ADMIN)")
+            responses={**_ERRORS, **_NOT_FOUND, 422: {"model": ErrorResponse}},
+            summary="Hent én forsendelse (ADMIN)")
 def get_shipment(shipment_id: int, _: AdminPrincipal, service: Service) -> ShipmentSummary:
     return to_summary(service.get_shipment(shipment_id))
 
 
 @router.get("/shipments/{shipment_id}/picklist", response_model=PicklistResponse,
-            responses={**_ERRORS, **_NOT_FOUND},
+            responses={**_ERRORS, **_NOT_FOUND, 422: {"model": ErrorResponse}},
             summary="Hent plukliste grupperet efter InventarID (ADMIN)")
 def get_picklist(shipment_id: int, _: AdminPrincipal, service: Service) -> PicklistResponse:
     picklist = service.get_picklist(shipment_id)
@@ -86,7 +87,7 @@ def get_picklist(shipment_id: int, _: AdminPrincipal, service: Service) -> Pickl
 
 
 @router.patch("/shipments/{shipment_id}", response_model=ShipmentUpdateResponse,
-              responses={**_ERRORS, **_NOT_FOUND, 409: {"model": ErrorResponse}},
+              responses={**_ERRORS, **_NOT_FOUND, 409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
               summary="Opdatér forsendelsesstatus og markér tomme poser EMPTY (ADMIN)")
 def update_shipment(shipment_id: int, body: ShipmentStatusUpdate, admin: AdminPrincipal,
                     service: Service) -> ShipmentUpdateResponse:

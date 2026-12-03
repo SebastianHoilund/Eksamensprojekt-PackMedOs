@@ -253,9 +253,9 @@
 
 **Purpose**: Kontraktverifikation mellem FastAPI og Swagger UI, dokumentation til drift/backup og samlet end-to-end quickstart-validering.
 
-- [ ] T071 [P] Implement OpenAPI contract parity test verifying all routes, HTTP methods, and status codes in `spec/swagger.json` match FastAPI's generated OpenAPI schema in `backend/tests/contract/test_openapi_sync.py`
-- [ ] T072 [P] Write operational documentation covering 3-layer architecture, `.env` setup, `docker compose up --build`, PostgreSQL `pg_dump` backup & restore commands, and `scanner_adapter` usage in `README.md`
-- [ ] T073 Run full validation per `specs/001-digital-card-vault/quickstart.md` (`docker compose up --build -d`, `docker compose exec backend pytest -v`, 3-layer `grep` import check, secret scan, and `docker compose restart` persistence check)
+- [X] T071 [P] Implement OpenAPI contract parity test verifying all routes, HTTP methods, and status codes in `spec/swagger.json` match FastAPI's generated OpenAPI schema in `backend/tests/contract/test_openapi_sync.py`
+- [X] T072 [P] Write operational documentation covering 3-layer architecture, `.env` setup, `docker compose up --build`, PostgreSQL `pg_dump` backup & restore commands, and `scanner_adapter` usage in `README.md`
+- [X] T073 Run full validation per `specs/001-digital-card-vault/quickstart.md` (`docker compose up --build -d`, `docker compose exec backend pytest -v`, 3-layer `grep` import check, secret scan, and `docker compose restart` persistence check)
 
 ---
 

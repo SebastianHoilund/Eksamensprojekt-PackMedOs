@@ -178,3 +178,55 @@ Prompten nedbryder de godkendte designartefakter (`spec.md`, `plan.md`, `data-mo
 ### 3. Rød tråd og metodebidrag
 - **Kobling til Spec Kit & arkitektur:**  
   `tasks.md` omsætter V-modellens testniveauer (unit-tests af grænseværdier, API/DB-integrationstests, OpenAPI-kontraktparitet og `quickstart.md`-validering) og den 3-lagdelte arkitektur til konkrete arbejdspakker, der først krydstjekkes med `/speckit-analyze` og derefter afvikles i `/speckit-implement`.
+
+
+---
+
+## 2026-12-03 — Fase: `implement` (`T071` — OpenAPI-kontraktparitet)
+
+### 1. Udvalgt nøgleprompt / brugerintention
+> *"/speckit-implement T071"*
+
+**Kort forklaring på valg:**  
+`T071` omsætter `constitution.md` Princip IV, V og IX direkte til en automatiseret kvalitets-gate (`backend/tests/contract/test_openapi_sync.py`), der verificerer 1:1 paritet mellem den publicerede OpenAPI-kontrakt i Swagger UI (`spec/swagger.json`) og FastAPI's faktisk genererede OpenAPI-skema (`create_app().openapi()`).
+
+### 2. AI-forslag vs. gruppens beslutning og verifikation
+- **Hvad kontrakttesten afslørede (TDD Red-state):**  
+  Da `test_openapi_sync.py` blev kørt uændret mod kodebasen før rettelser, fangede testen tre konkrete afvigelser mellem kontrakt og kode:  
+  1. `GET /api/v1/health` returnerede både `200` (`{"status", "database"}`) og `503` (`ErrorResponse`) i koden (`main.py`), men manglede `response_model=HealthResponse` og `responses={503: {"model": ErrorResponse}}` på FastAPI-routen.  
+  2. 14 endpoints med path-/query-parametre eller JSON-requestBodies returnerede i praksis HTTP `422` (`ErrorResponse` via `request_validation_handler`, allerede testet i `test_us1`–`test_us8`), men manglede `"422"` i `contracts/swagger.json` / `spec/swagger.json` — og 13 af dem manglede `422: {"model": ErrorResponse}` på route-dekorationen, så FastAPI lækkede standard-skemaet `HTTPValidationError` (`{"detail": [...]}`) i stedet for det ensartede `ErrorResponse`.  
+  3. `docker-compose.yml` mountede `./spec:/spec:ro` ind i `swagger-ui`, men ikke ind i `backend`, hvilket ville forhindre `docker compose exec backend pytest -v` (`T073`) i at læse `/spec/swagger.json`.
+- **Hvad der blev besluttet (afvisning af test-svækkelse til fordel for 1:1 synkronisering):**  
+  I tråd med `constitution.md` Princip IX (*"AI må ikke rette egne lektier"* ved at slække på testkrav eller filtrere `422`/`503` væk i testen) blev testen fastholdt 100 % striks, mens `main.py`, de berørte route-moduler, `docker-compose.yml` samt `contracts/swagger.json` + `spec/swagger.json` (additivt efter *"tilføj, fjern aldrig"*) blev synkroniseret 1:1.
+- **Hvordan vi tjekkede, at agenten havde ret:**  
+  Verificeret med `pytest backend/tests/contract/test_openapi_sync.py backend/tests/unit -v` (`230 passed`), herunder eksakt match på samtlige 22 `/api/v1/`-stier, 30 HTTP-operationer, statuskoder, path-/query-parametre, Bearer-sikkerhedskrav, JSON-felter samt fravær af `HTTPValidationError` i FastAPI's genererede skema.
+
+### 3. Rød tråd og metodebidrag
+- **Kobling til Spec Kit & arkitektur:**  
+  `T071` lukker kløften mellem **SWA Fokusområde 5 (REST API & OpenAPI)**, **Fokusområde 9 (Sikkerhed & ensartede fejlbeskeder)** og **Systemudvikling (kontrakttest i V-modellen)**: Enhver fremtidig ændring af en FastAPI-route eller DTO i `presentation/` fejler nu øjeblikkeligt i `pytest`, hvis `spec/swagger.json` og `contracts/swagger.json` ikke opdateres synkront.
+
+
+---
+
+## 2026-12-03 — Fase: `implement` (`T073` — Fuld Quickstart- & End-to-End-validering)
+
+### 1. Udvalgt nøgleprompt / brugerintention
+> *"/speckit-implement T073"*
+
+**Kort forklaring på valg:**  
+`T073` er den afsluttende produktions- og eksamens-gate for hele MVP'en. Prompten dokumenterer, hvordan hele den containeriserede 5-servicedrift (`docker compose up --build -d`), den komplette `pytest`-suite inde i `backend`-containeren, 3-lags arkitektur- og secret-audits samt samtlige 8 end-to-end scenarier fra `quickstart.md` §4 (inkl. `docker compose restart`-persistens) blev verificeret samlet mod kørende infrastruktur.
+
+### 2. AI-forslag vs. gruppens beslutning og verifikation
+- **Hvad der blev afdækket og rettet under container-verifikation:**  
+  I `docker-compose.yml` mountede `backend` oprindeligt `./spec:/spec:ro`, men manglede et read-only mount af `./scanner_adapter:/scanner_adapter:ro`, som `backend/tests/unit/test_us3_stream_and_pipeline.py` og `test_us3_scanner_live_adapter.py` benytter til at teste 4-trins pipelinen og AST-verificere AGPL-3.0-procesgrænsen inde fra `/app` i containeren.
+- **Arkitektonisk afvejning (godkendt):**  
+  Ved at mounte `./scanner_adapter:/scanner_adapter:ro` på `backend` (uden at tilføje `/scanner_adapter` til `uvicorn`s `PYTHONPATH` eller `backend/pyproject.toml`) kan `docker compose exec -T backend pytest -v` afvikle samtlige scanner-unit-tests og AST-grænsechecks i containeren, samtidig med at `backend/src/vault/` bevarer **0** runtime- og import-afhængigheder til `scanner_adapter` eller `collectorvision`.
+- **Hvordan vi tjekkede, at alt bestod:**  
+  1. **Container-topologi (`docker compose up --build -d` & `docker compose ps`):** Alle 5 containere (`db` healthy uden host-eksponeret `:5432`, `shopify-mock` `:8001`, `backend` `:8000`, `frontend` `:8080`, `swagger-ui` `:8081`) kørte og svarede `200 OK`.  
+  2. **Komplet testsuite (`docker compose exec -T backend pytest -v`):** **583 passed**, `0 failed`, `1 skipped` (det valgfrie `test_live_dewarp_uses_detection_result_with_real_opencv`-tjek, fordi `backend`-imaget bevidst er frit for OpenCV/AGPL-afhængigheder).  
+  3. **3-lags import- & secret-audit:** `grep`-kontrol af `import`/`from`-linjer i `domain/`, `application/`, `presentation/` og `persistence/` gav `0` overtrædelser (`LAYER_IMPORTS_OK`), og secret-scan bekræftede at `.env` er untracked/ignoreret i `.gitignore`, `.env.example` er tom, og `0` secrets findes i kildekode, `Dockerfile`s eller browser-JS.  
+  4. **Alle 8 Quickstart E2E-scenarier & `docker compose restart`-persistens:** Verificeret end-to-end fra `401`/`403` RBAC, idempotent Shopify-sync (`5 -> 0`), GDPR (`"Mads K."`) og `502`-fejløvelse over sequential `InventarID` + `50.8 × 38.1 mm` SVG QR-label, `scanner_adapter/collectorvision_adapter.py --simulate` (`--frames 3`, `--blur`, `--frames 1`, kryds-sæt afvisning), `FR-010`-rettelse (`1` `OwnershipLog`-række), `PATCH /settings` + `restart backend`, `DONATION`/`BUYBACK`/`TRADE` med delt ejerskab, `FR-014`-annullering, `REQUESTED -> PICKING -> SHIPPED` + auto-`EMPTY` samt 100 % uændret DB-tilstand efter fuld `docker compose restart`.
+
+### 3. Rød tråd og metodebidrag
+- **Kobling til Spec Kit & arkitektur:**  
+  Med `T073` bestået er hele Spec Kit-kæden (`constitution.md` `v1.1.0` → `spec.md` → `plan.md` → `tasks.md` `T001`–`T073`) lukket og verificeret i kørende Docker-drift — med direkte dokumentation af V-modellens testniveauer (unit, API/DB-integration, OpenAPI-kontrakt og system-E2E) samt alle SWA-fokusområder.

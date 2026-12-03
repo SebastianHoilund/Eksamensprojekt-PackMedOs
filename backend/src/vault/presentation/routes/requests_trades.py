@@ -24,7 +24,7 @@ router = APIRouter(tags=["Requests & Trades"])
 Service = Annotated[FulfillmentTradeService, Depends(get_fulfillment_service)]
 _ERRORS = {
     400: {"model": ErrorResponse}, 401: {"model": ErrorResponse}, 403: {"model": ErrorResponse},
-    404: {"model": ErrorResponse}, 409: {"model": ErrorResponse},
+    404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}, 422: {"model": ErrorResponse},
 }
 
 

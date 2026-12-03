@@ -67,7 +67,7 @@ def register_card_in_bag(
     "/cards",
     tags=["Cards"],
     response_model=list[CardSearchItem],
-    responses=_AUTH_ERRORS,
+    responses={**_AUTH_ERRORS, 422: {"model": ErrorResponse}},
     summary="Søg og filtrér kort på kunde, InventarID og status (ADMIN)",
 )
 def search_cards(
@@ -120,7 +120,7 @@ def correct_card(
     "/catalog/cards",
     tags=["Catalog"],
     response_model=list[CardCatalogItem],
-    responses=_AUTH_ERRORS,
+    responses={**_AUTH_ERRORS, 422: {"model": ErrorResponse}},
     summary="Sæt-filtreret opslag i lokalt kortkatalog til OCR-pipeline og manuel fallback (ADMIN)",
 )
 def search_catalog_cards(
