@@ -26,9 +26,13 @@ from vault.domain.models import (
     CardCatalogEntry,
     CardItem,
     CardStatus,
+    CardWithDetails,
     ManualCardInput,
     OwnershipEventType,
     RegisteredCard,
+    User,
+    UserPortfolio,
+    UserRole,
 )
 from vault.domain.ports import CardPricingPort
 from vault.domain.rules import (
@@ -80,6 +84,42 @@ def _to_card_item(row: dict) -> CardItem:
         is_hit=bool(row["is_hit"]),
         status=CardStatus(row["status"]),
         created_at=row["created_at"],
+    )
+
+
+_USER_COLUMNS = "user_id, name, twitch_name, email, store_credit, role, created_at"
+
+_CARD_DETAIL_SELECT = """
+    SELECT c.unik_kort_id, c.univ_kort_id, c.inventar_id, c.current_owner_id,
+           c.status, c.is_hit, c.created_at,
+           b.status AS bag_status,
+           cc.cardmarket_product_id, cc.name, cc.set_code, cc.card_number, cc.variant,
+           cc.image_url, cc.cached_price, cc.price_updated_at
+    FROM card_items c
+    JOIN inventory_bags b ON b.inventar_id = c.inventar_id
+    JOIN card_catalog cc ON cc.univ_kort_id = c.univ_kort_id
+"""
+
+
+def _to_user(row: dict) -> User:
+    # password_hash is deliberately not selected: read models never carry it
+    return User(
+        user_id=row["user_id"],
+        name=row["name"],
+        email=row["email"],
+        role=UserRole(row["role"]),
+        twitch_name=row["twitch_name"],
+        store_credit=row["store_credit"],
+        created_at=row["created_at"],
+    )
+
+
+def _to_card_with_details(row: dict, owner: User) -> CardWithDetails:
+    return CardWithDetails(
+        card=_to_card_item(row),
+        bag_status=BagStatus(row["bag_status"]),
+        owner=owner,
+        catalog=_to_catalog_entry(row),
     )
 
 
@@ -362,3 +402,33 @@ class CatalogCardRepository:
             (target_univ_id, target_bag_id, target_is_hit, unik_kort_id),
         ).fetchone()
         return RegisteredCard(item=_to_card_item(updated_row), card=catalog_entry)
+
+    def get_user_portfolio_cards(
+        self, conn: psycopg.Connection, user_id: int
+    ) -> UserPortfolio | None:
+        """The user plus their ``IN_VAULT`` cards and ``SHIPPED`` history (FR-017).
+
+        Returns ``None`` if the user does not exist. Cards that are locked or
+        pending are in neither list; cards owned by anyone else never appear.
+        Both lists are newest first, ties broken by card id so the order is stable.
+        """
+        user_row = conn.execute(
+            f"SELECT {_USER_COLUMNS} FROM users WHERE user_id = %s", (user_id,)
+        ).fetchone()
+        if user_row is None:
+            return None
+        user = _to_user(user_row)
+
+        rows = conn.execute(
+            f"{_CARD_DETAIL_SELECT} "
+            "WHERE c.current_owner_id = %s AND c.status IN ('IN_VAULT', 'SHIPPED') "
+            "ORDER BY c.created_at DESC, c.unik_kort_id",
+            (user_id,),
+        ).fetchall()
+
+        in_vault: list[CardWithDetails] = []
+        history: list[CardWithDetails] = []
+        for row in rows:
+            item = _to_card_with_details(row, user)
+            (in_vault if item.card.status is CardStatus.IN_VAULT else history).append(item)
+        return UserPortfolio(user, tuple(in_vault), tuple(history))

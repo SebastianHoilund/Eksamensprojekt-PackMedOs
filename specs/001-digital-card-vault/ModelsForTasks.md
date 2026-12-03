@@ -388,3 +388,58 @@ Nedenstående punkter udpeger de tasks, hvor projektgruppen bør foretage aktivt
      - Verificér med både `T014` og `grep`-kommandoerne i `T073`, at `domain/` kun bruger Python stdlib, og at `presentation/` aldrig importerer `persistence/` direkte.
      - Afprøv browserens print-preview på Zebra-modalen (`T035`) for at sikre, at `50.8mm × 38.1mm` `@page`-layoutet holder sig på én label og ikke skubber OBS-vinduet.
      - Husk ved afslutningen af `/speckit.implement` (`T073`) at opdatere `eksamensarbejde/team/prompt_log.md` jf. `constitution.md` (`v1.1.0`) med nøgleprompts, kritisk verificerede AI-forslag og metodekobling til rapporten.
+
+
+---
+
+## 4. Implementering med `/swarm` (fra Phase 6 til Phase 12)
+
+*Status: **Phase 1–5 (`T001`–`T035`) er allerede implementeret.** Nedenstående oversigt viser, hvordan resten af MVP'en (`T036`–`T073`) effektivt kan afvikles med 4 målrettede `/swarm`-kørsler — inkl. præcis hvilke tasks der **skal** være færdige og bekræftet røde (jf. Princip IX), før hver swarm startes.*
+
+### A. Oversigt: Forudsætninger før hver `/swarm` og worker-fordeling
+
+| Swarm | Faser / Scope | Skal være implementeret FØR swarm (Forudsætning + Red-gate) | Parallelle Workers (Tasks, Workspace & Model) | Fælles filer ved merge & Gate efter swarm |
+|---|---|---|---|---|
+| **Swarm 1** | **Phase 6 (`US3`)**<br/>Live-registrering & 4-trins scanner-pipeline (`T038`–`T045`) | • **Phase 1–5** (`T001`–`T035`) grønne<br/>• **`T036`** (`Carbon · High` / `Opus 5.5 High`)<br/>• **`T037`** (`Carbon · High` / `Opus 5.5 High`)<br/>• *Gate:* Rød `pytest` + review af pipeline- og stream-assertions | 1. `backend-stream` (`workspace="share"` · `Gemini 4 Carbon` / `Opus 5.5`): `T038`–`T043` (`backend/src/vault/`)<br/>2. `scanner-pipeline` (`workspace="share"` · `Gemini 4 Carbon` / `Opus 5.5`): `T044` (`scanner_adapter/`)<br/>3. `frontend-stream` (`workspace="share"` · `Gemini 4 Neon` / `Sonnet 5.5`): `T045` (`frontend/public/`) | **0 overlappende filer** (3 adskilte mapper).<br/>**Gate:** Fuld `pytest` + AST lag-importtest grøn (**MVP Core Slice færdig**). |
+| **Swarm 2** | **Phase 7 (`US4`) + Phase 8 (`US5`) + Phase 9 (`US6`)**<br/>Søgning, overblik & forsendelse/plukliste (`T047`–`T050`, `T052`–`T055`, `T058`–`T062`) | • **Swarm 1** (Phase 6) grøn<br/>• **`T046`** + **`T051`** (`Neon · High` / `Sonnet 5.5 High`)<br/>• **`T056`** (`Carbon · High` / `Opus 5.5 High`)<br/>• **`T057`** (`Carbon · High` / `Opus 5.5 High`)<br/>• *Gate:* Rød `pytest` + review af plukliste- og `EMPTY`-assertions | 1. `us4-us5-search-overview` (`workspace="share"` · `Gemini 4 Neon` / `Sonnet 5.5`): `T047`–`T050` + `T052`–`T055` *(samlet i én worker så `catalog_card_repo.py` og `search_overview_service.py` ikke konflikter)*<br/>2. `us6-fulfillment` (`workspace="share"` · `Gemini 4 Carbon` / `Opus 5.5`): `T058`–`T062` (`rules.py`, `shipment_repo.py`, `fulfillment_trade_service.py`, `routes/requests_trades.py`, `routes/shipments.py`, `frontend/`) | Koordinator fletter **`main.py`** (router-mounts) og **`frontend/public/`** (`index.html`, `styles.css`, `app.js`).<br/>**Gate:** Alle P1-tests (`US1`–`US6` + `US9`) grønne. |
+| **Swarm 3** | **Phase 10 (`US7`) + Phase 11 (`US8`)**<br/>Kundeportefølje & digitalt bytte/buyback (`T064`–`T066`, `T068`–`T070`) | • **Swarm 2** (Phase 9 / `SHIPPED` & `LOCKED_IN_TRADE`) grøn<br/>• **`T063`** (`Neon · High` / `Sonnet 5.5 High`)<br/>• **`T067`** (`Carbon · High` / `Opus 5.5 High`)<br/>• *Gate:* Rød `pytest` + review af ACID-rollback-test (`T067`) | 1. `us7-portfolio` (`workspace="share"` · `Gemini 4 Neon` / `Sonnet 5.5`): `T064`–`T066` (`catalog_card_repo.py`, `search_overview_service.py`, `routes/users.py`)<br/>2. `us8-trades` (`workspace="share"` · `Gemini 4 Carbon` / `Opus 5.5`): `T068`–`T070` (`shipment_repo.py`, `fulfillment_trade_service.py`, `routes/requests_trades.py`) | Kun 1 linje i **`main.py`** (mount af `users.py`).<br/>**Gate:** Alle P2-tests (`US7` + `US8`) grønne. |
+| **Swarm 4** | **Phase 12 (`T071`, `T072` + Audit)**<br/>OpenAPI-kontrakt, driftsdocs & uafhængig review før `T073` | • **Swarm 3** (Phase 10–11) grøn | 1. `contract-test` (`workspace="share"` · `Gemini 4 Carbon` / `Opus 5.5`): `T071` (`backend/tests/contract/test_openapi_sync.py`)<br/>2. `docs` (`workspace="share"` · `Gemini 4 Neon` / `Sonnet 5.5`): `T072` (`README.md` + `pg_dump` backup/restore)<br/>3. `security-acid-auditor` (`workspace="inherit"` · read-only · `Gemini 4 Carbon` / `Opus 5.5`): Auditerer de 7 advarselspunkter i Del 3 | **0 overlappende filer**.<br/>**Gate:** Land `T071` + `T072`, ret evt. audit-fund, og kør derefter **`T073`** enkeltvis. |
+
+### B. Klar-til-brug `/swarm`-prompts (Phase 6–12)
+
+1. **Swarm 1 (Phase 6 / US3 — efter `T036` og `T037` er bekræftet røde):**
+   ```text
+   /swarm Implementér T038–T045 (Phase 6 / US3) fra specs/001-digital-card-vault/tasks.md i 3 parallelle spor med workspace="share":
+   1. Worker "backend-stream" (Gemini 4 Carbon): Implementér T038–T043 i backend/src/vault/ (Decimal(str(...)) i pricing_adapter.py med 2.5s timeout, atomisk INIT og log-fri FR-010 i catalog_card_repo.py, aktiv pose-mutex + auto-sætlås i bag_stream_service.py, routes/stream.py og routes/cards.py).
+   2. Worker "scanner-pipeline" (Gemini 4 Carbon): Implementér T044 i scanner_adapter/ (pipeline.py, collectorvision_adapter.py, README.md) så den opfylder T036, AGPL-3.0-procesgrænsen (0 imports i backend/) og --simulate CLI-flags fra quickstart.md.
+   3. Worker "frontend-stream" (Gemini 4 Neon): Implementér T045 i frontend/public/ (kompakt OBS-venlig Stream-visning med aktiv pose, auto-sætlås, live-feed, manuel fallback og inline FR-010-rettelse) mod contracts/swagger.json.
+   Regler: Ændr aldrig eksisterende tests (Princip IX). Land alle 3 branches i hoved-workspacet og kør fuld pytest + AST lag-importtest.
+   ```
+
+2. **Swarm 2 (Phase 7 + 8 + 9 / US4–US6 — efter `T046`, `T051`, `T056` og `T057` er bekræftet røde):**
+   ```text
+   /swarm Implementér Phase 7 (US4), Phase 8 (US5) og Phase 9 (US6) parallelt med workspace="share":
+   1. Worker "us4-us5-search-overview" (Gemini 4 Neon): Implementér T047–T050 (US4) og T052–T055 (US5) i order_bag_repo.py, catalog_card_repo.py, search_overview_service.py, routes/bags.py, routes/cards.py, routes/vault_settings.py og frontend/.
+   2. Worker "us6-fulfillment" (Gemini 4 Carbon): Implementér T058–T062 (US6) med deadlock-sikker SELECT ... FOR UPDATE i sorteret PK-rækkefølge, FR-014-annullering med shipment_items-oprydning, delt-ejerskab plukliste og automatisk EMPTY i domain/rules.py, shipment_repo.py, fulfillment_trade_service.py, routes/requests_trades.py, routes/shipments.py og frontend/.
+   Regler: Ændr aldrig eksisterende tests (Princip IX). Koordinator fletter main.py og frontend/public/ rent efter begge workers og kører fuld pytest.
+   ```
+
+3. **Swarm 3 (Phase 10 + 11 / US7–US8 — efter `T063` og `T067` er bekræftet røde):**
+   ```text
+   /swarm Implementér Phase 10 (US7) og Phase 11 (US8) parallelt med workspace="share":
+   1. Worker "us7-portfolio" (Gemini 4 Neon): Implementér T064–T066 (catalog_card_repo.py, SearchOverviewService, routes/users.py med require_self_or_admin evalueret før 404).
+   2. Worker "us8-trades" (Gemini 4 Carbon): Implementér T068–T070 (execute_trade_or_buyback i shipment_repo.py med ordnet SELECT ... FOR UPDATE på brugere og kort, FulfillmentTradeService og POST /api/v1/trades i routes/requests_trades.py).
+   Regler: Ændr aldrig eksisterende tests (Princip IX). Koordinator fletter router-mount i main.py og kører fuld pytest.
+   ```
+
+4. **Swarm 4 (Phase 12 forberedelse — efter Swarm 3 er grøn, før afsluttende `T073`):**
+   ```text
+   /swarm Afslut Phase 12 forberedelse parallelt:
+   1. Worker "contract-test" (Gemini 4 Carbon, workspace="share"): Implementér T071 (backend/tests/contract/test_openapi_sync.py) med 1:1 paritet mod spec/swagger.json.
+   2. Worker "docs" (Gemini 4 Neon, workspace="share"): Implementér T072 (README.md med 3-lags arkitektur, .env, docker compose, pg_dump backup/restore og scanner_adapter).
+   3. Worker "security-acid-auditor" (Gemini 4 Carbon, workspace="inherit"): Read-only gennemgang af de 7 advarselspunkter i specs/001-digital-card-vault/ModelsForTasks.md (triggere, 401/403, secrets, GDPR, AGPL-3.0, deadlock-sikker låsning, delt ejerskab og 3-lags imports). Rapportér konkrete fund på boardet.
+   Koordinator lander T071 + T072 og samler eventuelle audit-fund før T073.
+   ```
+
+5. **Afslutning efter Swarm 4 (`T073` — enkeltvis, ikke swarm):**
+   - Kør `T073` på `Orchestrator → Gemini 4 Carbon (High)` *(Claude: `Orchestrator → Claude Opus 5.5 High`)* for fuld `quickstart.md`-validering (`docker compose up --build -d`, `pytest -v`, 3-lags `grep`, secret-scan, genstart-persistens) samt opdatering af `eksamensarbejde/team/prompt_log.md`.

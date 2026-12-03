@@ -194,16 +194,16 @@
 
 ### Tests for User Story 6
 
-- [ ] T056 [P] [US6] Write unit tests for `build_picklist_groups` (`"Tag hele pose #<ID>"` when all remaining non-`SHIPPED` cards in bag are included vs. itemized card metadata) and request cancellation state guards in `backend/tests/unit/test_us6_picklist_and_requests.py`
-- [ ] T057 [P] [US6] Write integration tests for `POST /api/v1/requests` (`SHIPMENT`, `TRADE`, `DONATION`, `409` on already locked/shipped cards), `POST /api/v1/requests/cancel` (`FR-014` releasing `PENDING_SHIPMENT`/`LOCKED_IN_TRADE` to `IN_VAULT`, `409` if already `SHIPPED`), `GET /api/v1/shipments`, `GET /api/v1/shipments/{shipment_id}`, `GET /api/v1/shipments/{shipment_id}/picklist`, and `PATCH /api/v1/shipments/{shipment_id}` (`SHIPPED` + `OwnershipLog` + automatic `EMPTY` vs. remaining `ACTIVE` bags) in `backend/tests/integration/test_us6_requests_shipments_donations.py`
+- [X] T056 [P] [US6] Write unit tests for `build_picklist_groups` (`"Tag hele pose #<ID>"` when all remaining non-`SHIPPED` cards in bag are included vs. itemized card metadata) and request cancellation state guards in `backend/tests/unit/test_us6_picklist_and_requests.py`
+- [X] T057 [P] [US6] Write integration tests for `POST /api/v1/requests` (`SHIPMENT`, `TRADE`, `DONATION`, `409` on already locked/shipped cards), `POST /api/v1/requests/cancel` (`FR-014` releasing `PENDING_SHIPMENT`/`LOCKED_IN_TRADE` to `IN_VAULT`, `409` if already `SHIPPED`), `GET /api/v1/shipments`, `GET /api/v1/shipments/{shipment_id}`, `GET /api/v1/shipments/{shipment_id}/picklist`, and `PATCH /api/v1/shipments/{shipment_id}` (`SHIPPED` + `OwnershipLog` + automatic `EMPTY` vs. remaining `ACTIVE` bags) in `backend/tests/integration/test_us6_requests_shipments_donations.py`
 
 ### Implementation for User Story 6
 
-- [ ] T058 [P] [US6] Add `build_picklist_groups` and request/shipment transition validation rules in `backend/src/vault/domain/rules.py`
-- [ ] T059 [US6] Implement `ShipmentRepository` using ACID `with conn.transaction():` + `SELECT ... FOR UPDATE` (`create_shipment_or_lock_trade`, `execute_donation`, `cancel_pending_request`, `list_shipments`, `get_shipment`, `get_picklist_rows`, `confirm_shipment_shipped` updating `card_items`, `ownership_logs`, `shipments`, and auto-marking emptied `inventory_bags` as `EMPTY`) in `backend/src/vault/persistence/repositories/shipment_repo.py`
-- [ ] T060 [US6] Implement `FulfillmentTradeService` (`create_request`, `cancel_request`, `list_shipments`, `get_shipment`, `get_picklist`, `update_shipment_status`) in `backend/src/vault/application/fulfillment_trade_service.py`
-- [ ] T061 [US6] Implement `POST /api/v1/requests` and `POST /api/v1/requests/cancel` in `backend/src/vault/presentation/routes/requests_trades.py` and `GET /api/v1/shipments`, `GET /api/v1/shipments/{shipment_id}`, `GET /api/v1/shipments/{shipment_id}/picklist`, and `PATCH /api/v1/shipments/{shipment_id}` in `backend/src/vault/presentation/routes/shipments.py`, mounted in `backend/src/vault/main.py`
-- [ ] T062 [P] [US6] Add Warehouse fulfillment UI (create shipment/donation requests, cancel pending requests, grouped picklist display showing `"Tag hele pose #ID"` or card images/details, and confirm `SHIPPED` button) in `frontend/public/index.html`, `frontend/public/styles.css`, and `frontend/public/app.js`
+- [X] T058 [P] [US6] Add `build_picklist_groups` and request/shipment transition validation rules in `backend/src/vault/domain/rules.py`
+- [X] T059 [US6] Implement `ShipmentRepository` using ACID `with conn.transaction():` + `SELECT ... FOR UPDATE` (`create_shipment_or_lock_trade`, `execute_donation`, `cancel_pending_request`, `list_shipments`, `get_shipment`, `get_picklist_rows`, `confirm_shipment_shipped` updating `card_items`, `ownership_logs`, `shipments`, and auto-marking emptied `inventory_bags` as `EMPTY`) in `backend/src/vault/persistence/repositories/shipment_repo.py`
+- [X] T060 [US6] Implement `FulfillmentTradeService` (`create_request`, `cancel_request`, `list_shipments`, `get_shipment`, `get_picklist`, `update_shipment_status`) in `backend/src/vault/application/fulfillment_trade_service.py`
+- [X] T061 [US6] Implement `POST /api/v1/requests` and `POST /api/v1/requests/cancel` in `backend/src/vault/presentation/routes/requests_trades.py` and `GET /api/v1/shipments`, `GET /api/v1/shipments/{shipment_id}`, `GET /api/v1/shipments/{shipment_id}/picklist`, and `PATCH /api/v1/shipments/{shipment_id}` in `backend/src/vault/presentation/routes/shipments.py`, mounted in `backend/src/vault/main.py`
+- [X] T062 [P] [US6] Add Warehouse fulfillment UI (create shipment/donation requests, cancel pending requests, grouped picklist display showing `"Tag hele pose #ID"` or card images/details, and confirm `SHIPPED` button) in `frontend/public/index.html`, `frontend/public/styles.css`, and `frontend/public/app.js`
 
 **Checkpoint**: Full physical & logical P1 fulfillment lifecycle (request, cancel, donation, picklist, shipment, auto-`EMPTY`) is complete.
 
@@ -217,13 +217,13 @@
 
 ### Tests for User Story 7
 
-- [ ] T063 [P] [US7] Write integration tests for `GET /api/v1/users/{user_id}/cards` (`in_vault` + `SHIPPED` history joined with `card_catalog` including `cached_price`, `store_credit`, `401` unauthenticated, `403` cross-customer access, `404` unknown user) in `backend/tests/integration/test_us7_portfolio.py`
+- [X] T063 [P] [US7] Write integration tests for `GET /api/v1/users/{user_id}/cards` (`in_vault` + `SHIPPED` history joined with `card_catalog` including `cached_price`, `store_credit`, `401` unauthenticated, `403` cross-customer access, `404` unknown user) in `backend/tests/integration/test_us7_portfolio.py`
 
 ### Implementation for User Story 7
 
-- [ ] T064 [US7] Add `get_user_portfolio_cards` SQL queries (fetching user summary + `IN_VAULT` cards + historical pulled/`SHIPPED` cards joined with `card_catalog`) in `backend/src/vault/persistence/repositories/catalog_card_repo.py`
-- [ ] T065 [US7] Extend `SearchOverviewService` with `get_user_portfolio` in `backend/src/vault/application/search_overview_service.py`
-- [ ] T066 [US7] Implement `GET /api/v1/users/{user_id}/cards` guarded by `require_self_or_admin` in `backend/src/vault/presentation/routes/users.py` and mount in `backend/src/vault/main.py`
+- [X] T064 [US7] Add `get_user_portfolio_cards` SQL queries (fetching user summary + `IN_VAULT` cards + historical pulled/`SHIPPED` cards joined with `card_catalog`) in `backend/src/vault/persistence/repositories/catalog_card_repo.py`
+- [X] T065 [US7] Extend `SearchOverviewService` with `get_user_portfolio` in `backend/src/vault/application/search_overview_service.py`
+- [X] T066 [US7] Implement `GET /api/v1/users/{user_id}/cards` guarded by `require_self_or_admin` in `backend/src/vault/presentation/routes/users.py` and mount in `backend/src/vault/main.py`
 
 **Checkpoint**: Customer portfolio API (`US-10`) is ready for future customer-facing frontend consumption.
 
@@ -237,13 +237,13 @@
 
 ### Tests for User Story 8
 
-- [ ] T067 [P] [US8] Write integration tests for `POST /api/v1/trades` and `POST /api/v1/requests` (`type="BUYBACK"`): atomic `TRADE` returning cards from `IN_VAULT`/`LOCKED_IN_TRADE` to `IN_VAULT` under new owner + `OwnershipLog`, atomic `BUYBACK` to `SYSTEM_COMPANY` + `+1 store_credit` per card, unchanged `inventar_id`, `409` on `SHIPPED` cards, and full ACID rollback on injected mid-transaction error in `backend/tests/integration/test_us8_trades_and_buyback.py`
+- [X] T067 [P] [US8] Write integration tests for `POST /api/v1/trades` and `POST /api/v1/requests` (`type="BUYBACK"`): atomic `TRADE` returning cards from `IN_VAULT`/`LOCKED_IN_TRADE` to `IN_VAULT` under new owner + `OwnershipLog`, atomic `BUYBACK` to `SYSTEM_COMPANY` + `+1 store_credit` per card, unchanged `inventar_id`, `409` on `SHIPPED` cards, and full ACID rollback on injected mid-transaction error in `backend/tests/integration/test_us8_trades_and_buyback.py`
 
 ### Implementation for User Story 8
 
-- [ ] T068 [US8] Add atomic `execute_trade_or_buyback` method (`SELECT ... FOR UPDATE` on all target cards and users, update `current_owner_id`, set `status = 'IN_VAULT'`, increment `store_credit` by `+1` per card for `BUYBACK`, append `OwnershipLog` `TRADE`/`BUYBACK`) in `backend/src/vault/persistence/repositories/shipment_repo.py`
-- [ ] T069 [US8] Extend `FulfillmentTradeService` with `execute_trade_or_buyback` and `BUYBACK` request routing in `backend/src/vault/application/fulfillment_trade_service.py`
-- [ ] T070 [US8] Implement `POST /api/v1/trades` in `backend/src/vault/presentation/routes/requests_trades.py`
+- [X] T068 [US8] Add atomic `execute_trade_or_buyback` method (`SELECT ... FOR UPDATE` on all target cards and users, update `current_owner_id`, set `status = 'IN_VAULT'`, increment `store_credit` by `+1` per card for `BUYBACK`, append `OwnershipLog` `TRADE`/`BUYBACK`) in `backend/src/vault/persistence/repositories/shipment_repo.py`
+- [X] T069 [US8] Extend `FulfillmentTradeService` with `execute_trade_or_buyback` and `BUYBACK` request routing in `backend/src/vault/application/fulfillment_trade_service.py`
+- [X] T070 [US8] Implement `POST /api/v1/trades` in `backend/src/vault/presentation/routes/requests_trades.py`
 
 **Checkpoint**: Digital trading and store-credit buyback work atomically without physical bag movement.
 

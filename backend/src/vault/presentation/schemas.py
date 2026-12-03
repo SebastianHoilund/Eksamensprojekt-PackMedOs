@@ -182,7 +182,10 @@ class SystemSettings(WireModel):
     active_bag_id: int | None = None
 
 
-# --- Stream / cards (US3) -----------------------------------------------------
+# --- Cards, requests, shipments, picklist ---------------------------------------
+
+ShipmentStatusLiteral = Literal["REQUESTED", "PICKING", "SHIPPED", "CANCELLED"]
+RequestTypeLiteral = Literal["SHIPMENT", "DONATION", "TRADE", "BUYBACK"]
 
 
 class BagCardItem(WireModel):
@@ -260,3 +263,96 @@ class CorrectCardRequest(WireModel):
         if self.univ_kort_id is None and self.inventar_id is None and self.is_hit is None:
             raise ValueError("At least one field (univ_kort_id, inventar_id, is_hit) must be provided")
         return self
+
+
+class RequestCreate(WireModel):
+    type: RequestTypeLiteral
+    user_id: int
+    inventar_id: int | None = None
+    unik_kort_ids: list[UUID] | None = None
+
+
+class RequestResponse(WireModel):
+    request_id: str
+    type: RequestTypeLiteral
+    affected_cards: int
+    new_card_status: Literal["IN_VAULT", "LOCKED_IN_TRADE", "PENDING_SHIPMENT"]
+    shipment_id: int | None = None
+    new_owner_id: int | None = None
+
+
+class CancelRequest(WireModel):
+    shipment_id: int | None = None
+    unik_kort_ids: list[UUID] | None = None
+
+
+class CancelResponse(WireModel):
+    released_cards: int
+    cancelled_shipment_id: int | None = None
+
+
+class ShipmentSummary(WireModel):
+    shipment_id: int
+    user_id: int
+    status: ShipmentStatusLiteral
+    created_at: datetime
+    item_count: int
+    tracking_nr: str | None = None
+    shipped_at: datetime | None = None
+
+
+class ShipmentStatusUpdate(WireModel):
+    status: Literal["PICKING", "SHIPPED", "CANCELLED"]
+    tracking_nr: Annotated[str | None, Field(max_length=100)] = None
+
+
+class ShipmentUpdateResponse(WireModel):
+    shipment: ShipmentSummary
+    emptied_bag_ids: list[int]
+
+
+class PicklistGroupResponse(WireModel):
+    inventar_id: int
+    take_whole_bag: bool
+    instruction: str
+    cards: list[BagCardItem]
+
+
+class PicklistResponse(WireModel):
+    shipment_id: int
+    status: ShipmentStatusLiteral
+    groups: list[PicklistGroupResponse]
+
+
+class CardSearchItem(WireModel):
+    unik_kort_id: UUID
+    inventar_id: int
+    bag_status: BagStatusLiteral
+    status: CardStatusLiteral
+    is_hit: bool
+    created_at: datetime
+    owner: UserSummary
+    card: CardCatalogItem
+
+
+class UserPortfolioResponse(WireModel):
+    user: UserSummary
+    in_vault: list[CardSearchItem]
+    history: list[CardSearchItem]
+
+
+class TransferItem(WireModel):
+    unik_kort_id: UUID
+    to_user_id: int
+
+
+class TradeRequest(WireModel):
+    type: Literal["TRADE", "BUYBACK"]
+    transfers: Annotated[list[TransferItem], Field(min_length=1)]
+
+
+class TradeResponse(WireModel):
+    trade_id: str
+    type: Literal["TRADE", "BUYBACK"]
+    transferred_cards: int
+    credit_deltas: dict[str, int]

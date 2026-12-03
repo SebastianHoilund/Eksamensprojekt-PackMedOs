@@ -248,3 +248,59 @@ class StreamStateInfo:
     active_bag_id: int | None
     active_set_code: str = ALL_SETS
     active_bag: BagDetail | None = None
+
+
+@dataclass(frozen=True)
+class ShipmentOverview:
+    """A shipment with the number of cards on it (read model)."""
+
+    shipment: Shipment
+    item_count: int
+
+
+@dataclass(frozen=True)
+class RequestOutcome:
+    """Result of a SHIPMENT / TRADE / DONATION request."""
+
+    cards: tuple[CardItem, ...]
+    new_status: CardStatus
+    shipment_id: int | None = None
+    new_owner_id: int | None = None
+
+
+@dataclass(frozen=True)
+class PicklistSource:
+    """Everything needed to build and display one shipment's picklist."""
+
+    shipment: Shipment
+    shipment_cards: tuple[CardItem, ...]
+    bag_contents: dict[int, tuple[CardItem, ...]]
+    catalog: dict[str, CardCatalogEntry]
+    owners: dict[int, User]
+
+
+@dataclass(frozen=True)
+class CardWithDetails:
+    """A card item with its bag status, owner and catalog entry (read model)."""
+
+    card: CardItem
+    bag_status: BagStatus
+    owner: User
+    catalog: CardCatalogEntry
+
+
+@dataclass(frozen=True)
+class UserPortfolio:
+    """A user with the cards on stock (``IN_VAULT``) and the shipped history."""
+
+    user: User
+    in_vault: tuple[CardWithDetails, ...]
+    history: tuple[CardWithDetails, ...]
+
+
+@dataclass(frozen=True)
+class TradeOutcome:
+    """Result of a TRADE or BUYBACK ownership transfer."""
+
+    cards: tuple[CardItem, ...]
+    credit_deltas: dict[int, int]  # seller user_id -> store credit gained (BUYBACK only)

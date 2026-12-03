@@ -3,12 +3,19 @@
 from __future__ import annotations
 
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from vault.domain.errors import ConflictError, ValidationError
-from vault.domain.models import ALL_SETS, IncomingLineItem
+from vault.domain.models import (
+    ALL_SETS,
+    CardItem,
+    CardStatus,
+    IncomingLineItem,
+    PicklistGroup,
+    ShipmentStatus,
+)
 
 PRICE_CACHE_TTL_SECONDS = 1800
 DEFAULT_BULK_THRESHOLD_DKK = Decimal("10.00")
@@ -191,3 +198,69 @@ def enforce_set_lock(
         raise ConflictError(
             f"Card set '{card_clean}' does not match active set lock '{active_clean}'"
         )
+
+# --- Picklist (FR-015) ---------------------------------------------------------
+
+
+def build_picklist_groups(
+    shipment_cards: Sequence[CardItem],
+    bag_contents: Mapping[int, Sequence[CardItem]],
+) -> list[PicklistGroup]:
+    """Group a shipment's cards by bag, ordered by InventarID.
+
+    A bag is taken whole when the shipment holds every card in it that has not
+    already been shipped; otherwise the cards are listed individually.
+    Inconsistent input raises ``ValidationError`` rather than giving a wrong list.
+    """
+    by_bag: dict[int, list[CardItem]] = {}
+    for card in shipment_cards:
+        by_bag.setdefault(card.inventar_id, []).append(card)
+
+    groups: list[PicklistGroup] = []
+    for inventar_id in sorted(by_bag):
+        if inventar_id not in bag_contents:
+            raise ValidationError(f"Contents of bag {inventar_id} are missing")
+        contents = bag_contents[inventar_id]
+        in_bag = {card.unik_kort_id for card in contents}
+        picked = sorted(by_bag[inventar_id], key=lambda c: str(c.unik_kort_id))
+        if any(card.unik_kort_id not in in_bag for card in picked):
+            raise ValidationError(f"A shipment card is not in bag {inventar_id}")
+
+        remaining = {c.unik_kort_id for c in contents if c.status is not CardStatus.SHIPPED}
+        whole = remaining == {card.unik_kort_id for card in picked}
+        instruction = (
+            f"Tag hele pose #{inventar_id}" if whole
+            else f"Tag {len(picked)} kort fra pose #{inventar_id}"
+        )
+        groups.append(PicklistGroup(inventar_id, whole, instruction, tuple(picked)))
+    return groups
+
+
+# --- Request & shipment state guards (FR-014, data-model §5) -------------------
+
+_CANCELLABLE = frozenset({CardStatus.PENDING_SHIPMENT, CardStatus.LOCKED_IN_TRADE})
+
+_SHIPMENT_TRANSITIONS = frozenset({
+    (ShipmentStatus.REQUESTED, ShipmentStatus.PICKING),
+    (ShipmentStatus.PICKING, ShipmentStatus.SHIPPED),
+    (ShipmentStatus.REQUESTED, ShipmentStatus.CANCELLED),
+    (ShipmentStatus.PICKING, ShipmentStatus.CANCELLED),
+})
+
+
+def assert_card_requestable(card: CardItem) -> None:
+    """Only ``IN_VAULT`` cards may get a new request (409 otherwise)."""
+    if card.status is not CardStatus.IN_VAULT:
+        raise ConflictError(f"Card {card.unik_kort_id} is {card.status.value}, not IN_VAULT")
+
+
+def assert_card_cancellable(card: CardItem) -> None:
+    """Only pending shipments and trade locks can be cancelled (409 otherwise)."""
+    if card.status not in _CANCELLABLE:
+        raise ConflictError(f"Card {card.unik_kort_id} is {card.status.value} and cannot be cancelled")
+
+
+def assert_shipment_transition(current: ShipmentStatus, target: ShipmentStatus) -> None:
+    """REQUESTED -> PICKING -> SHIPPED, or -> CANCELLED before shipping (409 otherwise)."""
+    if (current, target) not in _SHIPMENT_TRANSITIONS:
+        raise ConflictError(f"Shipment cannot go from {current.value} to {target.value}")

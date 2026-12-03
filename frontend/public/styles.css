@@ -778,3 +778,29 @@ button.link:hover:not(:disabled) { background: transparent; color: #82b0ff; }
   }
   .label-qr { width: 28mm; height: 28mm; }
 }
+
+/* --- Fulfilment (Lager view) ----------------------------------------------------- */
+
+.card.wide { max-width: 40rem; margin: 1rem 0; }
+.card h3, .toolbar h3 { margin: 0 0 0.25rem; font-size: 1rem; }
+
+select, textarea {
+  padding: 0.5rem;
+  border: 1px solid #3a424d;
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 1rem 0; }
+.inline-form label { flex-basis: 100%; font-size: 0.85rem; }
+.inline-form input { flex: 1 1 14rem; }
+
+td.actions, .actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+
+.pick-group { margin: 0.75rem 0; padding: 0.6rem 0.75rem; background: var(--bg); border-radius: 6px; }
+.pick-group h4 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+.pick-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.pick-card { display: flex; align-items: center; gap: 0.6rem; font-size: 0.9rem; }
+.pick-img { width: 3.5rem; height: auto; border-radius: 3px; }
