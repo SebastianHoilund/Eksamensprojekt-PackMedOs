@@ -18,10 +18,13 @@
      - `Claude Sonnet 5.5` (`Low`: **4**, `Medium`: **22**, `High`: **22**): **48 tasks** (~66 %) — setup, standard 3-lags kode, velafgrænsede SQL-opslag, HTTP-adaptere, OpenAPI-DTO'er, standard spec-first tests og UI.
      - `Claude Opus 5.5` (`Medium`: **4**, `High`: **20**): **24 tasks** (~33 %) — blokerende fundament, PL/pgSQL-triggere, JWT/RBAC-kerne, ACID-transaktioner, 4-trins CV/OCR-pipeline og kritiske spec-first tests.
      - `Orchestrator → Claude Opus 5.5` (`High`): **1 task** (~1 %) — fuld 5-container E2E-validering (`T073`).
+5. **Phase 13-tillæg (`T074`–`T088` · 15 tasks → 13 prompts)**: Produktgennemgangens forbedringer (`D1`–`D4`) er allokeret efter samme principper og ligger *uden for* fordelingen i punkt 4:
+   - **Gemini 4-sporet:** `Carbon` (`High`: **6** · `Medium`: **1**), `Neon` (`High`: **4** · `Medium`: **3**), `Orchestrator → Gemini 4 Carbon` (`High`): **1** (`T088`).
+   - **Claude-only-sporet:** `Claude Opus 5.5` (`High`: **6** · `Medium`: **1**), `Claude Sonnet 5.5` (`High`: **4** · `Medium`: **3**), `Orchestrator → Claude Opus 5.5` (`High`): **1** (`T088`).
 
 ---
 
-## 1. Faseopdelt overblikstabel (`Phase 1`–`Phase 12` · `T001`–`T073`)
+## 1. Faseopdelt overblikstabel (`Phase 1`–`Phase 13` · `T001`–`T088`)
 
 ### Phase 1: Setup (Shared Infrastructure) — `T001`–`T006`
 *Formål: Projektstruktur, Python 3.12-afhængigheder, `.env.example`, OpenAPI-kontraktkopi og Docker Compose-topologi.*
@@ -192,9 +195,32 @@
 
 ---
 
+### Phase 13: Product Walkthrough Refinements (`US1`–`US9` UX, Multi-Set Orders, Energy Cards & Live Preview) — `T074`–`T088`
+*Formål: Fler-sæts ordrelinjer (`order_items`) og sæt pr. pose, basis-energikort (`ENERGY`) og udvidet billedkatalog, forenklet **"Start stream"**-workflow med kort-grid og MJPEG live-preview, blød custom-pose-advarsel, pose-/kortoversigt med original ejer og korthistorik-modal, redesignet anmodnings-UI og plukliste som popup-modal. Afhænger af Phase 12 (`T071`–`T073` grønne).*
+
+| Task ID | Kort beskrivelse | Kompleksitet / Risiko | Anbefalet Model | Thinking Effort | Claude-alternativ (Model + Effort) | Fallback (Model + Effort) | Begrundelse (1 linje) |
+|---|---|---|---|---|---|---|---|
+| `T074` | `[P] [US3]` Unit-tests for `ENERGY`-undtagelse i sætlås, `parse_order_line_items` og `resolve_active_set_code`-præcedens | Middel–Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Spec-first låsning (Princip IX) af en ny undtagelse i den kritiske sætlås (`SC-009`) og præcedens `bag.set_code → order.set_code → ALL`. |
+| `T075` | `[P] [US1][US2][US4][US6]` Integrationstests for `order_items`, pose med `order_item_id`/`set_code`, `ENERGY`, `original_owner`, korthistorik og `GET /users` | Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Bred spec-first suite på tværs af 4 historier inkl. `401`/`403`/`404`-grænser; forkerte JSON-nøgler her låser hele fasen fast. |
+| `T076` | `[US1][US2][US3]` Idempotent `order_items` + `inventory_bags.{order_item_id, set_code}`, multi-sæt katalog-seed (15–30 kort + 9 `ENERGY`), shopify-mock og `seed_demo.py` | Høj / Kritisk | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Blokerende DDL-ændring på en kørende database med uforanderligheds-triggere; skal være genkørbar (`IF NOT EXISTS`) og må ikke tilføje placering (`FR-005`). |
+| `T077` | `[P] [US1][US3]` Udvid stdlib-domænemodeller (`OrderItem`, `OwnershipLogDetail`, `BagDetail.original_owner`) og regler (`ENERGY`, `infer_line_set_code`) | Middel / Høj | `Gemini 4 Carbon` | `Medium` | `Claude Opus 5.5 (Medium)` | `Gemini 4 Carbon (High)` | Lille kodemængde, men `enforce_set_lock`-undtagelsen må ikke åbne en generel bypass af sætlåsen; kun stdlib i `domain/`. |
+| `T078` | `[US1][US2][US4][US6]` Repositories: `order_items` insert/read, per-pose `order_item_id`/`set_code`, `original_owner`-join, `get_card_history`, `list_users` | Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Rå parametriseret SQL i 3 repositories; `original_owner` skal afledes af `OwnershipLog` (`INIT`) og søgning skal være injection-sikker. |
+| `T079` | `[US1][US2][US3][US4][US6]` Services: `order_items` i sync, pose-auto-sætlås + `ENERGY`-pass-through, `get_card_history` og `list_users` | Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Ændrer den aktive pose-mutex og auto-sætlås fra Phase 6 (`T042`); regressionsrisiko på kerne-streamflowet. |
+| `T080` | `[US1][US2][US4][US6]` Pydantic-DTO'er, `GET /cards/{id}/history` + `GET /users` og sync af begge `swagger.json` | Middel / Middel–Høj | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Velafgrænset DTO-/route-arbejde, men `test_openapi_sync.py` (`T071`) kræver 1:1-paritet i både `contracts/` og `spec/`. |
+| `T081` | `[P] [US3]` Valgfri lokal MJPEG preview-server (`--preview-port 8090`, `/stream.mjpg`, `/status`) + unit-tests | Middel / Middel–Høj | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Isoleret til `scanner_adapter/` (AGPL-3.0-grænse); kræver tråd-sikker frame-deling, localhost-binding og stram CORS. |
+| `T082` | `[P] [US3]` Trin-for-trin Windows/host-webcam guide i `manual_test_guide.md` og `scanner_adapter/README.md` | Lav / Lav | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Ren dokumentation af venv, `opencv-python`, `collectorvision`, `rapidocr-onnxruntime` og CLI-flag mod Docker-stakken. |
+| `T083` | `[US2]` Blød custom-pose-advarsel ved `bags >= pack_count` | Lav / Lav | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Lille modal/bekræftelse i eksisterende UI uden nye endpoints; må ikke blokere ekstra poser hårdt. |
+| `T084` | `[US3]` Omlæg Streamer-UI til **"Start stream"**-workflow med ordrekø, pakker, auto-pose, kort-grid, Energy-bar, MJPEG-panel og **"Luk pose"** | Høj / Høj | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | `Orchestrator → Gemini 4 Carbon (High)` | Største UI-ændring i projektet: stateful flertrins-flow i vanilla JS oven på de nye endpoints, med offline-fallback for kamera. |
+| `T085` | `[US4]` Lager-søgning: auto-load **"Alle poser"**/**"Alle kort"**, `original_owner` i posehoved og ejerskabshistorik-modal | Middel / Middel | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Standard UI mod nye endpoints; kræver korrekt `401`/`403`-håndtering og genbrug af eksisterende modal-mønster. |
+| `T086` | `[US6]` Redesign **"Håndtér kundekort"** med typevælger (`Forsendelse`/`Donation`/`Frigiv låst kort`), søgbar kundevælger og dynamisk pose/kort-vælger | Middel–Høj / Middel–Høj | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | `Gemini 4 Carbon (Medium)` | Fjerner al manuel UUID-indtastning; skal kun tilbyde kort/poser kunden reelt ejer og som er berettigede til handlingen. |
+| `T087` | `[US6]` Plukliste som centreret popup-modal (Zebra-modal-mønster) med tracking og bekræft `SHIPPED` | Lav–Middel / Middel | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | `Gemini 4 Neon (High)` | Primært flytning af eksisterende plukliste-markup; reglen om delt ejerskab (*"Tag hele pose #ID"*) skal bevares uændret. |
+| `T088` | Fuld regression & kontraktverifikation (`docker compose`, `pytest -v`, `test_openapi_sync.py`, AST-lag, AGPL, `node --check`, seed-walkthrough) | Høj / Kritisk | `Orchestrator → Gemini 4 Carbon` | `High` | `Orchestrator → Claude Opus 5.5 (High)` | `Orchestrator → Claude Opus 5.5 (High)` | Tværgående 5-container-validering efter schema-migrering og stor UI-omlægning; fallback til Opus 5.5 ved lange terminal-loops. |
+
+---
+
 ## 2. Implementeringsplan pr. Phase (Prompt-for-Prompt Køreplan uden kompromis)
 
-Nedenstående plan viser den anbefalede rækkefølge af prompts under `/speckit.implement`, så **73 tasks komprimeres til 54 fokuserede prompts** (ca. 26 % færre sessioner og markant lavere gentagen kontekstindlæsning) **uden at gå på kompromis med**:
+Nedenstående plan viser den anbefalede rækkefølge af prompts under `/speckit.implement`, så **73 tasks komprimeres til 54 fokuserede prompts** (Phase 13 tilføjer `T074`–`T088` → **13 prompts**, i alt **88 tasks → 67 prompts**) (ca. 26 % færre sessioner og markant lavere gentagen kontekstindlæsning) **uden at gå på kompromis med**:
 - **Princip IX (Red-Green TDD)**: Spec-first tests køres **altid** i egne prompts og bekræftes fejlende (rød `pytest`) + reviewes, *før* implementerings-prompten startes.
 - **Tunge `Carbon · High` / `Opus 5.5 · High`-kerneopgaver**: Kritiske DDL-, ACID- og CV/OCR-tasks køres enkeltvis med fuldt kontekstfokus (start ny chat eller kør `/compact` før tunge faser).
 
@@ -340,10 +366,32 @@ Nedenstående plan viser den anbefalede rækkefølge af prompts under `/speckit.
 | `P12.2` | `T072` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Dokumentation | `README.md` med 3-lags arkitektur, `.env`, `docker compose`, `pg_dump` backup/restore og `scanner_adapter`. |
 | `P12.3` | `T073` | `Orchestrator → Gemini 4 Carbon` | `High` | `Orchestrator → Claude Opus 5.5 (High)` | E2E-validering | Fuld `quickstart.md`-kørsel (`docker compose up --build -d`, `pytest -v`, 3-lags `grep`, secret-scan, genstart + opdatering af `eksamensarbejde/team/prompt_log.md`). |
 
+---
+
+### Phase 13 — Product Walkthrough Refinements (`13 prompts` i stedet for 15)
+*Tip: Start en frisk chat-session (eller kør `/compact`) før `P13.3`, og igen før `P13.10`. Frontend-prompts (`P13.9`–`P13.12`) rører alle `index.html`, `styles.css` og `app.js` og skal derfor køres **sekventielt**.*
+
+| Prompt | Tasks i samme prompt | Model | Thinking Effort | Claude-alternativ (Model + Effort) | Type / Formål | Hvorfor det er sikkert & Gate før næste prompt |
+|---|---|---|---|---|---|---|
+| `P13.1` | `T074` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Spec-first Unit Test | Låser `ENERGY`-undtagelsen, `parse_order_line_items` og præcedensen `bag.set_code → order.set_code → ALL`. **Red-gate:** Bekræft rød `pytest` + review. |
+| `P13.2` | `T075` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Spec-first Integration Test | Dækker `order_items`, pose med `order_item_id`/`set_code`, `ENERGY` under sætlås, `original_owner`, korthistorik og `GET /users` (`401`/`403`/`404`). **Red-gate:** Rød `pytest` + review af JSON-nøgler mod den planlagte kontraktudvidelse. |
+| `P13.3` | `T076` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Kerne-DDL & Seed (Enkeltvis) | Idempotent `order_items` + nye posekolonner, multi-sæt katalog og 9 `ENERGY`-kort, spejlet i `shopify_mock` og `seed_demo.py`. **Gate:** `docker compose up --build -d` 2× i træk uden fejl + alle eksisterende tests grønne. |
+| `P13.4` | `T077` | `Gemini 4 Carbon` | `Medium` | `Claude Opus 5.5 (Medium)` | Domæne (stdlib) | `OrderItem`, `OwnershipLogDetail`, `BagDetail.original_owner`, `ENERGY` i `enforce_set_lock` og `infer_line_set_code`. **Gate:** `T074` grøn + AST-lagtest grøn. |
+| `P13.5` | `T078` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Kerne-SQL (Enkeltvis) | `order_bag_repo.py`, `catalog_card_repo.py` og `user_repo.py` i rå parametriseret SQL. |
+| `P13.6` | `T079` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Kerne-Service (Enkeltvis) | Pose-auto-sætlås + `ENERGY`-pass-through i `bag_stream_service.py` uden regression på pose-mutex (`T042`). **Gate:** Alle Phase 6-tests (`T036`/`T037`) fortsat grønne. |
+| `P13.7` | `T080` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | DTO'er, Routes & Kontrakt | Nye DTO'er + `GET /cards/{id}/history` og `GET /users`, sync af `contracts/swagger.json` **og** `spec/swagger.json`. **Green-gate:** `T074`, `T075` og `test_openapi_sync.py` grønne. |
+| `P13.8` | `T081`, `T082` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Scanner-preview + Guide (`[P]`) | Samme mappe/emne (`scanner_adapter/`): MJPEG-server og host-guiden beskriver samme CLI-flag. Kan køres parallelt med `P13.3`–`P13.7`. **Gate:** `grep` viser 0 `scanner_adapter`-imports i `backend/`. |
+| `P13.9` | `T083`, `T087` | `Gemini 4 Neon` | `Medium` | `Claude Sonnet 5.5 (Medium)` | Små UI-modaler | To isolerede modaler uden nye endpoints. **Gate:** `node --check frontend/public/app.js` + manuel test af plukliste med delt ejerskab. |
+| `P13.10` | `T084` | `Gemini 4 Carbon` | `High` | `Claude Opus 5.5 (High)` | Stream-UI (Enkeltvis) | **"Start stream"**-flow: ordrekø → pakker → auto-pose + Zebra-label → kort-grid + Energy-bar + MJPEG-panel (offline-fallback) → **"Luk pose"** → næste ordre. Kræver `P13.7` + `P13.8`. |
+| `P13.11` | `T085` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Lager-UI | **"Alle poser"**/**"Alle kort"**, `original_owner` og ejerskabshistorik-modal. |
+| `P13.12` | `T086` | `Gemini 4 Neon` | `High` | `Claude Sonnet 5.5 (High)` | Anmodnings-UI | **"Håndtér kundekort"** med søgbar kundevælger (`GET /users`) og dynamisk pose/kort-vælger — 0 manuel UUID-indtastning. |
+| `P13.13` | `T088` | `Orchestrator → Gemini 4 Carbon` | `High` | `Orchestrator → Claude Opus 5.5 (High)` | E2E-validering | Fuld regression, kontrakt-, AST-, AGPL- og `node --check`-tjek + `docker compose run --rm --build seed`-walkthrough og opdatering af `eksamensarbejde/team/prompt_log.md`. |
+
 ### Regler for hvad der IKKE bør samkøres i samme prompt
 
-1. **Bland aldrig spec-first tests og implementering i ét prompt:** Jf. `constitution.md` Princip IX og `tasks.md` skal test-prompts (`P3.1`–`P3.2`, `P4.1`, `P5.1`, `P6.1`–`P6.2`, `P7.1`, `P8.1`, `P9.1`–`P9.2`, `P10.1`, `P11.1`) køres og bekræftes røde, *før* implementerings-prompten køres.
-2. **Samkør ikke tunge `Carbon · High` / `Opus 5.5 · High`-kerneopgaver:** `T007`, `T041`, `T042`, `T044`, `T059`, `T068` og `T069` bør alle køres enkeltvis med friskt kontekstvindue (brug evt. `/compact` før start), så ingen rækkelåsning, trigger eller grænsetilfælde overses.
+1. **Bland aldrig spec-first tests og implementering i ét prompt:** Jf. `constitution.md` Princip IX og `tasks.md` skal test-prompts (`P3.1`–`P3.2`, `P4.1`, `P5.1`, `P6.1`–`P6.2`, `P7.1`, `P8.1`, `P9.1`–`P9.2`, `P10.1`, `P11.1`, `P13.1`–`P13.2`) køres og bekræftes røde, *før* implementerings-prompten køres.
+2. **Samkør ikke tunge `Carbon · High` / `Opus 5.5 · High`-kerneopgaver:** `T007`, `T041`, `T042`, `T044`, `T059`, `T068`, `T069`, `T076`, `T078`, `T079` og `T084` bør alle køres enkeltvis med friskt kontekstvindue (brug evt. `/compact` før start), så ingen rækkelåsning, trigger eller grænsetilfælde overses.
+3. **Kør aldrig frontend-tasks parallelt i Phase 13:** `T083`–`T087` ændrer alle de samme tre filer (`index.html`, `styles.css`, `app.js`); parallelle agenter vil give merge-konflikter i den samme JavaScript-tilstand.
 
 ---
 
@@ -389,10 +437,20 @@ Nedenstående punkter udpeger de tasks, hvor projektgruppen bør foretage aktivt
      - Afprøv browserens print-preview på Zebra-modalen (`T035`) for at sikre, at `50.8mm × 38.1mm` `@page`-layoutet holder sig på én label og ikke skubber OBS-vinduet.
      - Husk ved afslutningen af `/speckit.implement` (`T073`) at opdatere `eksamensarbejde/team/prompt_log.md` jf. `constitution.md` (`v1.1.0`) med nøgleprompts, kritisk verificerede AI-forslag og metodekobling til rapporten.
 
+8. **Phase 13: Idempotent migrering, `ENERGY`-undtagelse, nye læse-endpoints og lokal preview-server (`T074`–`T088`)**
+   - **Risiko:** En ikke-genkørbar migrering der fejler på eksisterende databaser, en sætlås-undtagelse der i praksis åbner for kryds-sæt-fejl, eksponering af kundedata via den nye brugerliste, eller en preview-server der er tilgængelig uden for maskinen.
+   - **Review-fokus:**
+     - **Migrering (`T076`):** Kun `CREATE TABLE IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS`; ingen ændring af eksisterende triggere eller kolonner. `inventory_bags.set_code` er en sætmarkør — **ikke** en placering (`FR-005`). Bekræft at test-reset i `conftest.py` også tømmer `order_items` (`TRUNCATE ... RESTART IDENTITY CASCADE`), og at seed-data fortsat er syntetiske (Princip VI).
+     - **Sætlås (`T074`, `T077`, `T079`):** Undtagelsen skal kun gælde kort fra sættet `ENERGY`; alle andre kryds-sæt-registreringer skal fortsat give `409 Conflict` (`SC-009`). Præcedensen `bag.set_code → order.set_code → ALL` skal være identisk i backend og `scanner_adapter/`.
+     - **`original_owner` (`T078`):** Skal udledes af første `OwnershipLog`-post (`INIT`) og ikke gemmes som en ny, muterbar kolonne.
+     - **Nye endpoints (`T075`, `T080`):** `GET /api/v1/users` er `ADMIN`-only (`403` for `CUSTOMER`) og returnerer kun anonymiserede navne (`SC-006`). `GET /api/v1/cards/{unik_kort_id}/history` skal evaluere adgang (`401`/`403`) *før* `404`, som i `T066`.
+     - **MJPEG-preview (`T081`):** Bind til `127.0.0.1`, begræns CORS til localhost, og hold al kode i `scanner_adapter/` (0 imports i `backend/`, AGPL-3.0-grænse). `T081` *tilføjer* tests i `test_phase13_walkthrough_rules.py` — de eksisterende `T074`-assertions må ikke ændres (Princip IX).
+     - **UI (`T084`, `T086`, `T087`):** *"Frigiv låst kort"* skal bruge et endpoint der allerede findes i `contracts/swagger.json` — tilføj ikke uspecificerede endpoints uden at opdatere spec og kontrakt. Pluklistens regel om delt ejerskab (advarsel 6) skal virke uændret i den nye modal.
+
 
 ---
 
-## 4. Implementering med `/swarm` (fra Phase 6 til Phase 12)
+## 4. Implementering med `/swarm` (fra Phase 6 til Phase 13)
 
 *Status: **Phase 1–5 (`T001`–`T035`) er allerede implementeret.** Nedenstående oversigt viser, hvordan resten af MVP'en (`T036`–`T073`) effektivt kan afvikles med 4 målrettede `/swarm`-kørsler — inkl. præcis hvilke tasks der **skal** være færdige og bekræftet røde (jf. Princip IX), før hver swarm startes.*
 
@@ -404,8 +462,9 @@ Nedenstående punkter udpeger de tasks, hvor projektgruppen bør foretage aktivt
 | **Swarm 2** | **Phase 7 (`US4`) + Phase 8 (`US5`) + Phase 9 (`US6`)**<br/>Søgning, overblik & forsendelse/plukliste (`T047`–`T050`, `T052`–`T055`, `T058`–`T062`) | • **Swarm 1** (Phase 6) grøn<br/>• **`T046`** + **`T051`** (`Neon · High` / `Sonnet 5.5 High`)<br/>• **`T056`** (`Carbon · High` / `Opus 5.5 High`)<br/>• **`T057`** (`Carbon · High` / `Opus 5.5 High`)<br/>• *Gate:* Rød `pytest` + review af plukliste- og `EMPTY`-assertions | 1. `us4-us5-search-overview` (`workspace="share"` · `Gemini 4 Neon` / `Sonnet 5.5`): `T047`–`T050` + `T052`–`T055` *(samlet i én worker så `catalog_card_repo.py` og `search_overview_service.py` ikke konflikter)*<br/>2. `us6-fulfillment` (`workspace="share"` · `Gemini 4 Carbon` / `Opus 5.5`): `T058`–`T062` (`rules.py`, `shipment_repo.py`, `fulfillment_trade_service.py`, `routes/requests_trades.py`, `routes/shipments.py`, `frontend/`) | Koordinator fletter **`main.py`** (router-mounts) og **`frontend/public/`** (`index.html`, `styles.css`, `app.js`).<br/>**Gate:** Alle P1-tests (`US1`–`US6` + `US9`) grønne. |
 | **Swarm 3** | **Phase 10 (`US7`) + Phase 11 (`US8`)**<br/>Kundeportefølje & digitalt bytte/buyback (`T064`–`T066`, `T068`–`T070`) | • **Swarm 2** (Phase 9 / `SHIPPED` & `LOCKED_IN_TRADE`) grøn<br/>• **`T063`** (`Neon · High` / `Sonnet 5.5 High`)<br/>• **`T067`** (`Carbon · High` / `Opus 5.5 High`)<br/>• *Gate:* Rød `pytest` + review af ACID-rollback-test (`T067`) | 1. `us7-portfolio` (`workspace="share"` · `Gemini 4 Neon` / `Sonnet 5.5`): `T064`–`T066` (`catalog_card_repo.py`, `search_overview_service.py`, `routes/users.py`)<br/>2. `us8-trades` (`workspace="share"` · `Gemini 4 Carbon` / `Opus 5.5`): `T068`–`T070` (`shipment_repo.py`, `fulfillment_trade_service.py`, `routes/requests_trades.py`) | Kun 1 linje i **`main.py`** (mount af `users.py`).<br/>**Gate:** Alle P2-tests (`US7` + `US8`) grønne. |
 | **Swarm 4** | **Phase 12 (`T071`, `T072` + Audit)**<br/>OpenAPI-kontrakt, driftsdocs & uafhængig review før `T073` | • **Swarm 3** (Phase 10–11) grøn | 1. `contract-test` (`workspace="share"` · `Gemini 4 Carbon` / `Opus 5.5`): `T071` (`backend/tests/contract/test_openapi_sync.py`)<br/>2. `docs` (`workspace="share"` · `Gemini 4 Neon` / `Sonnet 5.5`): `T072` (`README.md` + `pg_dump` backup/restore)<br/>3. `security-acid-auditor` (`workspace="inherit"` · read-only · `Gemini 4 Carbon` / `Opus 5.5`): Auditerer de 7 advarselspunkter i Del 3 | **0 overlappende filer**.<br/>**Gate:** Land `T071` + `T072`, ret evt. audit-fund, og kør derefter **`T073`** enkeltvis. |
+| **Swarm 5** | **Phase 13 (Backend, Scanner & små UI-modaler)**<br/>`T077`–`T083`, `T087` | • **Phase 12** (`T071`–`T073`) grøn<br/>• **`T074`** + **`T075`** (`Carbon · High` / `Opus 5.5 High`)<br/>• **`T076`** kørt enkeltvis (blokerende DDL)<br/>• *Gate:* Rød `pytest` på `T074`/`T075` + review | 1. `backend-walkthrough` (`workspace="share"` · `Gemini 4 Carbon` / `Opus 5.5`): `T077`–`T080` sekventielt (`domain/`, `persistence/repositories/`, `application/`, `presentation/`, begge `swagger.json`)<br/>2. `scanner-preview` (`workspace="share"` · `Gemini 4 Neon` / `Sonnet 5.5`): `T081`–`T082` (`scanner_adapter/`, `manual_test_guide.md`)<br/>3. `frontend-modals` (`workspace="share"` · `Gemini 4 Neon` / `Sonnet 5.5`): `T083` + `T087` (`frontend/public/`, ingen nye endpoints) | **1 delt fil:** `test_phase13_walkthrough_rules.py` (`T074` + `T081` tilføjer tests — koordinator fletter, ændrer ikke assertions).<br/>**Gate:** `T074`, `T075`, `test_openapi_sync.py` og AST-lagtest grønne. Kør derefter `T084` → `T085` → `T086` **sekventielt** og til sidst `T088`. |
 
-### B. Klar-til-brug `/swarm`-prompts (Phase 6–12)
+### B. Klar-til-brug `/swarm`-prompts (Phase 6–13)
 
 1. **Swarm 1 (Phase 6 / US3 — efter `T036` og `T037` er bekræftet røde):**
    ```text
@@ -443,3 +502,17 @@ Nedenstående punkter udpeger de tasks, hvor projektgruppen bør foretage aktivt
 
 5. **Afslutning efter Swarm 4 (`T073` — enkeltvis, ikke swarm):**
    - Kør `T073` på `Orchestrator → Gemini 4 Carbon (High)` *(Claude: `Orchestrator → Claude Opus 5.5 High`)* for fuld `quickstart.md`-validering (`docker compose up --build -d`, `pytest -v`, 3-lags `grep`, secret-scan, genstart-persistens) samt opdatering af `eksamensarbejde/team/prompt_log.md`.
+
+6. **Swarm 5 (Phase 13 — efter `T074` og `T075` er bekræftet røde og `T076` er kørt enkeltvis):**
+   ```text
+   /swarm Implementér Phase 13 backend, scanner og små UI-modaler fra specs/001-digital-card-vault/tasks.md parallelt med workspace="share":
+   1. Worker "backend-walkthrough" (Gemini 4 Carbon): Implementér T077–T080 sekventielt (OrderItem/OwnershipLogDetail/original_owner og ENERGY-undtagelse i domain/, order_items + original_owner-join fra OwnershipLog INIT + get_card_history + list_users i repositories, bag.set_code → order.set_code → ALL i bag_stream_service.py, DTO'er og GET /api/v1/cards/{unik_kort_id}/history + ADMIN-only GET /api/v1/users, og sync af både contracts/swagger.json og spec/swagger.json).
+   2. Worker "scanner-preview" (Gemini 4 Neon): Implementér T081–T082 i scanner_adapter/ (MJPEG-server på 127.0.0.1 med --preview-port 8090, /stream.mjpg og /status med localhost-CORS, 0 imports i backend/) samt host-webcam guiden i manual_test_guide.md og scanner_adapter/README.md.
+   3. Worker "frontend-modals" (Gemini 4 Neon): Implementér T083 (blød custom-pose-advarsel) og T087 (plukliste som popup-modal med uændret delt-ejerskabsregel) i frontend/public/.
+   Regler: Ændr aldrig eksisterende tests eller assertions (Princip IX). Koordinator fletter tilføjede tests i test_phase13_walkthrough_rules.py, kører fuld pytest, test_openapi_sync.py, AST lag-importtest og node --check frontend/public/app.js.
+   ```
+
+7. **Afslutning efter Swarm 5 (`T084` → `T085` → `T086` → `T088` — sekventielt, ikke swarm):**
+   - Kør `T084` på `Gemini 4 Carbon (High)` *(Claude: `Opus 5.5 High`)* i en frisk session — den største UI-ændring og afhængig af både `T080` og `T081`.
+   - Kør `T085` og `T086` hver for sig på `Gemini 4 Neon (High)` *(Claude: `Sonnet 5.5 High`)*; de rører de samme tre frontend-filer som `T084`.
+   - Kør `T088` på `Orchestrator → Gemini 4 Carbon (High)` *(Claude: `Orchestrator → Claude Opus 5.5 High`)* for fuld regression, kontrakt-, AST-, AGPL- og seed-walkthrough-verifikation samt opdatering af `eksamensarbejde/team/prompt_log.md`.
