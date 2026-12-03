@@ -259,6 +259,42 @@
 
 ---
 
+## Phase 13: Product Walkthrough Refinements (`US1`–`US9` UX, Multi-Set Orders, Energy Cards & Live Preview)
+
+**Purpose**: Implementere samtlige forbedringer og afklaringer (`D1`–`D4`) fra den manuelle produktgennemgang (2026-12-03): fler-sæts ordrelinjer (`order_items`) og sæt pr. pose, basis-energikort og udvidet billedkatalog, forenklet *"Start stream"*-workflow med kort-grid og MJPEG live kamera-preview, blød custom-pose-advarsel, default pose-/kortoversigt + original ejer + korthistorik-modal, redesignet anmodnings-UI med søgbar kundevælger og `"Frigiv låst kort"` samt plukliste som popup-modal.
+
+### Tests for Phase 13 (Spec-First — skriv FØR implementering, ændr aldrig eksisterende tests)
+
+- [ ] T074 [P] [US3] Write unit tests for `ENERGY` set-lock exemption (`enforce_set_lock("ENERGY", "sv3pt5")` allowed), per-line set inference (`parse_order_line_items`), and per-bag `resolve_active_set_code` precedence (`bag.set_code` → `order.set_code` → `ALL`) in `backend/tests/unit/test_phase13_walkthrough_rules.py`
+- [ ] T075 [P] [US1][US2][US4][US6] Write integration tests for `order_items` persistence on mixed-set orders, `POST /api/v1/bags` with `order_item_id`/`set_code` (and custom extra bag support), `ENERGY` card registration under active set lock, `original_owner` in `GET /api/v1/bags/{inventar_id}`, `GET /api/v1/cards/{unik_kort_id}/history` (ordered `OwnershipLog` + `401`/`403`/`404`), and `GET /api/v1/users` (`ADMIN`-only searchable customer list + `403` for `CUSTOMER`) in `backend/tests/integration/test_phase13_walkthrough_api.py`
+
+### Backend & Data Model Implementation
+
+- [ ] T076 [US1][US2][US3] Add idempotent `order_items` table and `inventory_bags.{order_item_id, set_code}` columns (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`) plus expanded multi-set `card_catalog` seed (15–30 cards with `images.pokemontcg.io` URLs across `sv3pt5`, `sv7`, `sv8`, `sv6`, `sv4pt5` + 9 basic `ENERGY` cards) in `backend/src/vault/persistence/schema.sql`, and mirror rich multi-set orders/packs in `services/shopify_mock/app.py` and `backend/src/vault/persistence/seed_demo.py`
+- [ ] T077 [P] [US1][US3] Extend pure-stdlib domain models (`OrderItem`, `OwnershipLogDetail`, `InventoryBag.{order_item_id, set_code}`, `BagDetail.original_owner`) and rules (`ENERGY` exemption in `enforce_set_lock`, per-line `infer_line_set_code`) in `backend/src/vault/domain/models.py` and `backend/src/vault/domain/rules.py`
+- [ ] T078 [US1][US2][US4][US6] Update persistence repositories (`order_bag_repo.py` for `order_items` insert/read, per-bag `order_item_id`/`set_code`, and `original_owner` join on `get_bag_detail`; `catalog_card_repo.py` for `get_card_history`; `user_repo.py` for `list_users` with search/role filter) in `backend/src/vault/persistence/repositories/`
+- [ ] T079 [US1][US2][US3][US4][US6] Wire new use-cases in application services (`order_sync_service.py` storing `order_items`, `bag_stream_service.py` supporting `order_item_id`/`set_code` and `bag.set_code` auto-lock + `ENERGY` pass-through, `search_overview_service.py` exposing `get_card_history` and `list_users`) in `backend/src/vault/application/`
+- [ ] T080 [US1][US2][US4][US6] Update Pydantic DTOs (`OrderItemSummary`, `OrderResponse.items`, `BagCreateRequest.{order_item_id, set_code}`, `BagDetailResponse.original_owner`, `OwnershipLogItem`, `CardHistoryResponse`) and mount `GET /api/v1/cards/{unik_kort_id}/history` + `GET /api/v1/users` in `backend/src/vault/presentation/schemas.py` and `backend/src/vault/presentation/routes/{orders,bags,cards,users}.py`, then sync `specs/001-digital-card-vault/contracts/swagger.json` and `spec/swagger.json`
+
+### Local Scanner Live Preview & Host Guide (`US4` / D3)
+
+- [ ] T081 [P] [US3] Add optional local MJPEG preview HTTP server (`--preview-port 8090` serving `/stream.mjpg` with card-box/streak status overlay and `/status` JSON with localhost CORS) in `scanner_adapter/collectorvision_adapter.py` (maintaining 0 scanner imports in `backend/` and AGPL-3.0 isolation) + unit tests for preview framing/state in `backend/tests/unit/test_phase13_walkthrough_rules.py`
+- [ ] T082 [P] [US3] Add step-by-step local Windows/host webcam setup guide (Python venv, `opencv-python`, `collectorvision`, `rapidocr-onnxruntime`, `--camera 0 --preview-port 8090` against Docker PackMedOs) in `manual_test_guide.md` and `scanner_adapter/README.md`
+
+### Frontend UX Rework (`US2`, `US3`, `US4`, `US6`, `US8`, `US9`)
+
+- [ ] T083 [US2] Add soft custom-bag warning modal/confirmation when creating a bag on an order that already has `bags >= pack_count` in `frontend/public/index.html` and `frontend/public/app.js`
+- [ ] T084 [US3] Rework Streamer UI into the simplified **"Start stream"** workflow: order queue with pack progress → dedicated Live Stream view → select order → view sets/packs → click pack to auto-create & activate bag (with 1-click Zebra label) → visual card grid with card images for the active set + dedicated Energy cards bar + live MJPEG camera preview panel (with offline fallback) → **"Luk pose"** → remaining packs → next order in `frontend/public/index.html`, `frontend/public/styles.css`, and `frontend/public/app.js`
+- [ ] T085 [US4] Upgrade Warehouse Search view (`Lager`): auto-load browsable **"Alle poser"** / **"Alle kort"** overview tabs on entry, display `original_owner` alongside `OriginalOrderID` in the bag header, and open an **Ownership History popup modal** (`GET /api/v1/cards/{unik_kort_id}/history`) when clicking any unique card in `frontend/public/index.html`, `frontend/public/styles.css`, and `frontend/public/app.js`
+- [ ] T086 [US6] Redesign Warehouse Request UI under a single clear header (`"Håndtér kundekort"`) with unified type selector (`Forsendelse`, `Donation`, `Frigiv låst kort`), searchable customer dropdown (`GET /api/v1/users`), and dynamic bag/card picker populated from the selected customer's eligible bags/cards (zero manual UUID input) in `frontend/public/index.html`, `frontend/public/styles.css`, and `frontend/public/app.js`
+- [ ] T087 [US6] Convert the Shipment Picklist from an inline bottom block into a centered **popup modal** (matching the Zebra label modal pattern, with `"Tag hele pose #ID"` / itemized card images, tracking input, and confirm `SHIPPED` action) in `frontend/public/index.html`, `frontend/public/styles.css`, and `frontend/public/app.js`
+
+### Phase 13 Verification
+
+- [ ] T088 Run full regression & contract verification (`docker compose up --build -d`, `docker compose exec backend pytest -v`, `test_openapi_sync.py`, 3-layer AST import check, AGPL boundary check, `node --check frontend/public/app.js`, and `docker compose run --rm --build seed` walkthrough check)
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
