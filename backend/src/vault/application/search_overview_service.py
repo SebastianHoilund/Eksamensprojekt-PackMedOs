@@ -1,15 +1,25 @@
-"""Read-only lookups over bags and cards: customer portfolio (US7) and bag/card
-search (US4); the vault overview and settings (US5) are added here by their own tasks.
+"""Lookups over bags and cards — customer portfolio (US7), bag/card search (US4),
+the graph-free vault overview (US5) — and the persisted vault thresholds (US5).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from decimal import Decimal
 from typing import Any, Protocol
 
-from vault.domain.errors import NotFoundError
-from vault.domain.models import BagDetail, BagStatus, CardStatus, CardWithDetails, UserPortfolio
+from vault.domain.errors import NotFoundError, ValidationError
+from vault.domain.models import (
+    BagDetail,
+    BagStatus,
+    CardStatus,
+    CardWithDetails,
+    SystemSettings,
+    UserPortfolio,
+    VaultOverview,
+)
+from vault.domain.rules import validate_aging_days, validate_bulk_threshold
 
 
 class CardSearchStore(Protocol):
@@ -25,6 +35,20 @@ class CardSearchStore(Protocol):
         card_status: CardStatus | None = None,
         donated: bool | None = None,
     ) -> list[CardWithDetails]: ...
+
+    def get_vault_overview_metrics(self, conn: Any, *, older_than_days: int) -> VaultOverview: ...
+
+
+class SettingsStore(Protocol):
+    def get_settings(self, conn: Any, *, for_update: bool = False) -> SystemSettings: ...
+
+    def update_settings(
+        self,
+        conn: Any,
+        *,
+        bulk_threshold_dkk: Decimal | None = None,
+        vault_aging_days: int | None = None,
+    ) -> SystemSettings: ...
 
 
 class BagDetailStore(Protocol):
@@ -48,9 +72,11 @@ class SearchOverviewService:
         transaction: TransactionFactory,
         *,
         bags: BagDetailStore,
+        settings: SettingsStore,
     ) -> None:
         self._cards = cards
         self._bags = bags
+        self._settings = settings
         self._transaction = transaction
 
     def get_user_portfolio(self, user_id: int) -> UserPortfolio:
@@ -107,4 +133,47 @@ class SearchOverviewService:
                 bag_status=bag_status,
                 card_status=card_status,
                 donated=donated,
+            )
+
+    # -- US5: vault overview & persisted thresholds ------------------------------
+
+    def get_vault_overview(self, *, older_than_days: int | None = None) -> VaultOverview:
+        """Key figures plus ``IN_VAULT`` cards older than the aging threshold (FR-013).
+
+        ``older_than_days`` overrides the persisted ``vault_aging_days`` for this
+        view only; the stored default is never changed here.
+        """
+        if older_than_days is not None:
+            validate_aging_days(older_than_days)
+        with self._transaction() as conn:
+            days = (
+                older_than_days
+                if older_than_days is not None
+                else self._settings.get_settings(conn).vault_aging_days
+            )
+            return self._cards.get_vault_overview_metrics(conn, older_than_days=days)
+
+    def get_settings(self) -> SystemSettings:
+        with self._transaction() as conn:
+            return self._settings.get_settings(conn)
+
+    def update_settings(
+        self,
+        *,
+        bulk_threshold_dkk: Decimal | None = None,
+        vault_aging_days: int | None = None,
+    ) -> SystemSettings:
+        """Persist new global thresholds (FR-013); omitted fields keep their value.
+
+        Raises ``ValidationError`` if neither field is given or a value is out of range.
+        """
+        if bulk_threshold_dkk is None and vault_aging_days is None:
+            raise ValidationError("Provide bulk_threshold_dkk and/or vault_aging_days")
+        threshold = (
+            validate_bulk_threshold(bulk_threshold_dkk) if bulk_threshold_dkk is not None else None
+        )
+        days = validate_aging_days(vault_aging_days) if vault_aging_days is not None else None
+        with self._transaction() as conn:
+            return self._settings.update_settings(
+                conn, bulk_threshold_dkk=threshold, vault_aging_days=days
             )

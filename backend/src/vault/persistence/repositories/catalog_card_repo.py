@@ -33,6 +33,7 @@ from vault.domain.models import (
     User,
     UserPortfolio,
     UserRole,
+    VaultOverview,
 )
 from vault.domain.ports import CardPricingPort
 from vault.domain.rules import (
@@ -463,6 +464,54 @@ class CatalogCardRepository:
             item = _to_card_with_details(row, user)
             (in_vault if item.card.status is CardStatus.IN_VAULT else history).append(item)
         return UserPortfolio(user, tuple(in_vault), tuple(history))
+
+    def get_vault_overview_metrics(
+        self, conn: psycopg.Connection, *, older_than_days: int
+    ) -> VaultOverview:
+        """Key figures and aged cards for the vault overview (FR-013).
+
+        Only ``IN_VAULT`` cards in ``ACTIVE`` bags count; ``EMPTY`` bags are always
+        left out. ``active_bags_count`` is the number of ``ACTIVE`` bags holding such
+        cards and ``affected_customers_count`` the number of distinct ``CUSTOMER``
+        owners (system accounts are not customers). ``aging_cards`` are the cards
+        registered more than ``older_than_days`` days ago, oldest first.
+        """
+        if (
+            isinstance(older_than_days, bool)
+            or not isinstance(older_than_days, int)
+            or older_than_days < 0
+        ):
+            raise ValidationError("older_than_days must be a non-negative integer")
+
+        in_vault_filter = "c.status = 'IN_VAULT' AND b.status = 'ACTIVE'"
+        counts = conn.execute(
+            f"""
+            SELECT COUNT(*) AS total_in_vault_cards,
+                   COUNT(DISTINCT c.inventar_id) AS active_bags_count,
+                   COUNT(DISTINCT c.current_owner_id)
+                       FILTER (WHERE u.role = 'CUSTOMER') AS affected_customers_count
+            FROM card_items c
+            JOIN inventory_bags b ON b.inventar_id = c.inventar_id
+            JOIN users u ON u.user_id = c.current_owner_id
+            WHERE {in_vault_filter}
+            """
+        ).fetchone()
+        rows = conn.execute(
+            f"{_CARD_SEARCH_SELECT} "
+            f"WHERE {in_vault_filter} "
+            "AND c.created_at < NOW() - make_interval(days => %s) "
+            "ORDER BY c.created_at ASC, c.unik_kort_id ASC",
+            (older_than_days,),
+        ).fetchall()
+        return VaultOverview(
+            total_in_vault_cards=counts["total_in_vault_cards"],
+            active_bags_count=counts["active_bags_count"],
+            affected_customers_count=counts["affected_customers_count"],
+            older_than_days_threshold=older_than_days,
+            aging_cards=tuple(
+                _to_card_with_details(row, _owner_from_row(row)) for row in rows
+            ),
+        )
 
     def search_cards(
         self,

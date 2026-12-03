@@ -191,7 +191,10 @@ function showView(name) {
   } else {
     stopStreamPolling();
   }
-  if (name === "lager") loadShipments();
+  if (name === "lager") {
+    loadShipments();
+    loadSettings().then(() => loadVaultOverview());
+  }
 }
 
 // --- Orders (US1) --------------------------------------------------------------
@@ -1749,3 +1752,140 @@ async function submitCustomerSearch(event) {
 
 el("bag-search-form").addEventListener("submit", submitBagSearch);
 el("customer-search-form").addEventListener("submit", submitCustomerSearch);
+
+
+// --- Vault overview (graph-free) & persisted settings (US5) ------------------------
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+let currentSettings = null;
+
+function setOverviewBanner(message) {
+  const box = el("overview-banner");
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+function setSettingsMessage(error, ok) {
+  el("settings-error").textContent = error;
+  el("settings-error").hidden = !error;
+  el("settings-status").textContent = ok;
+  el("settings-status").hidden = !ok;
+}
+
+function renderVaultOverview(overview) {
+  el("stat-in-vault").textContent = String(overview.total_in_vault_cards);
+  el("stat-active-bags").textContent = String(overview.active_bags_count);
+  el("stat-customers").textContent = String(overview.affected_customers_count);
+
+  const days = overview.older_than_days_threshold;
+  const isDefault = currentSettings && el("aging-days").value === "";
+  el("aging-title").textContent =
+    `Kort på lager i mere end ${days} dage${isDefault ? " (standard)" : ""} · ${overview.aging_cards.length}`;
+
+  const now = Date.now();
+  el("aging-body").replaceChildren(
+    ...overview.aging_cards.map((item) => {
+      const created = new Date(item.created_at);
+      const row = document.createElement("tr");
+      const bagCell = document.createElement("td");
+      bagCell.append(
+        button(`#${item.inventar_id}`, () => {
+          el("bag-search-id").value = String(item.inventar_id);
+          lookupBag(item.inventar_id);
+          el("warehouse-search").scrollIntoView({ behavior: "smooth" });
+        }, "link"),
+      );
+      row.append(
+        bagCell,
+        textCell(`${item.card.name} · ${item.card.variant}`),
+        textCell(cardSetLabel(item.card)),
+        textCell(ownerLabel(item.owner)),
+        textCell(created.toLocaleDateString("da-DK")),
+        textCell(String(Math.floor((now - created.getTime()) / DAY_MS))),
+        hitCell(item.is_hit),
+      );
+      return row;
+    }),
+  );
+  el("aging-table").hidden = overview.aging_cards.length === 0;
+  el("aging-empty").hidden = overview.aging_cards.length > 0;
+}
+
+/** Days field: empty = use the persisted default; otherwise a whole number 0..36500. */
+function readAgingOverride() {
+  const raw = el("aging-days").value.trim();
+  if (raw === "") return { ok: true, value: null };
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0 || value > 36500) return { ok: false };
+  return { ok: true, value };
+}
+
+async function loadVaultOverview() {
+  const override = readAgingOverride();
+  if (!override.ok) {
+    setOverviewBanner("Antal dage skal være et helt tal mellem 0 og 36500.");
+    return;
+  }
+  setOverviewBanner("");
+  try {
+    renderVaultOverview(await api(`/vault/overview${queryString({ older_than_days: override.value })}`));
+  } catch (e) {
+    if (e.status !== 401) setOverviewBanner(e.message);
+  }
+}
+
+function renderSettings(settings) {
+  currentSettings = settings;
+  el("settings-bulk").value = Number(settings.bulk_threshold_dkk).toFixed(2);
+  el("settings-aging").value = String(settings.vault_aging_days);
+  el("aging-days").placeholder = `Standard: ${settings.vault_aging_days}`;
+}
+
+async function loadSettings() {
+  try {
+    renderSettings(await api("/settings"));
+  } catch (e) {
+    if (e.status !== 401) setSettingsMessage(e.message, "");
+  }
+}
+
+async function saveSettings(event) {
+  event.preventDefault();
+  setSettingsMessage("", "");
+  const bulk = Number(el("settings-bulk").value.replace(",", "."));
+  const aging = Number(el("settings-aging").value);
+  if (el("settings-bulk").value.trim() === "" || !Number.isFinite(bulk) || bulk < 0 || bulk > 99999999.99) {
+    setSettingsMessage("Bulk-grænsen skal være et tal fra 0 og op (DKK).", "");
+    return;
+  }
+  if (el("settings-aging").value.trim() === "" || !Number.isInteger(aging) || aging < 0 || aging > 36500) {
+    setSettingsMessage("Standard liggetid skal være et helt antal dage mellem 0 og 36500.", "");
+    return;
+  }
+  const saveBtn = el("settings-save");
+  saveBtn.disabled = true;
+  try {
+    const saved = await api("/settings", {
+      method: "PATCH",
+      body: JSON.stringify({ bulk_threshold_dkk: bulk, vault_aging_days: aging }),
+    });
+    renderSettings(saved);
+    setSettingsMessage("", "Indstillingerne er gemt.");
+    await loadVaultOverview();
+  } catch (e) {
+    if (e.status !== 401) setSettingsMessage(e.message, "");
+  } finally {
+    saveBtn.disabled = false;
+  }
+}
+
+el("aging-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  loadVaultOverview();
+});
+el("aging-reset").addEventListener("click", () => {
+  el("aging-days").value = "";
+  loadVaultOverview();
+});
+el("overview-refresh").addEventListener("click", loadVaultOverview);
+el("settings-form").addEventListener("submit", saveSettings);

@@ -299,6 +299,17 @@ class UserPortfolio:
 
 
 @dataclass(frozen=True)
+class VaultOverview:
+    """Graph-free vault overview (FR-013): ``IN_VAULT`` cards in ``ACTIVE`` bags only."""
+
+    total_in_vault_cards: int
+    active_bags_count: int
+    affected_customers_count: int
+    older_than_days_threshold: int
+    aging_cards: tuple[CardWithDetails, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True)
 class TradeOutcome:
     """Result of a TRADE or BUYBACK ownership transfer."""
 
