@@ -1,4 +1,5 @@
-"""Card registration, FR-010 correction, and set-filtered catalog lookup endpoints (ADMIN only)."""
+"""Card registration, FR-010 correction, card search, and set-filtered catalog lookup
+endpoints (ADMIN only)."""
 
 from __future__ import annotations
 
@@ -8,10 +9,16 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 
 from vault.application.bag_stream_service import BagStreamService
-from vault.presentation.dependencies import AdminPrincipal, get_bag_service
+from vault.application.search_overview_service import SearchOverviewService
+from vault.domain.models import BagStatus, CardStatus
+from vault.presentation.dependencies import AdminPrincipal, get_bag_service, get_search_service
 from vault.presentation.routes.stream import to_manual_input, to_registered_card
+from vault.presentation.routes.users import to_card_search_item
 from vault.presentation.schemas import (
+    BagStatusLiteral,
     CardCatalogItem,
+    CardSearchItem,
+    CardStatusLiteral,
     CorrectCardRequest,
     ErrorResponse,
     RegisterCardRequest,
@@ -21,6 +28,7 @@ from vault.presentation.schemas import (
 router = APIRouter()
 
 BagService = Annotated[BagStreamService, Depends(get_bag_service)]
+SearchService = Annotated[SearchOverviewService, Depends(get_search_service)]
 _AUTH_ERRORS = {401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}}
 
 
@@ -53,6 +61,32 @@ def register_card_in_bag(
         manual_card=to_manual_input(body),
     )
     return to_registered_card(registered)
+
+
+@router.get(
+    "/cards",
+    tags=["Cards"],
+    response_model=list[CardSearchItem],
+    responses=_AUTH_ERRORS,
+    summary="Søg og filtrér kort på kunde, InventarID og status (ADMIN)",
+)
+def search_cards(
+    _: AdminPrincipal,
+    service: SearchService,
+    customer: Annotated[str | None, Query()] = None,
+    inventar_id: Annotated[int | None, Query()] = None,
+    bag_status: Annotated[BagStatusLiteral | None, Query()] = None,
+    card_status: Annotated[CardStatusLiteral | None, Query()] = None,
+    donated: Annotated[bool | None, Query()] = None,
+) -> list[CardSearchItem]:
+    results = service.search_cards(
+        customer=customer,
+        inventar_id=inventar_id,
+        bag_status=BagStatus(bag_status) if bag_status else None,
+        card_status=CardStatus(card_status) if card_status else None,
+        donated=donated,
+    )
+    return [to_card_search_item(item) for item in results]
 
 
 @router.patch(

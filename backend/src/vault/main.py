@@ -187,7 +187,7 @@ def create_app(
             pricing=state.pricing,
         )
         state.search_service = SearchOverviewService(
-            catalog_repo, lambda: transaction(pool_)
+            catalog_repo, lambda: transaction(pool_), bags=order_repo
         )
         state.fulfillment_service = FulfillmentTradeService(
             ShipmentRepository(), lambda: transaction(pool_)

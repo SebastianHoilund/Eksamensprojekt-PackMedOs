@@ -230,13 +230,32 @@ class OrderRepository:
         return _to_bag(row) if row else None
 
     def get_bag_detail(
-        self, conn: psycopg.Connection, inventar_id: int
+        self,
+        conn: psycopg.Connection,
+        inventar_id: int,
+        *,
+        card_status: CardStatus | None = None,
+        donated: bool | None = None,
     ) -> BagDetail | None:
+        """The bag, its original order and every card in it with its current owner.
+
+        Returns ``None`` for an unknown bag. ``card_status`` and ``donated`` narrow
+        only the card list (FR-012); ``donated`` means the card is owned by
+        ``SYSTEM_DONATION`` (``True``) or by anyone else (``False``).
+        """
         summary = self.get_bag_summary(conn, inventar_id)
         if summary is None:
             return None
+        filters = ""
+        params: list[object] = [inventar_id]
+        if card_status is not None:
+            filters += " AND ci.status = %s"
+            params.append(card_status.value)
+        if donated is not None:
+            filters += " AND u.role = %s" if donated else " AND u.role <> %s"
+            params.append(UserRole.SYSTEM_DONATION.value)
         card_rows = conn.execute(
-            """
+            f"""
             SELECT
                 ci.unik_kort_id, ci.univ_kort_id, ci.inventar_id, ci.current_owner_id,
                 ci.status AS card_status, ci.is_hit, ci.created_at AS card_created_at,
@@ -250,10 +269,10 @@ class OrderRepository:
             FROM card_items ci
             JOIN users u ON u.user_id = ci.current_owner_id
             JOIN card_catalog cc ON cc.univ_kort_id = ci.univ_kort_id
-            WHERE ci.inventar_id = %s
+            WHERE ci.inventar_id = %s{filters}
             ORDER BY ci.created_at ASC, ci.unik_kort_id ASC
             """,
-            (inventar_id,),
+            params,
         ).fetchall()
         return BagDetail(
             bag=summary.bag,
