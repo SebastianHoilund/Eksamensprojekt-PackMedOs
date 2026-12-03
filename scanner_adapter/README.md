@@ -74,9 +74,15 @@ Til fysisk kamera-scanning installeres de valgfrie CV/OCR-pakker i et separat lo
 ```bash
 python3 -m venv ~/.venvs/pmo-scanner
 source ~/.venvs/pmo-scanner/bin/activate
-pip install opencv-python numpy rapidocr-onnxruntime
-# Samt lokal installation af HanClinto/CollectorVision (GNU AGPL-3.0) i dette host-venv
+pip install opencv-python numpy pillow rapidocr-onnxruntime onnxruntime
+# HanClinto/CollectorVision (GNU AGPL-3.0) er ikke på PyPI endnu: installeres fra git.
+# Distributionen hedder `collectorvision`, men modulet importeres som `collector_vision`.
+pip install "collectorvision @ git+https://github.com/HanClinto/CollectorVision.git"
 ```
+
+Hvis `collector_vision` (eller `onnxruntime`) mangler, udskrives en advarsel, og adapteren falder tilbage til OpenCV-konturdetektion uden visuelle embeddings.
+
+**Fejlhåndtering ved registrering:** Midlertidige fejl ved `POST /api/v1/stream/cards` (backend utilgængelig, `408`, `429` eller `5xx`) forsøges igen op til 3 gange med eksponentiel backoff. Fejler alle forsøg, frigives `ALREADY_CONFIRMED`-låsen, så kortet genbekræftes over `N` nye frames og forsøges igen, mens det stadig er i billedet. Permanente afvisninger (fx `409` sætlås-konflikt) beholder låsen, så samme kort ikke sendes igen ved hver frame.
 
 Start derefter live-loopet mod kortlagerets REST API:
 

@@ -239,6 +239,12 @@ class SetLockedScannerPipeline:
         self._streak = 0
         self._latched_univ_kort_id = None
 
+    def release_latch(self) -> None:
+        """Clear the post-confirmation latch and pending streak so the card in view
+        can be confirmed again, e.g. after its registration failed transiently."""
+        self._clear_streak()
+        self._latched_univ_kort_id = None
+
     def _clear_streak(self) -> None:
         self._candidate_id = None
         self._candidate_via = None
@@ -362,7 +368,10 @@ class SetLockedScannerPipeline:
         # Step 3 & Step 4 fallback: OCR lookup + set-restricted visual/manual fallback
         candidate, matched_via, manual_candidates = self._identify_card(frame, effective_set)
         if candidate is None:
-            self.reset()
+            # Inconclusive recognition of a still-isolated card only breaks the pending
+            # streak; the duplicate latch survives until card removal, a different
+            # candidate, a stream change, or an explicit reset()/release_latch().
+            self._clear_streak()
             return PipelineDecision(
                 status=PipelineStatus.MANUAL_REQUIRED,
                 manual_candidates=manual_candidates,
