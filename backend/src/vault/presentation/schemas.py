@@ -12,7 +12,9 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, StrictInt, model_validator
+
+from vault.domain.rules import MAX_BULK_THRESHOLD_DKK, MAX_VAULT_AGING_DAYS
 
 # Domain code uses Decimal for money; the contract exposes plain JSON numbers.
 MoneyDKK = Annotated[
@@ -182,6 +184,21 @@ class SystemSettings(WireModel):
     active_bag_id: int | None = None
 
 
+class SettingsUpdateRequest(WireModel):
+    """``PATCH /settings``: omitted fields keep their stored value; at least one is required."""
+
+    bulk_threshold_dkk: Annotated[
+        Decimal, Field(ge=0, le=MAX_BULK_THRESHOLD_DKK, allow_inf_nan=False)
+    ] | None = None
+    vault_aging_days: Annotated[StrictInt, Field(ge=0, le=MAX_VAULT_AGING_DAYS)] | None = None
+
+    @model_validator(mode="after")
+    def _require_at_least_one_field(self) -> SettingsUpdateRequest:
+        if self.bulk_threshold_dkk is None and self.vault_aging_days is None:
+            raise ValueError("Provide bulk_threshold_dkk and/or vault_aging_days")
+        return self
+
+
 # --- Cards, requests, shipments, picklist ---------------------------------------
 
 ShipmentStatusLiteral = Literal["REQUESTED", "PICKING", "SHIPPED", "CANCELLED"]
@@ -333,6 +350,14 @@ class CardSearchItem(WireModel):
     created_at: datetime
     owner: UserSummary
     card: CardCatalogItem
+
+
+class VaultOverviewResponse(WireModel):
+    total_in_vault_cards: int
+    active_bags_count: int
+    affected_customers_count: int
+    older_than_days_threshold: int
+    aging_cards: list[CardSearchItem]
 
 
 class UserPortfolioResponse(WireModel):

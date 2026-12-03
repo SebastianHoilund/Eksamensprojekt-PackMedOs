@@ -20,6 +20,10 @@ from vault.domain.models import (
 PRICE_CACHE_TTL_SECONDS = 1800
 DEFAULT_BULK_THRESHOLD_DKK = Decimal("10.00")
 DEFAULT_EUR_TO_DKK_RATE = Decimal("7.46")
+DEFAULT_VAULT_AGING_DAYS = 60
+# Upper bounds that keep values within their PostgreSQL columns (FR-013):
+MAX_VAULT_AGING_DAYS = 36_500                       # 100 years of "liggetid"
+MAX_BULK_THRESHOLD_DKK = Decimal("99999999.99")     # NUMERIC(10,2)
 _TWO_PLACES = Decimal("0.01")
 
 
@@ -264,3 +268,29 @@ def assert_shipment_transition(current: ShipmentStatus, target: ShipmentStatus) 
     """REQUESTED -> PICKING -> SHIPPED, or -> CANCELLED before shipping (409 otherwise)."""
     if (current, target) not in _SHIPMENT_TRANSITIONS:
         raise ConflictError(f"Shipment cannot go from {current.value} to {target.value}")
+
+
+def validate_aging_days(days: int) -> int:
+    """``vault_aging_days`` / ``older_than_days``: an integer in ``0..MAX_VAULT_AGING_DAYS``."""
+    if isinstance(days, bool) or not isinstance(days, int):
+        raise ValidationError("Aging days must be an integer")
+    if not 0 <= days <= MAX_VAULT_AGING_DAYS:
+        raise ValidationError(f"Aging days must be between 0 and {MAX_VAULT_AGING_DAYS}")
+    return days
+
+
+def validate_bulk_threshold(threshold_dkk: Decimal) -> Decimal:
+    """``bulk_threshold_dkk``: a finite ``Decimal`` in ``0..MAX_BULK_THRESHOLD_DKK``,
+    rounded half-up to whole øre."""
+    if (
+        isinstance(threshold_dkk, bool)
+        or not isinstance(threshold_dkk, Decimal)
+        or not threshold_dkk.is_finite()
+    ):
+        raise ValidationError("bulk_threshold_dkk must be a finite Decimal")
+    rounded = threshold_dkk.quantize(_TWO_PLACES, rounding=ROUND_HALF_UP)
+    if not Decimal("0") <= rounded <= MAX_BULK_THRESHOLD_DKK:
+        raise ValidationError(
+            f"bulk_threshold_dkk must be between 0 and {MAX_BULK_THRESHOLD_DKK}"
+        )
+    return rounded

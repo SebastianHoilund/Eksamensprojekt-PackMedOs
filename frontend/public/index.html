@@ -338,6 +338,59 @@
           </section>
         </section>
 
+        <!-- Graph-free Warehouse Overview + persisted Settings (US5 / T055) -->
+        <section id="vault-overview" aria-labelledby="overview-heading">
+          <div class="toolbar">
+            <h2 id="overview-heading">Lageroverblik</h2>
+            <button type="button" id="overview-refresh" class="secondary">Opdatér</button>
+          </div>
+          <p id="overview-banner" class="banner" role="alert" hidden></p>
+
+          <dl class="stat-row" aria-label="Nøgletal">
+            <div class="stat"><dt>Kort på lager</dt><dd id="stat-in-vault">–</dd></div>
+            <div class="stat"><dt>Aktive poser</dt><dd id="stat-active-bags">–</dd></div>
+            <div class="stat"><dt>Berørte kunder</dt><dd id="stat-customers">–</dd></div>
+          </dl>
+
+          <form id="aging-form" class="inline-form" novalidate>
+            <label for="aging-days">Vis kort på lager i mere end … dage (tom = standard fra indstillinger)</label>
+            <input id="aging-days" type="number" min="0" max="36500" step="1" inputmode="numeric">
+            <button type="submit">Anvend</button>
+            <button type="button" id="aging-reset" class="secondary">Standard</button>
+          </form>
+
+          <div class="card wide search-result">
+            <h3 id="aging-title">Kort over liggetidsgrænsen</h3>
+            <div class="table-wrap">
+              <table id="aging-table" hidden>
+                <thead>
+                  <tr><th>InventarID</th><th>Kort</th><th>Sæt / nr.</th><th>Ejer</th><th>På lager siden</th><th>Dage</th><th>Hit</th></tr>
+                </thead>
+                <tbody id="aging-body"></tbody>
+              </table>
+            </div>
+            <p id="aging-empty" class="status" hidden>Ingen kort har ligget på lager længere end grænsen.</p>
+          </div>
+
+          <form id="settings-form" class="card wide" novalidate>
+            <h3>Indstillinger (gemmes globalt)</h3>
+            <div class="filter-row">
+              <div class="field">
+                <label for="settings-bulk">Bulk-værdigrænse (DKK)</label>
+                <input id="settings-bulk" type="number" min="0" max="99999999.99" step="0.01" inputmode="decimal" required>
+              </div>
+              <div class="field">
+                <label for="settings-aging">Standard liggetid (dage)</label>
+                <input id="settings-aging" type="number" min="0" max="36500" step="1" inputmode="numeric" required>
+              </div>
+            </div>
+            <p class="hint">Bulk-grænsen gælder for nyregistrerede kort. Liggetiden er standardfilteret i overblikket.</p>
+            <p id="settings-status" class="status-ok" role="status" hidden></p>
+            <p id="settings-error" class="banner" role="alert" hidden></p>
+            <button type="submit" id="settings-save">Gem indstillinger</button>
+          </form>
+        </section>
+
         <h2>Forsendelser og donationer</h2>
         <p id="fulfil-banner" class="banner" role="alert" hidden></p>
         <p id="fulfil-status" class="status" role="status" hidden></p>

@@ -825,3 +825,20 @@ td.actions, .actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items:
 .card.search-result { max-width: 52rem; }
 
 .status-badge-row { display: inline-flex; gap: 0.3rem; flex-wrap: wrap; }
+
+/* --- Vault Overview & Settings (Lager view, US5) --------------------------------- */
+
+#vault-overview { margin-bottom: 1.5rem; max-width: 52rem; }
+
+.stat-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.75rem 0 0; }
+.stat {
+  flex: 1 1 10rem;
+  padding: 0.6rem 0.8rem;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.stat dt { font-size: 0.78rem; color: var(--muted); }
+.stat dd { margin: 0.15rem 0 0; font-size: 1.5rem; font-weight: 700; }
+
+#aging-form input { flex: 0 1 8rem; }

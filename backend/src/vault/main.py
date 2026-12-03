@@ -55,6 +55,7 @@ from vault.presentation.routes import stream as stream_routes
 from vault.presentation.routes import requests_trades as request_routes
 from vault.presentation.routes import shipments as shipment_routes
 from vault.presentation.routes import users as user_routes
+from vault.presentation.routes import vault_settings as vault_settings_routes
 from vault.presentation.schemas import ErrorResponse
 
 log = logging.getLogger(__name__)
@@ -187,7 +188,7 @@ def create_app(
             pricing=state.pricing,
         )
         state.search_service = SearchOverviewService(
-            catalog_repo, lambda: transaction(pool_), bags=order_repo
+            catalog_repo, lambda: transaction(pool_), bags=order_repo, settings=config_repo
         )
         state.fulfillment_service = FulfillmentTradeService(
             ShipmentRepository(), lambda: transaction(pool_)
@@ -225,6 +226,7 @@ def create_app(
     app.include_router(request_routes.router, prefix=API_PREFIX)
     app.include_router(shipment_routes.router, prefix=API_PREFIX)
     app.include_router(user_routes.router, prefix=API_PREFIX)
+    app.include_router(vault_settings_routes.router, prefix=API_PREFIX)
     return app
 
 

@@ -173,14 +173,14 @@
 
 ### Tests for User Story 5
 
-- [ ] T051 [P] [US5] Write integration tests for `GET /api/v1/vault/overview` (excluding `EMPTY` bags and `SHIPPED` cards, 60-day default + ad-hoc `older_than_days` override, `0` matches) and `GET/PATCH /api/v1/settings` (persistent `bulk_threshold_dkk` & `vault_aging_days` across restarts, `422` on negative inputs) in `backend/tests/integration/test_us5_vault_overview_settings.py`
+- [X] T051 [P] [US5] Write integration tests for `GET /api/v1/vault/overview` (excluding `EMPTY` bags and `SHIPPED` cards, 60-day default + ad-hoc `older_than_days` override, `0` matches) and `GET/PATCH /api/v1/settings` (persistent `bulk_threshold_dkk` & `vault_aging_days` across restarts, `422` on negative inputs) in `backend/tests/integration/test_us5_vault_overview_settings.py`
 
 ### Implementation for User Story 5
 
-- [ ] T052 [US5] Add `get_vault_overview_metrics` (`total_in_vault_cards`, `active_bags_count`, `affected_customers_count`, aged `IN_VAULT` cards list excluding `EMPTY` bags) SQL query in `backend/src/vault/persistence/repositories/catalog_card_repo.py`
-- [ ] T053 [US5] Extend `SearchOverviewService` with `get_vault_overview` (applying global default or ad-hoc `older_than_days`) and `get_settings` / `update_settings` (validating non-negative values) in `backend/src/vault/application/search_overview_service.py`
-- [ ] T054 [US5] Implement `GET /api/v1/vault/overview`, `GET /api/v1/settings`, and `PATCH /api/v1/settings` in `backend/src/vault/presentation/routes/vault_settings.py` and mount in `backend/src/vault/main.py`
-- [ ] T055 [P] [US5] Add graph-free Warehouse Overview panel (counts, ad-hoc aging days filter, aged cards table) and persistent Settings panel (`bulk_threshold_dkk`, `vault_aging_days`) in `frontend/public/index.html` and `frontend/public/app.js`
+- [X] T052 [US5] Add `get_vault_overview_metrics` (`total_in_vault_cards`, `active_bags_count`, `affected_customers_count`, aged `IN_VAULT` cards list excluding `EMPTY` bags) SQL query in `backend/src/vault/persistence/repositories/catalog_card_repo.py`
+- [X] T053 [US5] Extend `SearchOverviewService` with `get_vault_overview` (applying global default or ad-hoc `older_than_days`) and `get_settings` / `update_settings` (validating non-negative values) in `backend/src/vault/application/search_overview_service.py`
+- [X] T054 [US5] Implement `GET /api/v1/vault/overview`, `GET /api/v1/settings`, and `PATCH /api/v1/settings` in `backend/src/vault/presentation/routes/vault_settings.py` and mount in `backend/src/vault/main.py`
+- [X] T055 [P] [US5] Add graph-free Warehouse Overview panel (counts, ad-hoc aging days filter, aged cards table) and persistent Settings panel (`bulk_threshold_dkk`, `vault_aging_days`) in `frontend/public/index.html` and `frontend/public/app.js`
 
 **Checkpoint**: Graph-free warehouse overview and globally persisted thresholds work independently.
 
