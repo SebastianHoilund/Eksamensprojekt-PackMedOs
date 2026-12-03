@@ -25,7 +25,9 @@ erDiagram
     users ||--o{ shipments : "requests"
     users ||--o{ ownership_logs : "from_user / to_user"
 
-    orders ||--|{ inventory_bags : "produces (1..*)"
+    orders ||--|{ order_items : "contains pack lines (1..*)"
+    orders ||--o{ inventory_bags : "produces (0..*)"
+    order_items ||--o{ inventory_bags : "opened into (0..*)"
     inventory_bags ||--o{ card_items : "contains"
     card_catalog ||--o{ card_items : "describes"
 
@@ -68,13 +70,26 @@ Webshopordrer importeret idempotent fra den simulerede Shopify-ordrekilde inkl. 
 | `set_code` | `VARCHAR(32) NULL` | Udledt Pokémon TCG-udvidelse fra ordrelinjerne (fx `sv3pt5`), bruges til automatisk forudvalg af sætlås (`FR-001`, `FR-006`) |
 | `created_at` | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | Ordretidspunkt |
 
+### `order_items` *(tilføjet 2026-12-03)*
+Individuelle pakkelinjer fra Shopifys `line_items`, så en ordre kan indeholde flere forskellige Pokémon TCG-sæt med hvert sit antal pakker.
+
+| Kolonne | Type & Constraints | Beskrivelse & Valideringsregel |
+|---|---|---|
+| `order_item_id` | `BIGSERIAL PRIMARY KEY` | Intern ordrelinje-ID |
+| `order_id` | `BIGINT NOT NULL REFERENCES orders(order_id) ON DELETE CASCADE` | Tilhørende ordre |
+| `product_title` | `VARCHAR(200) NOT NULL` | Produkttitel fra Shopify `line_items` (fx `Pokémon 151 Booster Pack`) |
+| `set_code` | `VARCHAR(32) NULL` | Udledt Pokémon TCG-sæt for netop denne linje (fx `sv3pt5`, `sv7`, eller `NULL` ved Mystery Pack) |
+| `pack_count` | `INTEGER NOT NULL CHECK (pack_count > 0)` | Antal pakker bestilt på denne linje |
+
 ### `inventory_bags`
-Den fysiske ziplock-pose. Indeholder bevidst **intet** `placering`- eller `box_id`-felt (`FR-005`).
+Den fysiske ziplock-pose. Indeholder bevidst **intet** `placering`- eller `box_id`-felt (`FR-005`). En ordre kan være blandet, men hver pose har sit eget `set_code` (én udvidelse pr. pose).
 
 | Kolonne | Type & Constraints | Beskrivelse & Valideringsregel |
 |---|---|---|
 | `inventar_id` | `BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY` | Strengt fortløbende, unikt `InventarID` (`FR-003`) |
 | `original_order_id` | `BIGINT NOT NULL REFERENCES orders(order_id)` | Oprindelig ordre (`1..*` poser pr. ordre) |
+| `order_item_id` | `BIGINT NULL REFERENCES order_items(order_item_id)` | Valgfri reference til den specifikke ordrelinje/pakketype posen blev åbnet fra |
+| `set_code` | `VARCHAR(32) NULL` | Posens låste Pokémon TCG-sæt (fx `sv3pt5`, `sv7`, eller `NULL` ved mystery/custom pose) |
 | `status` | `VARCHAR(16) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'EMPTY'))` | `ACTIVE` så længe mindst ét kort ikke er `SHIPPED`; skifter automatisk til `EMPTY` når sidste kort forlader posen (`FR-015`) |
 | `created_at` | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | Oprettelsestidspunkt |
 
@@ -86,7 +101,7 @@ Normaliserede kortstamdata og kortlevet markedspris-cache (30 min. TTL). Underst
 | `univ_kort_id` | `VARCHAR(64) PRIMARY KEY` | Universel kortidentifikator (fx `sv3pt5-199`, evt. suffikseret for variant) |
 | `cardmarket_product_id` | `BIGINT NULL` | Valgfrit eksternt Cardmarket produkt-ID |
 | `name` | `VARCHAR(160) NOT NULL` | Kortets navn (fx `Charizard ex`) |
-| `set_code` | `VARCHAR(32) NOT NULL` | Sætkode (fx `sv3pt5`) |
+| `set_code` | `VARCHAR(32) NOT NULL` | Sætkode (fx `sv3pt5`, `sv7`, `sv8`, `sv6`, `sv4pt5`, eller `'ENERGY'` for basis-energikort som altid tillades under enhver sætlås) |
 | `card_number` | `VARCHAR(32) NOT NULL` | Kortnummer / samlernummer i sættet (fx `199`) |
 | `variant` | `VARCHAR(32) NOT NULL DEFAULT 'NORMAL'` | Variant (fx `NORMAL`, `REVERSE_HOLO`, `SIR`) |
 | `image_url` | `TEXT NULL` | Billede-URL til UI og plukliste |
@@ -184,7 +199,7 @@ stateDiagram-v2
 
 ### `InventoryBag.status` og `system_settings` (`active_bag_id` / `active_set_code`)
 1. **Oprettelse (`POST /api/v1/bags`)**: `inventory_bags.status = 'ACTIVE'`.
-2. **Valg som aktiv stream-pose (`PUT /api/v1/stream/active-bag`)**: Tilladt hvis `system_settings.active_bag_id IS NULL` og posen er `ACTIVE` (ellers `409 Conflict`). Sætter `active_bag_id = inventar_id` og forudvælger `active_set_code = COALESCE(orders.set_code, 'ALL')`.
+2. **Valg som aktiv stream-pose (`PUT /api/v1/stream/active-bag`)**: Tilladt hvis `system_settings.active_bag_id IS NULL` og posen er `ACTIVE` (ellers `409 Conflict`). Sætter `active_bag_id = inventar_id` og forudvælger `active_set_code = COALESCE(inventory_bags.set_code, orders.set_code, 'ALL')`.
 3. **Lukning på stream (`DELETE /api/v1/stream/active-bag`)**: Sætter `active_bag_id = NULL` og `active_set_code = 'ALL'`. Posens lagerstatus forbliver `ACTIVE`.
 4. **Automatisk tømning (`PATCH /api/v1/shipments/{id}` med `status = 'SHIPPED'`)**: Når sidste kort i posen skifter til `SHIPPED` (`COUNT(*) FILTER (WHERE status <> 'SHIPPED') = 0`), opdateres `inventory_bags.status` til `'EMPTY'` (og hvis posen mod forventning stod i `active_bag_id`, nulstilles den) i samme ACID-transaktion.
 

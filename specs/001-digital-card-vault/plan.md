@@ -201,3 +201,27 @@ docker-compose.yml                       # Services: frontend (:8080), backend (
 ## Complexity Tracking
 
 Ingen overtrædelser af `constitution.md` (`v1.1.0`) kræver begrundelse. De to hjælpekomponenter uden for `backend/` (`services/shopify_mock/` og `scanner_adapter/`) er direkte begrundet i funktionelle krav (`FR-001`, `FR-007a`–`FR-007c`), isolering af eksterne systemer (`Princip IV` & `VII`) samt AGPL-3.0-licensgrænsen for `HanClinto/CollectorVision`.
+
+---
+
+## Phase 13 Refinement Plan (Product Walkthrough 2026-12-03)
+
+På baggrund af fuld manuel gennemgang af MVP'en tilføjes en målrettet **Phase 13** (uden at bryde eksisterende 3-lags arkitektur, AGPL-3.0-grænse eller eksisterende tests):
+
+1. **Datamodel & Backend-udvidelser (`order_items`, pose-sæt, energikort & opslags-endpoints)**:
+   - Idempotent DDL-udvidelse i `schema.sql`: ny tabel `order_items` (`order_item_id`, `order_id`, `product_title`, `set_code`, `pack_count`) samt `set_code` og `order_item_id` på `inventory_bags` (fortsat nul placeringsfelter).
+   - Udvidet katalog-seed (`schema.sql` / `seed_demo.py`): 15–30 repræsentative kort med rigtige `images.pokemontcg.io`-billeder på tværs af flere sæt (`sv3pt5`, `sv7`, `sv8`, `sv6`, `sv4pt5`) samt de 9 basis-energikort (`set_code = 'ENERGY'`).
+   - Domæneregel i `domain/rules.py`: `enforce_set_lock` tillader altid `ENERGY`-kort uanset aktiv sætlås; `activate_stream_bag` bruger `COALESCE(bag.set_code, order.set_code, 'ALL')`.
+   - Nye/udvidede API-endpoints (spejlet 1:1 i `contracts/swagger.json` og `spec/swagger.json`):
+     - `OrderResponse` inkluderer `items: list[OrderItemSummary]`; `BagCreateRequest` understøtter valgfri `order_item_id` og `set_code`; `BagSummary` inkluderer `set_code` og `order_item_id`.
+     - `BagDetailResponse` (`GET /api/v1/bags/{inventar_id}`) inkluderer `original_owner: UserSummary` (fra `orders.user_id`).
+     - `GET /api/v1/cards/{unik_kort_id}/history` (ADMIN): returnerer fuld append-only `OwnershipLog`-historik med bruger- og referenceoplysninger.
+     - `GET /api/v1/users` (ADMIN, valgfri `?q=` og `?role=CUSTOMER`): søgbar kundeliste til det redesignede anmodnings-UI.
+2. **Scanner Live Preview (`scanner_adapter/` — AGPL-3.0-bevaret)**:
+   - Valgfri lokal MJPEG-preview-server i `scanner_adapter/collectorvision_adapter.py` (fx `--preview-port 8090` → `http://localhost:8090/stream.mjpg` + `/status` med CORS) som streamer kamerabillede + detektions-/streak-overlay direkte til browseren. `backend/` forbliver 100 % fri for scanner/CV-imports.
+   - Trin-for-trin host-opsætningsguide i `manual_test_guide.md` til lokal webcam-kørsel mod Docker Compose-stakken.
+3. **Frontend UX Rework (`frontend/public/`)**:
+   - **US2 (blød pose-advarsel)**: Når en ordre allerede har `bags.length >= order.pack_count`, vises bekræftelsesadvarsel før oprettelse af en ekstra "custom" pose.
+   - **US3 (forenklet "Start stream"-workflow)**: Ordrekø + **"Start stream"**-knap → dedikeret Stream-visning: vælg ordre → vælg uåbnet pakke/sæt → auto-opret & aktivér pose (med 1-kliks label) → visuelt kort-grid med billeder for sættet + fast Energikort-bjælke + live MJPEG kamera-preview (med pæn offline-tilstand) → **"Luk pose"** → næste pakke i ordren → næste ordre.
+   - **US6 (fuld oversigt + original ejer + korthistorik)**: Default oversigtstabeller for **Alle poser** og **Alle kort** på `Lager`, `original_owner` i pose-headeren, og klikbar korthistorik-modal (`OwnershipLog`).
+   - **US8 & US9 (redesign af anmodninger + plukliste-popup)**: Samlet header + type-dropdown (`Forsendelse`, `Donation`, `Frigiv låst kort`), søgbar kundedropdown, dynamisk valg af kundens poser/kort (nul manuel UUID-indtastning), samt plukliste konverteret til en tydelig popup-modal.
