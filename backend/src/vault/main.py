@@ -56,7 +56,7 @@ from vault.presentation.routes import requests_trades as request_routes
 from vault.presentation.routes import shipments as shipment_routes
 from vault.presentation.routes import users as user_routes
 from vault.presentation.routes import vault_settings as vault_settings_routes
-from vault.presentation.schemas import ErrorResponse
+from vault.presentation.schemas import ErrorResponse, HealthResponse
 
 log = logging.getLogger(__name__)
 
@@ -115,7 +115,13 @@ def _register_exception_handlers(app: FastAPI) -> None:
 
 
 def _register_system_routes(app: FastAPI) -> None:
-    @app.get(f"{API_PREFIX}/health", tags=["System"])
+    @app.get(
+        f"{API_PREFIX}/health",
+        tags=["System"],
+        response_model=HealthResponse,
+        responses={503: {"model": ErrorResponse}},
+        summary="Healthcheck af API og PostgreSQL",
+    )
     def health(request: Request):
         pool: ConnectionPool | None = getattr(request.app.state, "pool", None)
         if pool is None:
@@ -126,7 +132,7 @@ def _register_system_routes(app: FastAPI) -> None:
         except Exception as exc:  # pool timeout, broken connection, ...
             log.warning("Healthcheck failed: %s", exc)
             return _error(503, "DATABASE_UNAVAILABLE", "Database unavailable")
-        return {"status": "ok", "database": "connected"}
+        return HealthResponse(status="ok", database="connected")
 
 
 def create_app(

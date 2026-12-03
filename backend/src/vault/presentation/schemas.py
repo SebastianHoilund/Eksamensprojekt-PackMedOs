@@ -52,6 +52,11 @@ class ErrorResponse(WireModel):
         return cls(error=ErrorBody(code=code, message=message, details=details))
 
 
+class HealthResponse(WireModel):
+    status: str
+    database: str
+
+
 # --- Auth -------------------------------------------------------------------
 
 # Deliberately a light shape check, not EmailStr: email-validator rejects

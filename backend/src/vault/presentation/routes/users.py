@@ -40,7 +40,10 @@ def to_card_search_item(item: CardWithDetails) -> CardSearchItem:
     "/users/{user_id}/cards",
     response_model=UserPortfolioResponse,
     responses={
-        401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}, 404: {"model": ErrorResponse},
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
     },
     summary="Hent kundens kort på lager (IN_VAULT) og historik (SHIPPED) med CardCatalog-værdi",
 )

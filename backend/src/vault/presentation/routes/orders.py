@@ -83,7 +83,7 @@ def list_orders(_: AdminPrincipal, service: OrderService) -> list[OrderResponse]
 
 
 @router.get("/orders/{order_id}", response_model=OrderResponse,
-            responses={**_ERRORS, 404: {"model": ErrorResponse}},
+            responses={**_ERRORS, 404: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
             summary="Hent én ordre inkl. oprettede poser (ADMIN)")
 def get_order(order_id: int, _: AdminPrincipal, service: OrderService) -> OrderResponse:
     return to_response(service.get_order(order_id))

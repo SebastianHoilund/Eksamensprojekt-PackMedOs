@@ -48,7 +48,8 @@ def create_bag(body: BagCreateRequest, _: AdminPrincipal, service: BagService) -
     return to_summary(service.create_bag(body.order_id))
 
 
-@router.get("/bags", response_model=list[BagSummary], responses=_ERRORS,
+@router.get("/bags", response_model=list[BagSummary],
+            responses={**_ERRORS, 422: {"model": ErrorResponse}},
             summary="List inventarposer med valgfrit statusfilter (ADMIN)")
 def list_bags(_: AdminPrincipal, service: BagService,
               status: Annotated[Literal["ACTIVE", "EMPTY"] | None, Query()] = None) -> list[BagSummary]:
@@ -57,7 +58,7 @@ def list_bags(_: AdminPrincipal, service: BagService,
 
 
 @router.get("/bags/{inventar_id}", response_model=BagDetailResponse,
-            responses={**_ERRORS, 404: {"model": ErrorResponse}},
+            responses={**_ERRORS, 404: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
             summary="Søg pose frem via InventarID/QR-scan inkl. delt ejerskab (ADMIN)")
 def get_bag_detail(
     inventar_id: int,
@@ -75,7 +76,7 @@ def get_bag_detail(
 
 
 @router.get("/bags/{inventar_id}/label", response_model=BagLabelResponse,
-            responses={**_ERRORS, 404: {"model": ErrorResponse}},
+            responses={**_ERRORS, 404: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
             summary="Hent Zebra 50.8 x 38.1 mm QR-labeldata til pose (ADMIN)")
 def get_label(inventar_id: int, _: AdminPrincipal, service: BagService) -> BagLabelResponse:
     label = service.get_label(inventar_id)
