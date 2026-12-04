@@ -259,6 +259,14 @@ def test_label_qr_is_valid_inline_svg_without_active_content(client, order, head
     assert re.search(r"<path\b|<rect\b", svg), "the QR modules must actually be drawn"
 
 
+def test_label_qr_svg_has_standalone_namespace_and_dimensions_for_img_data_uri(client, order, headers):
+    bag = create_bag(client, order[0], headers).json()
+    svg = label_of(client, bag["inventar_id"], headers).json()["qr_svg"]
+    assert 'xmlns="http://www.w3.org/2000/svg"' in svg
+    assert "viewBox=" in svg
+    assert "width=" in svg and "height=" in svg
+
+
 def test_label_qr_differs_per_bag_and_is_stable_per_bag(client, order, headers):
     a = create_bag(client, order[0], headers).json()["inventar_id"]
     b = create_bag(client, order[0], headers).json()["inventar_id"]

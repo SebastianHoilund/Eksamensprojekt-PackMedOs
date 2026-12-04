@@ -387,6 +387,106 @@ function linesCell(order) {
   return cell;
 }
 
+const STREAM_DATE_FMT = new Intl.DateTimeFormat("da-DK", {
+  weekday: "long",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+/** Latest bag creation timestamp (ms) for an order — represents the stream date packs were opened. */
+function orderLastOpenedMs(order) {
+  const bags = bagsOfOrder(order);
+  let latest = 0;
+  for (const bag of bags) {
+    const ms = Date.parse(bag.created_at ?? "");
+    if (Number.isFinite(ms) && ms > latest) latest = ms;
+  }
+  if (latest > 0) return latest;
+  const fallback = Date.parse(order.created_at ?? "");
+  return Number.isFinite(fallback) ? fallback : 0;
+}
+
+function localDateKey(ms) {
+  if (!ms) return "0000-00-00";
+  const d = new Date(ms);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function formatStreamDateHeading(dateKey, sampleMs) {
+  if (!sampleMs || dateKey === "0000-00-00") return "Ukendt åbningsdato";
+  const formatted = STREAM_DATE_FMT.format(new Date(sampleMs));
+  const capitalized = formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  return `Stream · ${capitalized} (${dateKey})`;
+}
+
+function buildOrderRow(order, progress) {
+  const row = document.createElement("tr");
+  if (progress.remaining === 0) row.className = "is-complete";
+  // textContent only: server values are never injected as HTML
+  row.append(
+    textCell(`#${order.shopify_order_number}`),
+    textCell(ownerLabel(order.customer)),
+    progressCell(order, progress),
+    linesCell(order),
+  );
+
+  const bagsCell = document.createElement("td");
+  for (const bagId of order.bag_ids ?? []) {
+    const link = document.createElement("button");
+    link.type = "button";
+    link.className = "link bag-link";
+    link.textContent = `#${bagId}`;
+    link.title = "Vis og print label";
+    link.addEventListener("click", () => openLabel(bagId));
+    bagsCell.append(link);
+  }
+
+  const actionCell = document.createElement("td");
+  actionCell.className = "actions";
+  const stream = document.createElement("button");
+  stream.type = "button";
+  stream.className = "compact-btn";
+  stream.textContent = "▶ Åbn";
+  stream.title = "Åbn ordren";
+  stream.addEventListener("click", () => {
+    selectedOrderId = order.order_id;
+    setStreamTab("live");
+  });
+  const create = document.createElement("button");
+  create.type = "button";
+  create.className = "create-bag secondary compact-btn";
+  create.textContent = "+ Pose";
+  create.title = "Opret pose uden pakketype (custom/mystery)";
+  create.addEventListener("click", () => createBag(order.order_id, create));
+  actionCell.append(stream, create);
+
+  row.append(bagsCell, actionCell);
+  return row;
+}
+
+function createOrdersTableElement(rows) {
+  const wrap = document.createElement("div");
+  wrap.className = "table-wrap";
+  const table = document.createElement("table");
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const col of ["Ordre #", "Kunde", "Pakker", "Sæt pr. ordrelinje", "Poser", ""]) {
+    const th = document.createElement("th");
+    th.textContent = col;
+    headRow.append(th);
+  }
+  thead.append(headRow);
+  const tbody = document.createElement("tbody");
+  tbody.append(...rows);
+  table.append(thead, tbody);
+  wrap.append(table);
+  return wrap;
+}
+
 function renderOrders(orders) {
   ordersCache = orders;
   for (const order of orders) {
@@ -397,56 +497,81 @@ function renderOrders(orders) {
   }
   renderSetOptions();
 
+  const queueEntries = [];
+  const completedEntries = [];
+  for (const order of orders) {
+    const progress = orderProgress(order);
+    if (progress.remaining > 0) {
+      queueEntries.push({ order, progress });
+    } else {
+      const openedMs = orderLastOpenedMs(order);
+      completedEntries.push({
+        order,
+        progress,
+        openedMs,
+        dateKey: localDateKey(openedMs),
+      });
+    }
+  }
+
+  // 1) Active Ordrekø (unopened packs remaining)
   const body = el("orders-body");
   body.replaceChildren(
-    ...orders.map((order) => {
-      const progress = orderProgress(order);
-      const row = document.createElement("tr");
-      if (progress.remaining === 0) row.className = "is-complete";
-      // textContent only: server values are never injected as HTML
-      row.append(
-        textCell(`#${order.shopify_order_number}`),
-        textCell(ownerLabel(order.customer)),
-        progressCell(order, progress),
-        linesCell(order),
+    ...queueEntries.map(({ order, progress }) => buildOrderRow(order, progress)),
+  );
+  const emptyQueueEl = el("orders-empty");
+  if (orders.length === 0) {
+    emptyQueueEl.textContent = "Ingen ordrer endnu. Tryk på “Synkronisér ordrer”.";
+  } else if (queueEntries.length === 0) {
+    emptyQueueEl.textContent =
+      "Alle importerede ordrer er færdigåbnede og flyttet til Ordrehistorik nedenfor.";
+  }
+  emptyQueueEl.hidden = queueEntries.length > 0;
+  el("orders-table").hidden = queueEntries.length === 0;
+
+  // 2) Ordrehistorik: newest opened first, grouped by local stream date when packs were opened
+  completedEntries.sort(
+    (a, b) =>
+      b.openedMs - a.openedMs ||
+      b.order.shopify_order_number - a.order.shopify_order_number,
+  );
+
+  const byDate = new Map();
+  for (const entry of completedEntries) {
+    if (!byDate.has(entry.dateKey)) byDate.set(entry.dateKey, []);
+    byDate.get(entry.dateKey).push(entry);
+  }
+  const sortedDateKeys = Array.from(byDate.keys()).sort((a, b) => b.localeCompare(a));
+
+  const historyGroups = el("order-history-groups");
+  historyGroups.replaceChildren(
+    ...sortedDateKeys.map((dateKey) => {
+      const entries = byDate.get(dateKey);
+      const section = document.createElement("div");
+      section.className = "history-date-group";
+
+      const head = document.createElement("div");
+      head.className = "history-date-head";
+      const h3 = document.createElement("h3");
+      h3.textContent = formatStreamDateHeading(dateKey, entries[0].openedMs);
+      const countBadge = document.createElement("span");
+      countBadge.className = "pill pill-muted";
+      countBadge.textContent = `${entries.length} ${entries.length === 1 ? "ordre" : "ordrer"}`;
+      head.append(h3, countBadge);
+
+      const tableWrap = createOrdersTableElement(
+        entries.map(({ order, progress }) => buildOrderRow(order, progress)),
       );
-
-      const bagsCell = document.createElement("td");
-      for (const bagId of order.bag_ids ?? []) {
-        const link = document.createElement("button");
-        link.type = "button";
-        link.className = "link bag-link";
-        link.textContent = `#${bagId}`;
-        link.title = "Vis og print label";
-        link.addEventListener("click", () => openLabel(bagId));
-        bagsCell.append(link);
-      }
-
-      const actionCell = document.createElement("td");
-      actionCell.className = "actions";
-      const stream = document.createElement("button");
-      stream.type = "button";
-      stream.className = "compact-btn";
-      stream.textContent = "▶ Stream";
-      stream.title = "Åbn ordren i Live Stream";
-      stream.addEventListener("click", () => {
-        selectedOrderId = order.order_id;
-        setStreamTab("live");
-      });
-      const create = document.createElement("button");
-      create.type = "button";
-      create.className = "create-bag secondary compact-btn";
-      create.textContent = "+ Pose";
-      create.title = "Opret pose uden pakketype (custom/mystery)";
-      create.addEventListener("click", () => createBag(order.order_id, create));
-      actionCell.append(stream, create);
-
-      row.append(bagsCell, actionCell);
-      return row;
+      section.append(head, tableWrap);
+      return section;
     }),
   );
-  el("orders-empty").hidden = orders.length > 0;
-  el("orders-table").hidden = orders.length === 0;
+
+  el("order-history-count").textContent =
+    `${completedEntries.length} ${completedEntries.length === 1 ? "ordre" : "ordrer"}`;
+  el("order-history-empty").hidden = completedEntries.length > 0;
+  historyGroups.hidden = completedEntries.length === 0;
+
   renderLiveOrders();
 }
 
@@ -1019,7 +1144,8 @@ function buildInlineCorrectionForm(item, currentBagId) {
 
   const note = document.createElement("span");
   note.className = "hint";
-  note.textContent = "FR-010: Retter uden sletning og uden ekstra ejerskabslog.";
+  note.textContent =
+    "FR-010: Retter uden ekstra log · Slet fjerner fejlscanning helt, mens posen er aktiv.";
 
   const buttons = document.createElement("div");
   buttons.className = "edit-buttons";
@@ -1028,6 +1154,47 @@ function buildInlineCorrectionForm(item, currentBagId) {
   saveBtn.type = "submit";
   saveBtn.className = "compact-btn";
   saveBtn.textContent = "Gem rettelse";
+
+  const deleteBtn = document.createElement("button");
+  deleteBtn.type = "button";
+  deleteBtn.className = "danger compact-btn";
+  deleteBtn.textContent = "Slet kort";
+  deleteBtn.addEventListener("click", async () => {
+    const cardLabel = item.card?.name
+      ? `${item.card.name} (${item.univ_kort_id})`
+      : item.univ_kort_id;
+    const confirmed = await confirmDialog({
+      title: "Slet fejlscannet kort?",
+      text:
+        `Vil du slette ${cardLabel} helt fra den aktive pose #${currentBagId}? ` +
+        "Kortet og dets INIT-log fjernes permanent (kan kun gøres før posen lukkes).",
+      okLabel: "Slet kort",
+      danger: true,
+    });
+    if (!confirmed) return;
+
+    errMsg.hidden = true;
+    errMsg.textContent = "";
+    saveBtn.disabled = true;
+    deleteBtn.disabled = true;
+    setStreamError("");
+    try {
+      await api(`/cards/${encodeURIComponent(item.unik_kort_id)}`, {
+        method: "DELETE",
+      });
+      editingCardId = null;
+      setStreamStatus(`Fejlscannet kort (${cardLabel}) slettet fra pose #${currentBagId}.`);
+      await Promise.all([loadStreamState({ silent: true }), loadActiveBags()]);
+    } catch (e) {
+      if (e.status !== 401) {
+        errMsg.textContent = describeStreamError(e);
+        errMsg.hidden = false;
+      }
+    } finally {
+      saveBtn.disabled = false;
+      deleteBtn.disabled = false;
+    }
+  });
 
   const cancelBtn = document.createElement("button");
   cancelBtn.type = "button";
@@ -1038,7 +1205,7 @@ function buildInlineCorrectionForm(item, currentBagId) {
     renderLiveFeed();
   });
 
-  buttons.append(saveBtn, cancelBtn);
+  buttons.append(saveBtn, deleteBtn, cancelBtn);
   actions.append(note, buttons);
 
   form.append(grid, errMsg, actions);
@@ -1972,6 +2139,7 @@ function logout(notice) {
   selectedOrderId = null;
   usersById = new Map();
   resetRequestForm();
+  clearSearchCustomer();
   closeAllModals();
   showLogin(notice);
 }
@@ -2397,9 +2565,94 @@ function renderCardResults(items, term) {
   el("card-results").hidden = false;
 }
 
-async function submitCustomerSearch(event) {
-  event.preventDefault();
-  const term = el("customer-search-term").value.trim();
+let searchSelectedCustomer = null;
+let searchCustomerOptions = [];
+let searchActiveOption = -1;
+let searchCustomerTimer = null;
+
+function closeSearchCustomerOptions() {
+  el("search-customer-options").hidden = true;
+  const input = el("customer-search-term");
+  input.setAttribute("aria-expanded", "false");
+  input.removeAttribute("aria-activedescendant");
+  searchActiveOption = -1;
+}
+
+function renderSearchCustomerOptions() {
+  const list = el("search-customer-options");
+  if (searchCustomerOptions.length === 0) {
+    const li = document.createElement("li");
+    li.className = "customer-option is-empty";
+    li.textContent = "Ingen kunder matcher.";
+    list.replaceChildren(li);
+  } else {
+    list.replaceChildren(
+      ...searchCustomerOptions.map((user, index) => {
+        const li = document.createElement("li");
+        li.id = `search-customer-option-${index}`;
+        li.className = `customer-option${index === searchActiveOption ? " is-active" : ""}`;
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", String(index === searchActiveOption));
+        const name = document.createElement("strong");
+        name.textContent = ownerLabel(user);
+        const meta = document.createElement("span");
+        meta.className = "meta-text";
+        meta.textContent = `#${user.user_id} · ${user.email}`;
+        li.append(name, meta);
+        li.addEventListener("mousedown", (event) => {
+          event.preventDefault();
+          selectSearchCustomer(user);
+        });
+        return li;
+      }),
+    );
+  }
+  list.hidden = false;
+  const input = el("customer-search-term");
+  input.setAttribute("aria-expanded", "true");
+  if (searchActiveOption >= 0) {
+    input.setAttribute("aria-activedescendant", `search-customer-option-${searchActiveOption}`);
+  } else {
+    input.removeAttribute("aria-activedescendant");
+  }
+}
+
+async function fetchSearchCustomers() {
+  const q = el("customer-search-term").value.trim();
+  try {
+    searchCustomerOptions = (await api(`/users${queryString({ role: "CUSTOMER", q })}`)).slice(0, 25);
+  } catch (e) {
+    if (e.status !== 401) setSearchBanner(e.message);
+    return;
+  }
+  searchActiveOption = searchCustomerOptions.length > 0 ? 0 : -1;
+  if (document.activeElement === el("customer-search-term")) renderSearchCustomerOptions();
+}
+
+function selectSearchCustomer(user) {
+  searchSelectedCustomer = user;
+  closeSearchCustomerOptions();
+  el("search-customer-label").textContent = `${ownerLabel(user)} · #${user.user_id}`;
+  el("search-customer-selected").hidden = false;
+  el("customer-search-term").hidden = true;
+  runCustomerCardSearch();
+}
+
+function clearSearchCustomer() {
+  searchSelectedCustomer = null;
+  searchCustomerOptions = [];
+  el("customer-search-term").value = "";
+  el("customer-search-term").hidden = false;
+  el("search-customer-selected").hidden = true;
+  closeSearchCustomerOptions();
+}
+
+async function runCustomerCardSearch() {
+  const chosen = searchSelectedCustomer;
+  const term = chosen
+    ? (chosen.twitch_name || chosen.name)
+    : el("customer-search-term").value.trim();
+  const displayLabel = chosen ? ownerLabel(chosen) : term;
   const qs = queryString({
     customer: term,
     bag_status: el("customer-search-bag-status").value,
@@ -2407,7 +2660,55 @@ async function submitCustomerSearch(event) {
     donated: el("customer-search-donated").value,
   });
   const items = await searchCall(() => api(`/cards${qs}`));
-  if (items) renderCardResults(items, term);
+  if (!items) return;
+  const filtered = chosen
+    ? items.filter((item) => item.owner?.user_id === chosen.user_id)
+    : items;
+  renderCardResults(filtered, displayLabel);
+}
+
+async function submitCustomerSearch(event) {
+  event.preventDefault();
+  closeSearchCustomerOptions();
+  await runCustomerCardSearch();
+}
+
+el("customer-search-term").addEventListener("input", () => {
+  clearTimeout(searchCustomerTimer);
+  searchCustomerTimer = setTimeout(fetchSearchCustomers, 200);
+});
+el("customer-search-term").addEventListener("focus", () => fetchSearchCustomers());
+el("customer-search-term").addEventListener("blur", () => closeSearchCustomerOptions());
+el("customer-search-term").addEventListener("keydown", (event) => {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (searchCustomerOptions.length === 0) return;
+    event.preventDefault();
+    const step = event.key === "ArrowDown" ? 1 : -1;
+    searchActiveOption =
+      (searchActiveOption + step + searchCustomerOptions.length) % searchCustomerOptions.length;
+    renderSearchCustomerOptions();
+  } else if (event.key === "Enter" && !el("search-customer-options").hidden) {
+    if (searchActiveOption >= 0 && searchCustomerOptions[searchActiveOption]) {
+      event.preventDefault();
+      selectSearchCustomer(searchCustomerOptions[searchActiveOption]);
+    }
+  } else if (event.key === "Escape" && !el("search-customer-options").hidden) {
+    event.stopPropagation();
+    closeSearchCustomerOptions();
+  }
+});
+el("search-customer-clear").addEventListener("click", () => {
+  clearSearchCustomer();
+  el("customer-search-term").focus();
+});
+for (const filterId of [
+  "customer-search-bag-status",
+  "customer-search-card-status",
+  "customer-search-donated",
+]) {
+  el(filterId).addEventListener("change", () => {
+    if (searchSelectedCustomer) runCustomerCardSearch();
+  });
 }
 
 el("bag-search-form").addEventListener("submit", submitBagSearch);

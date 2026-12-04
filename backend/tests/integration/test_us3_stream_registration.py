@@ -754,3 +754,90 @@ def test_fr010_unknown_entities_return_404_and_empty_patch_returns_422(
     # Empty body {} and invalid UUID -> 422
     _assert_error(client.patch(f"{CARDS}/{card_id}", json={}, headers=headers), 422)
     _assert_error(client.patch(f"{CARDS}/not-a-uuid", json={"is_hit": True}, headers=headers), 422)
+
+
+def test_delete_active_stream_card_removes_card_and_init_log_while_bag_is_open(
+    client, headers, bag_factory, db_pool
+):
+    bag_id = bag_factory("sv3pt5")
+    assert client.put(ACTIVE_BAG, json={"inventar_id": bag_id}, headers=headers).status_code == 200
+
+    first = client.post(STREAM_CARDS, json={"univ_kort_id": "sv3pt5-199"}, headers=headers).json()
+    duplicate = client.post(STREAM_CARDS, json={"univ_kort_id": "sv3pt5-199"}, headers=headers).json()
+
+    deleted = client.delete(f"{CARDS}/{duplicate['unik_kort_id']}", headers=headers)
+    assert deleted.status_code == 204
+    assert deleted.content == b""
+
+    with db_pool.connection() as conn:
+        assert conn.execute(
+            "SELECT count(*) AS n FROM card_items WHERE unik_kort_id = %s",
+            (duplicate["unik_kort_id"],),
+        ).fetchone()["n"] == 0
+        assert conn.execute(
+            "SELECT count(*) AS n FROM ownership_logs WHERE unik_kort_id = %s",
+            (duplicate["unik_kort_id"],),
+        ).fetchone()["n"] == 0
+        assert conn.execute(
+            "SELECT count(*) AS n FROM card_items WHERE unik_kort_id = %s",
+            (first["unik_kort_id"],),
+        ).fetchone()["n"] == 1
+
+
+def test_delete_card_rejected_with_409_and_db_trigger_once_stream_bag_closed(
+    client, headers, bag_factory, db_pool
+):
+    import psycopg
+
+    bag_id = bag_factory("sv3pt5")
+    assert client.put(ACTIVE_BAG, json={"inventar_id": bag_id}, headers=headers).status_code == 200
+    card_id = client.post(
+        STREAM_CARDS, json={"univ_kort_id": "sv3pt5-001"}, headers=headers
+    ).json()["unik_kort_id"]
+
+    # Close the active stream bag -> card is now permanently finalized in the vault
+    assert client.delete(ACTIVE_BAG, headers=headers).status_code == 200
+
+    _assert_error(client.delete(f"{CARDS}/{card_id}", headers=headers), 409)
+
+    with pytest.raises(psycopg.errors.RestrictViolation):
+        with db.transaction(db_pool) as conn:
+            conn.execute("DELETE FROM card_items WHERE unik_kort_id = %s", (card_id,))
+
+
+def test_delete_card_enforces_rbac_404_and_blocks_cards_with_post_init_history(
+    client, headers, customer_token, auth_header, bag_factory, db_pool
+):
+    bag_id = bag_factory("sv3pt5")
+    assert client.put(ACTIVE_BAG, json={"inventar_id": bag_id}, headers=headers).status_code == 200
+    created = client.post(
+        STREAM_CARDS, json={"univ_kort_id": "sv3pt5-025"}, headers=headers
+    ).json()
+    card_id = created["unik_kort_id"]
+
+    # Unauthenticated -> 401; CUSTOMER -> 403; unknown UUID -> 404; bad UUID -> 422
+    _assert_error(client.delete(f"{CARDS}/{card_id}"), 401)
+    _assert_error(client.delete(f"{CARDS}/{card_id}", headers=auth_header(customer_token)), 403)
+    _assert_error(client.delete(f"{CARDS}/{uuid4()}", headers=headers), 404)
+    _assert_error(client.delete(f"{CARDS}/not-a-uuid", headers=headers), 422)
+
+    # Append a DONATION event while the bag is still open -> deletion must be blocked (409)
+    with db_pool.connection() as conn:
+        with conn.transaction():
+            donation_id = conn.execute(
+                "SELECT user_id FROM users WHERE role = 'SYSTEM_DONATION'"
+            ).fetchone()["user_id"]
+            owner_id = conn.execute(
+                "SELECT current_owner_id FROM card_items WHERE unik_kort_id = %s", (card_id,)
+            ).fetchone()["current_owner_id"]
+            conn.execute(
+                "UPDATE card_items SET current_owner_id = %s WHERE unik_kort_id = %s",
+                (donation_id, card_id),
+            )
+            conn.execute(
+                "INSERT INTO ownership_logs (unik_kort_id, from_user_id, to_user_id, type) "
+                "VALUES (%s, %s, %s, 'DONATION')",
+                (card_id, owner_id, donation_id),
+            )
+
+    _assert_error(client.delete(f"{CARDS}/{card_id}", headers=headers), 409)

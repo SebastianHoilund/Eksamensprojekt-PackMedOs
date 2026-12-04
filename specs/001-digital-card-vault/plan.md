@@ -225,3 +225,18 @@ På baggrund af fuld manuel gennemgang af MVP'en tilføjes en målrettet **Phase
    - **US3 (forenklet "Start stream"-workflow)**: Ordrekø + **"Start stream"**-knap → dedikeret Stream-visning: vælg ordre → vælg uåbnet pakke/sæt → auto-opret & aktivér pose (med 1-kliks label) → visuelt kort-grid med billeder for sættet + fast Energikort-bjælke + live MJPEG kamera-preview (med pæn offline-tilstand) → **"Luk pose"** → næste pakke i ordren → næste ordre.
    - **US6 (fuld oversigt + original ejer + korthistorik)**: Default oversigtstabeller for **Alle poser** og **Alle kort** på `Lager`, `original_owner` i pose-headeren, og klikbar korthistorik-modal (`OwnershipLog`).
    - **US8 & US9 (redesign af anmodninger + plukliste-popup)**: Samlet header + type-dropdown (`Forsendelse`, `Donation`, `Frigiv låst kort`), søgbar kundedropdown, dynamisk valg af kundens poser/kort (nul manuel UUID-indtastning), samt plukliste konverteret til en tydelig popup-modal.
+
+## Phase 14 Refinement Note (Live-Scanning & Zebra QR Label 2026-12-04)
+
+1. **Hård sletning af fejl-/dobbeltscannede kort under aktiv stream-pose (`FR-010`, `DELETE /api/v1/cards/{unik_kort_id}`)**:
+   - PostgreSQL-triggerne `prevent_card_item_delete` og `prevent_ownership_log_mutation` tillader nu kun permanent sletning af et `IN_VAULT`-kort og dets oprindelige `INIT`-log, mens kortets pose stadig er aktiv på streamen (`system_settings.active_bag_id`) og kortet ingen efterfølgende ejerskabshændelser har. Så snart posen lukkes (`DELETE /api/v1/stream/active-bag`), er både kort og historik permanent uforanderlige i databasen.
+   - I frontendens live-feed (`Ret`-panelet) er tilføjet knappen **Slet kort** med bekræftelsesdialog.
+2. **Zebra QR-label standalone SVG & 1-sides print (`US2`)**:
+   - `build_qr_svg()` genererer nu SVG med eksplicit `xmlns="http://www.w3.org/2000/svg"`, faste grunddimensioner og `viewBox`, så `<img src="data:image/svg+xml,...">` altid viser QR-koden korrekt i både browser-modal og `50,8 × 38,1 mm` print-preview.
+   - `@media print` skjuler resten af DOM'en med `display: none` (i stedet for `visibility: hidden` + `position: fixed`), så **Print label** altid kun udskriver præcis **1 side** uanset størrelsen på kort-gridet i baggrunden.
+3. **Ordrekø vs. Ordrehistorik, `▶ Start kø` & søgbar kundedropdown (`US1`, `US3`, `US4`)**:
+   - Knappen i ordrekøen er omdøbt til **▶ Start kø**.
+   - Færdigåbnede ordrer (`remaining === 0`) flyttes automatisk ned i en separat **Ordrehistorik**-sektion, sorteret nyeste først og grupperet efter systemdatoen hvor pakkerne blev åbnet på stream (`bags.created_at`).
+   - Under **Lager → Søg pose eller kunde** bruges nu samme søgbare kundedropdown (`GET /api/v1/users?role=CUSTOMER&q=...` med kunde-chip + tastaturnavigation) som under **Forsendelser og donationer**.
+4. **Lav-latens webcam-preview (`scanner_adapter/`)**:
+   - Kameracapture og MJPEG-preview kører i en separat baggrundstråd ved 30–60 FPS uafhængigt af OCR/CollectorVision-pipelinen, med `grace_frames`-tolerance over for kortvarige slørede frames under live-scanning.

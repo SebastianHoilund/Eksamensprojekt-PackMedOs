@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import io
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -125,6 +126,13 @@ class CatalogCardStore(Protocol):
         is_hit: bool | None = None,
         bulk_threshold_dkk: Decimal = Decimal("10.00"),
     ) -> RegisteredCard: ...
+    def delete_active_stream_card(
+        self,
+        conn: Any,
+        unik_kort_id: UUID,
+        *,
+        active_bag_id: int | None,
+    ) -> None: ...
 
 
 TransactionFactory = Callable[[], AbstractContextManager[Any]]
@@ -141,12 +149,26 @@ class BagLabel:
 
 
 def build_qr_svg(inventar_id: int) -> str:
-    """Inline SVG QR code whose payload is the decimal InventarID.
+    """Standalone SVG QR code whose payload is the decimal InventarID.
 
-    No fixed width/height (only a viewBox), so the page scales it to the label.
+    Includes ``xmlns="http://www.w3.org/2000/svg"``, intrinsic dimensions, and
+    ``viewBox`` so it renders reliably inside ``<img src="data:image/svg+xml,...">``
+    both on screen and in ``@media print`` Zebra 50.8 x 38.1 mm labels.
     """
+    buf = io.BytesIO()
     qr = segno.make_qr(str(inventar_id), error=QR_ERROR_LEVEL)
-    return qr.svg_inline(border=QR_QUIET_ZONE_MODULES, omitsize=True, dark="#000", light="#fff")
+    qr.save(
+        buf,
+        kind="svg",
+        xmldecl=False,
+        svgns=True,
+        omitsize=True,
+        border=QR_QUIET_ZONE_MODULES,
+        dark="#000",
+        light="#fff",
+    )
+    svg = buf.getvalue().decode("utf-8").strip()
+    return svg.replace("viewBox=", 'width="256" height="256" viewBox=', 1)
 
 
 def _clean_bag_set_code(set_code: str | None) -> str | None:
@@ -409,6 +431,18 @@ class BagStreamService:
                 inventar_id=inventar_id,
                 is_hit=is_hit,
                 bulk_threshold_dkk=settings.bulk_threshold_dkk,
+            )
+
+    def delete_active_stream_card(self, unik_kort_id: UUID) -> None:
+        """Hard-delete a mis-scanned card while its bag is still the active stream bag."""
+        config_repo = self._require_config()
+        catalog_repo = self._require_catalog()
+        with self._transaction() as conn:
+            settings = config_repo.get_settings(conn, for_update=True)
+            catalog_repo.delete_active_stream_card(
+                conn,
+                unik_kort_id,
+                active_bag_id=settings.active_bag_id,
             )
 
     # -- internals -------------------------------------------------------------
