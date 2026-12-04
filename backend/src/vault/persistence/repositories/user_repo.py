@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 
 import psycopg
 from psycopg import errors as pg_errors
@@ -115,6 +116,40 @@ class UserRepository:
         if row is None:  # conflict on an ADMIN / system account: WHERE filtered the update out
             raise ConflictError("E-mail belongs to a non-customer account")
         return _to_user(row)
+
+    def list_users(
+        self,
+        *,
+        q: str | None = None,
+        role: UserRole | None = None,
+        conn: psycopg.Connection | None = None,
+    ) -> list[User]:
+        """Users matching ``q`` (name, Twitch name or e-mail, case-insensitive
+        substring) and ``role``, sorted by name then ``user_id``.
+
+        ``password_hash`` is never returned. LIKE wildcards in ``q`` are literal.
+        """
+        clauses: list[str] = []
+        params: list[object] = []
+        term = sanitize_text(q) if q is not None else ""
+        if term:
+            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{escaped}%"
+            clauses.append(
+                "(name ILIKE %s ESCAPE '\\' OR twitch_name ILIKE %s ESCAPE '\\' "
+                "OR email ILIKE %s ESCAPE '\\')"
+            )
+            params.extend([pattern, pattern, pattern])
+        if role is not None:
+            clauses.append("role = %s")
+            params.append(role.value)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._connection(conn) as c:
+            rows = c.execute(
+                f"SELECT {_COLUMNS} FROM users {where_sql} ORDER BY LOWER(name), user_id",
+                params,
+            ).fetchall()
+        return [replace(_to_user(r), password_hash=None) for r in rows]
 
     def get_system_account_ids(
         self, *, conn: psycopg.Connection | None = None

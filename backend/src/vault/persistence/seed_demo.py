@@ -19,53 +19,8 @@ from vault.persistence.db import init_database, transaction
 
 DEMO_CUSTOMER_PASSWORD = "Customer123!"
 
-EXTRA_CATALOG_CARDS: tuple[tuple[str, str, str, str, str, str, float], ...] = (
-    (
-        "sv3pt5-009",
-        "Blastoise ex",
-        "sv3pt5",
-        "009",
-        "NORMAL",
-        "https://images.pokemontcg.io/sv3pt5/9.png",
-        45.00,
-    ),
-    (
-        "sv3pt5-173",
-        "Pikachu",
-        "sv3pt5",
-        "173",
-        "IR",
-        "https://images.pokemontcg.io/sv3pt5/173.png",
-        180.00,
-    ),
-    (
-        "sv7-028",
-        "Terapagos ex",
-        "sv7",
-        "028",
-        "NORMAL",
-        "https://images.pokemontcg.io/sv7/28.png",
-        35.00,
-    ),
-    (
-        "sv7-170",
-        "Terapagos ex",
-        "sv7",
-        "170",
-        "SIR",
-        "https://images.pokemontcg.io/sv7/170.png",
-        420.00,
-    ),
-    (
-        "sv8-057",
-        "Pikachu ex",
-        "sv8",
-        "057",
-        "NORMAL",
-        "https://images.pokemontcg.io/sv8/57.png",
-        65.00,
-    ),
-)
+# The multi-set catalog (5 sets + 9 basic Energy cards) is seeded by schema.sql.
+DEMO_SET_CODES = ("sv3pt5", "sv7", "sv8", "sv6", "sv4pt5", "ENERGY")
 
 
 def seed_demo() -> None:
@@ -103,18 +58,17 @@ def seed_demo() -> None:
             company_id = roles["SYSTEM_COMPANY"]
             donation_id = roles["SYSTEM_DONATION"]
 
-            # 3. Enrich card_catalog beyond the 7 baseline seed cards in schema.sql.
-            for card in EXTRA_CATALOG_CARDS:
-                conn.execute(
-                    "INSERT INTO card_catalog "
-                    "  (univ_kort_id, name, set_code, card_number, variant, "
-                    "   image_url, cached_price, price_updated_at) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
-                    "ON CONFLICT (univ_kort_id) DO UPDATE "
-                    "SET cached_price = EXCLUDED.cached_price, "
-                    "    price_updated_at = EXCLUDED.price_updated_at",
-                    (*card, now),
-                )
+            # 3. Mark the seeded catalog prices fresh, so the demo stream does not
+            #    depend on the external pricing API. Earlier demo seeds stored a
+            #    wrong name for sv7-028; correct it on existing databases.
+            conn.execute(
+                "UPDATE card_catalog SET name = 'Cinderace ex' WHERE univ_kort_id = 'sv7-028'"
+            )
+            conn.execute(
+                "UPDATE card_catalog SET price_updated_at = %s "
+                "WHERE cached_price IS NOT NULL AND set_code = ANY(%s)",
+                (now, list(DEMO_SET_CODES)),
+            )
 
             # 4. Create 4 GDPR-minimised customers (Mads & Anna can log in for US-10/US-12).
             def add_customer(
@@ -142,55 +96,67 @@ def seed_demo() -> None:
             )
             soeren_id = add_customer("Søren Ø.", None, "soeren@example.dk")
 
-            # 5. Insert 4 of 5 shopify-mock orders (#1042-#1045).
-            #    Order #1046 stays unsynced so US-01 "Synkronisér ordrer" imports it live.
+            # 5. Insert 4 of the shopify-mock orders (#1042-#1045) with one
+            #    order_items row per line. #1046-#1048 stay unsynced so US-01
+            #    "Synkronisér ordrer" imports them live (incl. mixed sets).
             def add_order(
                 shopify_id: int,
                 order_number: int,
                 user_id: int,
-                pack_count: int,
-                summary: str,
+                lines: tuple[tuple[str, str | None, int], ...],
                 set_code: str | None,
-            ) -> int:
-                return conn.execute(
+            ) -> tuple[int, dict[str | None, int]]:
+                pack_count = sum(qty for _, _, qty in lines)
+                summary = ", ".join(f"{qty}x {title}" for title, _, qty in lines)
+                order_id = conn.execute(
                     "INSERT INTO orders "
                     "  (shopify_order_id, shopify_order_number, user_id, "
                     "   pack_count, line_summary, set_code) "
                     "VALUES (%s, %s, %s, %s, %s, %s) RETURNING order_id",
                     (shopify_id, order_number, user_id, pack_count, summary, set_code),
                 ).fetchone()["order_id"]
+                items: dict[str | None, int] = {}
+                for title, line_set, qty in lines:
+                    items[line_set] = conn.execute(
+                        "INSERT INTO order_items (order_id, product_title, set_code, pack_count) "
+                        "VALUES (%s, %s, %s, %s) RETURNING order_item_id",
+                        (order_id, title, line_set, qty),
+                    ).fetchone()["order_item_id"]
+                return order_id, items
 
-            o1042 = add_order(
-                5182934012, 1042, mads_id, 3, "3x Pokémon 151 Booster Pack", "sv3pt5"
+            o1042, i1042 = add_order(
+                5182934012, 1042, mads_id, (("Pokémon 151 Booster Pack", "sv3pt5", 3),), "sv3pt5"
             )
-            o1043 = add_order(
-                5182934013, 1043, anna_id, 2, "2x Stellar Crown Booster Pack", "sv7"
+            o1043, i1043 = add_order(
+                5182934013, 1043, anna_id, (("Stellar Crown Booster Pack", "sv7", 2),), "sv7"
             )
-            o1044 = add_order(
+            o1044, i1044 = add_order(
                 5182934014,
                 1044,
                 anne_id,
-                2,
-                "1x Pokémon 151 Booster Pack, 1x Stellar Crown Booster Pack",
+                (
+                    ("Pokémon 151 Booster Pack", "sv3pt5", 1),
+                    ("Stellar Crown Booster Pack", "sv7", 1),
+                ),
                 None,
             )
-            o1045 = add_order(
-                5182934015, 1045, soeren_id, 4, "4x Mystery Booster Pack", None
+            o1045, _ = add_order(
+                5182934015, 1045, soeren_id, (("Mystery Booster Pack", None, 4),), None
             )
 
-            # 6. Create 5 sequential bags (#1-#5).
-            def add_bag(order_id: int, status: str = "ACTIVE") -> int:
+            # 6. Create 5 sequential bags (#1-#5), each opened from one order line.
+            def add_bag(order_id: int, item_id: int, set_code: str, status: str = "ACTIVE") -> int:
                 return conn.execute(
-                    "INSERT INTO inventory_bags (original_order_id, status) "
-                    "VALUES (%s, %s) RETURNING inventar_id",
-                    (order_id, status),
+                    "INSERT INTO inventory_bags (original_order_id, order_item_id, set_code, status) "
+                    "VALUES (%s, %s, %s, %s) RETURNING inventar_id",
+                    (order_id, item_id, set_code, status),
                 ).fetchone()["inventar_id"]
 
-            bag1 = add_bag(o1042, "ACTIVE")  # Shared ownership + aging >60d + LOCKED_IN_TRADE
-            bag2 = add_bag(o1042, "ACTIVE")  # Fresh sv3pt5 bag ready for Live Stream & FR-010 fix
-            bag3 = add_bag(o1044, "ACTIVE")  # Whole-bag picklist -> auto EMPTY on SHIPPED
-            bag4 = add_bag(o1044, "ACTIVE")  # Partial-bag picklist -> stays ACTIVE on SHIPPED
-            bag5 = add_bag(o1043, "EMPTY")   # Already SHIPPED & EMPTY (US-06 + US-10 history)
+            bag1 = add_bag(o1042, i1042["sv3pt5"], "sv3pt5")  # Shared ownership + aging >60d + LOCKED_IN_TRADE
+            bag2 = add_bag(o1042, i1042["sv3pt5"], "sv3pt5")  # Fresh sv3pt5 bag ready for Live Stream & FR-010 fix
+            bag3 = add_bag(o1044, i1044["sv3pt5"], "sv3pt5")  # Whole-bag picklist -> auto EMPTY on SHIPPED
+            bag4 = add_bag(o1044, i1044["sv7"], "sv7")        # Partial-bag picklist -> stays ACTIVE on SHIPPED
+            bag5 = add_bag(o1043, i1043["sv7"], "sv7", "EMPTY")  # Already SHIPPED & EMPTY (US-06 + US-10 history)
 
             def add_card(
                 univ_id: str,

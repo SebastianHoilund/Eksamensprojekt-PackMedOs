@@ -185,6 +185,7 @@ def create_app(
             order_repo,
             state.user_repo,
             lambda: transaction(pool_),
+            items=order_repo,
         )
         state.bag_service = BagStreamService(
             order_repo,
@@ -194,7 +195,11 @@ def create_app(
             pricing=state.pricing,
         )
         state.search_service = SearchOverviewService(
-            catalog_repo, lambda: transaction(pool_), bags=order_repo, settings=config_repo
+            catalog_repo,
+            lambda: transaction(pool_),
+            bags=order_repo,
+            settings=config_repo,
+            users=state.user_repo,
         )
         state.fulfillment_service = FulfillmentTradeService(
             ShipmentRepository(), lambda: transaction(pool_)

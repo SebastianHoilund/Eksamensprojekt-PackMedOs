@@ -55,6 +55,13 @@ def to_bag_detail(detail: BagDetail) -> BagDetailResponse:
         original_order_id=detail.bag.original_order_id,
         shopify_order_number=detail.shopify_order_number,
         order_set_code=detail.order_set_code,
+        set_code=detail.bag.set_code,
+        order_item_id=detail.bag.order_item_id,
+        original_owner=(
+            UserSummary.model_validate(detail.original_owner)
+            if detail.original_owner is not None
+            else None
+        ),
         status=detail.bag.status.value,
         created_at=detail.bag.created_at,
         cards=[to_bag_card_item(c) for c in detail.cards],

@@ -35,6 +35,8 @@ def to_summary(item: BagWithOrder) -> BagSummary:
         original_order_id=bag.original_order_id,
         shopify_order_number=item.shopify_order_number,
         order_set_code=item.order_set_code,
+        set_code=bag.set_code,
+        order_item_id=bag.order_item_id,
         status=bag.status.value,
         created_at=bag.created_at,
         label_url=f"/api/v1/bags/{bag.inventar_id}/label",
@@ -43,9 +45,11 @@ def to_summary(item: BagWithOrder) -> BagSummary:
 
 @router.post("/bags", status_code=201, response_model=BagSummary,
              responses={**_ERRORS, 404: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
-             summary="Opret ny inventarpose med fortløbende InventarID på en ordre (ADMIN)")
+             summary="Opret ny inventarpose med fortløbende InventarID på en ordre, evt. fra en ordrelinje (ADMIN)")
 def create_bag(body: BagCreateRequest, _: AdminPrincipal, service: BagService) -> BagSummary:
-    return to_summary(service.create_bag(body.order_id))
+    return to_summary(
+        service.create_bag(body.order_id, order_item_id=body.order_item_id, set_code=body.set_code)
+    )
 
 
 @router.get("/bags", response_model=list[BagSummary],

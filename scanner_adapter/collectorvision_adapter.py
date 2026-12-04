@@ -14,6 +14,11 @@ License & Process Boundary (Anti-Corruption Layer):
       * ``GET  /api/v1/catalog/cards``
       * ``POST /api/v1/stream/cards``
 
+Optional live preview (Phase 13, D3): with ``--camera 0 --preview-port 8090`` a
+loopback-only MJPEG server (``scanner_adapter/preview_server.py``) serves the
+annotated webcam image at ``http://localhost:8090/stream.mjpg`` and the pipeline
+status at ``http://localhost:8090/status`` for the Streamer UI.
+
 Examples (from ``quickstart.md`` §4 Scenario 4):
     python3 scanner_adapter/collectorvision_adapter.py --simulate sv3pt5-199 --frames 3
     python3 scanner_adapter/collectorvision_adapter.py --simulate sv7-001 --frames 3
@@ -57,6 +62,13 @@ from scanner_adapter.pipeline import (  # noqa: E402
     StreamState,
     VisualMatch,
     cosine_similarity,
+)
+from scanner_adapter.preview_server import (  # noqa: E402
+    DEFAULT_PREVIEW_PORT,
+    PreviewServer,
+    PreviewState,
+    build_status_payload,
+    overlay_label,
 )
 
 DEFAULT_BASE_URL = "http://localhost:8000"
@@ -602,6 +614,8 @@ class CollectorVisionLiveAdapter:
         self._corner_detector: object | None = None
         self._embedder: object | None = None
         self._ocr_engine: object | None = None
+        self.last_frame: object | None = None    # raw BGR frame (preview only)
+        self.last_corners: object | None = None  # ordered card corners or None
 
     def open(self) -> None:
         try:
@@ -651,6 +665,8 @@ class CollectorVisionLiveAdapter:
             raise ScannerClientError("Camera is not open.")
         cv2 = self._cv2
         ok, frame = self._cap.read()  # type: ignore[attr-defined]
+        self.last_frame = frame if ok else None
+        self.last_corners = None
         if not ok or frame is None:
             return FrameObservation(card_isolated=False)
 
@@ -741,11 +757,37 @@ class CollectorVisionLiveAdapter:
         ordered[2] = pts[np.argmax(s)]
         ordered[1] = pts[np.argmin(diff)]
         ordered[3] = pts[np.argmax(diff)]
+        self.last_corners = ordered
 
         w, h = DEWARPED_SIZE
         dst = np.array([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]], dtype="float32")
         matrix = cv2.getPerspectiveTransform(ordered, dst)  # type: ignore[attr-defined]
         return cv2.warpPerspective(frame, matrix, (w, h))  # type: ignore[attr-defined]
+
+    def render_preview_jpeg(self, payload: dict[str, object]) -> bytes | None:
+        """Annotated JPEG of the last frame: card box (green = confirmed,
+        yellow = pending, red = otherwise) and the status line."""
+        cv2 = self._cv2
+        if cv2 is None or self.last_frame is None:
+            return None
+        np = importlib.import_module("numpy")
+        frame = self.last_frame.copy()  # type: ignore[attr-defined]
+        status = str(payload.get("status"))
+        color = (
+            (0, 200, 0) if status in {"CONFIRMED", "ALREADY_CONFIRMED"}
+            else (0, 210, 255) if status == "PENDING_CONFIRMATION"
+            else (0, 0, 230)
+        )
+        if self.last_corners is not None:
+            pts = np.array(self.last_corners, dtype="int32").reshape((-1, 1, 2))
+            cv2.polylines(frame, [pts], True, color, 3)  # type: ignore[attr-defined]
+        cv2.rectangle(frame, (0, 0), (frame.shape[1], 34), (0, 0, 0), -1)  # type: ignore[attr-defined]
+        cv2.putText(  # type: ignore[attr-defined]
+            frame, overlay_label(payload), (10, 23),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2,  # type: ignore[attr-defined]
+        )
+        ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])  # type: ignore[attr-defined]
+        return encoded.tobytes() if ok else None
 
     def _extract_ocr(self, dewarped: object) -> tuple[str | None, str | None]:
         if self._ocr_engine is None:
@@ -771,11 +813,23 @@ def run_live_camera_loop(
     required_frames: int = DEFAULT_REQUIRED_FRAMES,
     min_sharpness: float = DEFAULT_MIN_SHARPNESS,
     min_visual_confidence: float = DEFAULT_MIN_VISUAL_CONFIDENCE,
+    preview_port: int | None = None,
     out: TextIO = sys.stdout,
 ) -> int:
-    """Continuously capture frames from a host webcam and register confirmed cards."""
+    """Continuously capture frames from a host webcam and register confirmed cards.
+
+    With ``preview_port`` the annotated frames and status are also served on
+    ``http://localhost:<preview_port>/stream.mjpg`` and ``/status`` (loopback only).
+    """
     adapter = CollectorVisionLiveAdapter(camera_index=camera_index)
     adapter.open()
+    preview_state: PreviewState | None = None
+    preview: PreviewServer | None = None
+    if preview_port is not None:
+        preview_state = PreviewState()
+        preview = PreviewServer(preview_state, port=preview_port).start()
+        print(f"[PREVIEW] Live preview on {preview.url} (status: /status)", file=out)
+    last_registered: str | None = None
     pipeline = SetLockedScannerPipeline(
         client.lookup_catalog,
         visual_matcher=adapter.match_embedding,
@@ -797,13 +851,28 @@ def run_live_camera_loop(
             decision = pipeline.process_frame(observation, stream_state)
 
             if decision.status == PipelineStatus.CONFIRMED and decision.registration_payload:
-                register_confirmed_card(
+                created = register_confirmed_card(
                     client, pipeline, decision.registration_payload, out=out
                 )
+                if created:
+                    last_registered = str(created.get("univ_kort_id"))
+            if preview_state is not None:
+                payload = build_status_payload(
+                    status=decision.status.value,
+                    streak=decision.streak,
+                    required_frames=required_frames,
+                    active_bag_id=stream_state.active_bag_id,
+                    active_set_code=stream_state.active_set_code,
+                    candidate_univ_kort_id=decision.candidate_univ_kort_id,
+                    last_registered=last_registered,
+                )
+                preview_state.publish(adapter.render_preview_jpeg(payload), payload)
             time.sleep(max(0.0, poll_interval))
     except KeyboardInterrupt:
         print("\n[LIVE] Stopped by user.", file=out)
     finally:
+        if preview is not None:
+            preview.stop()
         adapter.close()
     return 0
 
@@ -905,6 +974,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Frame polling interval in seconds for --camera mode (default: 0.15).",
     )
     parser.add_argument(
+        "--preview-port",
+        type=int,
+        default=None,
+        metavar="PORT",
+        help=(
+            "Serve a loopback-only MJPEG live preview for the Streamer UI on this port "
+            f"(e.g. {DEFAULT_PREVIEW_PORT}); --camera mode only."
+        ),
+    )
+    parser.add_argument(
         "--timeout",
         type=float,
         default=DEFAULT_HTTP_TIMEOUT_SECONDS,
@@ -923,6 +1002,11 @@ def main(
     """CLI entrypoint returning ``0`` on clean execution and non-zero on error."""
     parser = build_arg_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
+    if args.preview_port is not None:
+        if args.camera is None:
+            parser.error("--preview-port requires --camera")
+        if not 1 <= args.preview_port <= 65535:
+            parser.error("--preview-port must be between 1 and 65535")
 
     dotenv_vals = load_dotenv_values(args.env_file)
     base_url = resolve_setting(args.base_url, "VAULT_BASE_URL", dotenv_vals, DEFAULT_BASE_URL)
@@ -969,8 +1053,12 @@ def main(
             required_frames=args.required_frames,
             min_sharpness=args.min_sharpness,
             min_visual_confidence=args.min_visual_confidence,
+            preview_port=args.preview_port,
             out=out,
         )
+    except OSError as exc:  # e.g. preview port already in use
+        print(f"[ERROR] {exc}", file=err)
+        return 1
     except (ValueError, ScannerClientError) as exc:
         print(f"[ERROR] {exc}", file=err)
         return 1

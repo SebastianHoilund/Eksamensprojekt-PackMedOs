@@ -31,6 +31,10 @@ docker compose run --rm seed
 | **Pose `#4`** | `#1044` (Anne Marie N., mix) | `ACTIVE` | 1/2 kort i åben **Forsendelse `#1`** → plukliste viser **enkeltkort** og forbliver **`ACTIVE`** ved afsendelse |
 | **Pose `#5`** | `#1043` (Anna J., `sv7`) | `EMPTY` | Allerede **afsendt (`SHIPPED`)** i **Forsendelse `#2`** → tester `EMPTY`-filter og Annas `SHIPPED`-historik i `US-10` |
 | *(usynkroniseret)* | `#1046` (Mads K., `sv7`) | – | Ligger klar i `shopify-mock`, så du kan teste live-import og idempotens i **US-01** |
+| *(usynkroniseret)* | `#1047` (Anna J., `sv8` ×2 + `sv6` + `sv4pt5`) | – | **Fler-sæts ordre** (Phase 13): tre ordrelinjer, én pose pr. pakke med hvert sit sæt |
+| *(usynkroniseret)* | `#1048` (Søren Ø., `sv3pt5` ×2 + `sv8` + Mystery) | – | Blandet ordre inkl. **Mystery-pakke** (pose uden sæt → sætlås `ALL`) |
+
+> **Phase 13:** Hver ordre gemmer nu sine ordrelinjer (`order_items`), og hver pose har sit eget sæt (`set_code`). Poserne `#1`–`#5` er knyttet til den ordrelinje, de er åbnet fra. Kortkataloget indeholder 20 kort fra `sv3pt5`, `sv7`, `sv8`, `sv6` og `sv4pt5` samt de 9 basis-energikort (`ENERGY`).
 
 ---
 
@@ -302,3 +306,59 @@ docker compose run --rm seed
    ```powershell
    docker compose exec backend pytest -v
    ```
+
+---
+
+## Del 3: Lokal webcam-scanning med live preview (Windows-vært, Phase 13)
+
+Kameraet kan ikke sendes ind i Docker Desktop-containere. Derfor kører scanneren (`scanner_adapter/`) **direkte på værten** i sit eget Python-miljø og taler med kortlageret i Docker over HTTP (`http://localhost:8000`). Samme proces viser kamerabilledet i Streamer-UI'et via `http://localhost:8090/stream.mjpg`. `backend/` får stadig **0** scanner- og CV-imports (AGPL-3.0-grænsen).
+
+**Forudsætninger:** Docker Compose-stakken kører (`docker compose up --build -d`), Python **3.12** er installeret på værten (`py -3.12 --version`), og et USB- eller indbygget webcam er tilsluttet.
+
+1. **Opret et separat virtuelt miljø** (PowerShell, i repo-roden):
+   ```powershell
+   py -3.12 -m venv $HOME\.venvs\pmo-scanner
+   & $HOME\.venvs\pmo-scanner\Scripts\Activate.ps1
+   ```
+   *(Afviser PowerShell scriptet, så kør først `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.)*
+2. **Installér kamera-, OCR- og CollectorVision-pakkerne** (kun i dette miljø, aldrig i `backend/`):
+   ```powershell
+   pip install opencv-python numpy pillow rapidocr-onnxruntime onnxruntime
+   pip install "collectorvision @ git+https://github.com/HanClinto/CollectorVision.git"
+   ```
+   *(Mangler `collector_vision`, falder adapteren tilbage til OpenCV-konturdetektion og skriver en `[WARN]`.)*
+3. **Login:** Adapteren læser `ADMIN_EMAIL`/`ADMIN_PASSWORD` fra miljøet eller fra `.env` (`--env-file .env`). Du kan også angive `--email`/`--password`.
+4. **Start scanneren med live preview:**
+   ```powershell
+   python scanner_adapter/collectorvision_adapter.py --camera 0 --preview-port 8090 --base-url http://localhost:8000 --env-file .env
+   ```
+   Forventet output: `[LIVE] CollectorVision host process started on camera #0` og `[PREVIEW] Live preview on http://localhost:8090/stream.mjpg`.
+5. **Tjek preview'et:** Åbn `http://localhost:8090/status` i browseren. Du skal se JSON med `"status": "PAUSED_NO_ACTIVE_BAG"`, indtil en pose er aktiv.
+6. **Brug det i UI'et:** Gå til `http://localhost:8080` → **Stream** → **Start stream** → vælg ordre og pakke. Kamerapanelet viser billedet med kortramme (grøn/gul/rød) og streak (`1/3` → `3/3`). Kort, der bekræftes over 3 skarpe frames, dukker op i posen automatisk.
+
+**Fejlfinding:**
+
+| Symptom | Løsning |
+|---|---|
+| `Could not open webcam index 0` | Prøv `--camera 1`. Tjek **Indstillinger → Beskyttelse af personlige oplysninger → Kamera** (Windows), og luk andre apps, der bruger kameraet (OBS, Teams). |
+| Kamerapanelet viser *"Kamera offline"* | Scanneren kører ikke, eller den kører uden `--preview-port`. Start den igen som i trin 4, og tryk **Prøv igen** i panelet. |
+| `[ERROR] [Errno 10048] ...` (porten er optaget) | Brug fx `--preview-port 8091`, og ret preview-URL'en i kamerapanelet til `http://localhost:8091`. |
+| `[REJECTED 409]` ved scanning | Kortet hører til et andet sæt end posens sætlås. Basis-energikort (`ENERGY`) afvises aldrig. |
+| Ingen registrering trods skarpt kort | Se status i `http://localhost:8090/status`. `PENDING_CONFIRMATION` kræver 3 ens frames i træk. `MANUAL_REQUIRED` betyder, at kortet ikke kunne genkendes: klik kortet i kort-gridet i stedet. |
+
+*(På macOS/Linux er trinene de samme, men brug `python3 -m venv ~/.venvs/pmo-scanner` og `source ~/.venvs/pmo-scanner/bin/activate`. På macOS skal Terminal have kameraadgang under **Systemindstillinger → Anonymitet og sikkerhed → Kamera**.)*
+
+---
+
+## Del 4: Phase 13 – Produktgennemgangens forbedringer (UI-gennemgang)
+
+Kør først `docker compose run --rm --build seed`, og log ind som `ADMIN` på `http://localhost:8080`.
+
+1. **Ordrekø med pakkefremdrift (US1/US2):** Fanen **Ordrekø** viser for hver ordre `åbnet/pakker` med en fremdriftsbjælke og sættene pr. ordrelinje (fx `2× sv8`, `1× sv6`). Tryk **Synkronisér ordrer** → `#1046`–`#1048` importeres med deres ordrelinjer.
+2. **Blød custom-pose-advarsel (D1):** Tryk **+ Pose** på `#1042`. Første gang oprettes pose 3/3 direkte. Anden gang vises en bekræftelsesdialog (*"har allerede 3 af 3 poser"*). **Annullér** opretter intet, mens **Opret custom-pose** opretter posen alligevel.
+3. **"Start stream"-flow (US3):** Tryk **▶ Start stream** → vælg `#1047` → klik **Pakke 1** under *Surging Sparks* → posen oprettes, aktiveres, og sætlåsen bliver `sv8` (*"Auto fra pose"*). Tryk **🏷 Print label** for at printe Zebra-labelen med ét klik.
+4. **Kort-grid og energikort (D2):** Klik et kort i gridet → kortet registreres i posen (`×1`-badge og live-feed). Klik et **energikort**: det registreres også under `sv8`-låsen. Klik **Luk pose** → næste uåbnede pakke kan åbnes. Når alle pakker er åbnet, vises **Næste ordre ›**.
+5. **Kamera (D3):** Uden lokal scanner viser panelet *"Kamera offline"*. Med scanneren fra Del 3 vises billedet og streak-status.
+6. **Lager – oversigt, original ejer og historik (US4):** **Oversigt** viser straks *Alle poser*. Skift til *Alle kort*, og klik et kortnavn → popup med **ejerskabshistorikken** (`Registreret på lager` → `Bytte` …). Søg pose `#1` → headeren viser **"Original ejer: Mads K. (MadsTCG)"**.
+7. **"Håndtér kundekort" (US6/D4):** Vælg **Forsendelse**, søg *"anna"* i kundefeltet og vælg **Anna J.** → hendes kort på lager vises pr. pose. Vælg kort (eller *"Pose #… "* for hele posen) → **Opret forsendelse**. Skift til **Frigiv låst kort** → de netop låste kort vises → **Frigiv valgte kort**. Du skal ikke indtaste en eneste UUID.
+8. **Plukliste som popup (US6):** Tryk **Plukliste** på forsendelse `#1` → en centreret popup viser *"Tag hele pose #3"* og enkeltkort med billeder for pose `#4`, track & trace og **Bekræft afsendt**. Den lukkes med `Esc`.

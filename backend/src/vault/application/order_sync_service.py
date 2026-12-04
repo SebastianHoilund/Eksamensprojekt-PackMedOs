@@ -14,9 +14,13 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from vault.domain.errors import NotFoundError, ValidationError
-from vault.domain.models import IncomingOrder, Order, User
+from vault.domain.models import IncomingOrder, Order, OrderItem, OrderLine, User
 from vault.domain.ports import OrderSourcePort
-from vault.domain.rules import anonymize_customer_name, infer_order_set_code
+from vault.domain.rules import (
+    anonymize_customer_name,
+    infer_order_set_code,
+    parse_order_line_items,
+)
 
 
 class OrderStore(Protocol):
@@ -26,6 +30,14 @@ class OrderStore(Protocol):
     def list_orders(self, conn: Any) -> list[Order]: ...
     def get_order(self, conn: Any, order_id: int) -> Order | None: ...
     def bag_ids_for(self, conn: Any, order_id: int) -> list[int]: ...
+
+
+class OrderItemStore(Protocol):
+    """Pack lines of an order (``order_items``, Phase 13)."""
+
+    def insert_order_items(self, conn: Any, order_id: int,
+                           lines: Sequence[OrderLine]) -> list[OrderItem]: ...
+    def items_for(self, conn: Any, order_id: int) -> list[OrderItem]: ...
 
 
 class CustomerStore(Protocol):
@@ -42,6 +54,7 @@ class OrderDetails:
     order: Order
     customer: User
     bag_ids: list[int] = field(default_factory=list)
+    items: list[OrderItem] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -62,11 +75,13 @@ def summarise_line_items(order: IncomingOrder) -> tuple[int, str]:
 
 class OrderSyncService:
     def __init__(self, source: OrderSourcePort, orders: OrderStore,
-                 users: CustomerStore, transaction: TransactionFactory) -> None:
+                 users: CustomerStore, transaction: TransactionFactory,
+                 *, items: OrderItemStore | None = None) -> None:
         self._source = source
         self._orders = orders
         self._users = users
         self._transaction = transaction
+        self._items = items  # None: order lines are not stored (items stay empty)
 
     # -- commands --------------------------------------------------------------
 
@@ -103,6 +118,7 @@ class OrderSyncService:
 
     def _import(self, conn: Any, raw: IncomingOrder) -> tuple[OrderDetails, bool]:
         pack_count, summary = summarise_line_items(raw)
+        lines = parse_order_line_items(raw.line_items)
         # GDPR: only "First L." ever leaves this method.
         full_name = anonymize_customer_name(f"{raw.first_name} {raw.last_name}")
         customer = self._users.upsert_customer(
@@ -118,13 +134,21 @@ class OrderSyncService:
             set_code=infer_order_set_code(raw.line_items),
             created_at=raw.created_at,
         )
+        if self._items is None:
+            items: list[OrderItem] = []
+        elif created:  # a re-sync never adds the lines a second time
+            items = self._items.insert_order_items(conn, order.order_id, lines)
+        else:
+            items = self._items.items_for(conn, order.order_id)
         if not created and order.user_id != customer.user_id:
             customer = self._customer(conn, order.user_id)
-        return OrderDetails(order, customer, self._orders.bag_ids_for(conn, order.order_id)), created
+        return OrderDetails(order, customer, self._orders.bag_ids_for(conn, order.order_id),
+                            items), created
 
     def _details(self, conn: Any, order: Order) -> OrderDetails:
         return OrderDetails(order, self._customer(conn, order.user_id),
-                            self._orders.bag_ids_for(conn, order.order_id))
+                            self._orders.bag_ids_for(conn, order.order_id),
+                            self._items.items_for(conn, order.order_id) if self._items else [])
 
     def _customer(self, conn: Any, user_id: int) -> User:
         user = self._users.get_by_id(user_id, conn=conn)

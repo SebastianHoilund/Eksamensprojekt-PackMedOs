@@ -1,19 +1,25 @@
-"""User endpoints: portfolio data for a user (own data, or ADMIN)."""
+"""User endpoints: searchable user list (ADMIN) and portfolio data for a user
+(own data, or ADMIN)."""
 
 from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from vault.application.search_overview_service import SearchOverviewService
-from vault.domain.models import CardWithDetails
-from vault.presentation.dependencies import SelfOrAdminPrincipal, get_search_service
+from vault.domain.models import CardWithDetails, UserRole
+from vault.presentation.dependencies import (
+    AdminPrincipal,
+    SelfOrAdminPrincipal,
+    get_search_service,
+)
 from vault.presentation.schemas import (
     CardCatalogItem,
     CardSearchItem,
     ErrorResponse,
     UserPortfolioResponse,
+    UserRoleLiteral,
     UserSummary,
 )
 
@@ -34,6 +40,26 @@ def to_card_search_item(item: CardWithDetails) -> CardSearchItem:
         owner=UserSummary.model_validate(item.owner),
         card=CardCatalogItem.model_validate(item.catalog),
     )
+
+
+@router.get(
+    "/users",
+    response_model=list[UserSummary],
+    responses={
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+    summary="Søg brugere på navn, Twitch-navn eller e-mail med valgfrit rollefilter (ADMIN)",
+)
+def list_users(
+    _: AdminPrincipal,
+    service: Service,
+    q: Annotated[str | None, Query(max_length=120)] = None,
+    role: Annotated[UserRoleLiteral | None, Query()] = None,
+) -> list[UserSummary]:
+    users = service.list_users(q=q, role=UserRole(role) if role else None)
+    return [UserSummary.model_validate(u) for u in users]
 
 
 @router.get(

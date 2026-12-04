@@ -17,9 +17,11 @@ app = FastAPI(title="shopify-mock", version="0.1.0")
 
 _state = {"fault": False}
 
-# Covers: single-set orders, a mixed-set order, an unknown product, a compound
-# first name, a hyphenated surname, a customer without Twitch name and a
-# returning customer (same e-mail on two orders).
+# Covers: single-set orders, mixed-set orders (one order_items row per line,
+# Phase 13), an unknown product, a compound first name, a hyphenated surname,
+# a customer without Twitch name and a returning customer (same e-mail on
+# several orders). Sets: sv3pt5 (151), sv7 (Stellar Crown), sv8 (Surging
+# Sparks), sv6 (Twilight Masquerade), sv4pt5 (Paldean Fates).
 ORDERS: list[dict] = [
     {
         "id": 5182934012,
@@ -63,6 +65,30 @@ ORDERS: list[dict] = [
         "customer": {"first_name": "Mads", "last_name": "Kristensen", "email": "mads@example.dk"},
         "note_attributes": [{"name": "twitch_name", "value": "MadsTCG"}],
         "line_items": [{"title": "Stellar Crown Booster Pack", "quantity": 5}],
+    },
+    {
+        "id": 5182934017,
+        "order_number": 1047,
+        "created_at": "2026-12-02T18:45:00Z",
+        "customer": {"first_name": "Anna", "last_name": "Jensen", "email": "anna@example.dk"},
+        "note_attributes": [{"name": "twitch_name", "value": "AnnaDraws"}],
+        "line_items": [
+            {"title": "Surging Sparks Booster Pack", "quantity": 2},
+            {"title": "Twilight Masquerade Booster Pack", "quantity": 1},
+            {"title": "Paldean Fates Booster Pack", "quantity": 1},
+        ],
+    },
+    {
+        "id": 5182934018,
+        "order_number": 1048,
+        "created_at": "2026-12-03T17:20:00Z",
+        "customer": {"first_name": "Søren", "last_name": "Østergaard", "email": "soeren@example.dk"},
+        "note_attributes": [],
+        "line_items": [
+            {"title": "Pokémon 151 Booster Pack", "quantity": 2},
+            {"title": "Surging Sparks Booster Pack", "quantity": 1},
+            {"title": "Mystery Booster Pack", "quantity": 1},
+        ],
     },
 ]
 

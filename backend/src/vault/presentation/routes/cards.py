@@ -17,12 +17,15 @@ from vault.presentation.routes.users import to_card_search_item
 from vault.presentation.schemas import (
     BagStatusLiteral,
     CardCatalogItem,
+    CardHistoryResponse,
     CardSearchItem,
     CardStatusLiteral,
     CorrectCardRequest,
     ErrorResponse,
+    OwnershipLogItem,
     RegisterCardRequest,
     RegisteredCardResponse,
+    UserSummary,
 )
 
 router = APIRouter()
@@ -114,6 +117,41 @@ def correct_card(
         is_hit=body.is_hit,
     )
     return to_registered_card(corrected)
+
+
+@router.get(
+    "/cards/{unik_kort_id}/history",
+    tags=["Cards"],
+    response_model=CardHistoryResponse,
+    responses={**_AUTH_ERRORS, 404: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+    summary="Hent kortets fulde, uforanderlige ejerskabshistorik (OwnershipLog) (ADMIN)",
+)
+def get_card_history(
+    unik_kort_id: UUID,
+    _: AdminPrincipal,
+    service: SearchService,
+) -> CardHistoryResponse:
+    history = service.get_card_history(unik_kort_id)
+    return CardHistoryResponse(
+        unik_kort_id=history.card.unik_kort_id,
+        univ_kort_id=history.card.univ_kort_id,
+        inventar_id=history.card.inventar_id,
+        status=history.card.status.value,
+        current_owner=UserSummary.model_validate(history.owner),
+        card=CardCatalogItem.model_validate(history.catalog),
+        events=[
+            OwnershipLogItem(
+                log_id=e.entry.log_id,
+                type=e.entry.type.value,
+                from_user=UserSummary.model_validate(e.from_user) if e.from_user else None,
+                to_user=UserSummary.model_validate(e.to_user),
+                reference_id=e.entry.reference_id,
+                actor_user_id=e.entry.actor_user_id,
+                created_at=e.entry.created_at,
+            )
+            for e in history.events
+        ],
+    )
 
 
 @router.get(

@@ -7,6 +7,7 @@ service call can span several repositories inside a single transaction
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
@@ -25,6 +26,8 @@ from vault.domain.models import (
     CardStatus,
     InventoryBag,
     Order,
+    OrderItem,
+    OrderLine,
     User,
     UserRole,
 )
@@ -47,8 +50,22 @@ def _to_order(row: dict) -> Order:
         created_at=row["created_at"],
     )
 
+_ORDER_ITEM_COLUMNS = "order_item_id, order_id, product_title, set_code, pack_count"
+
+
+def _to_order_item(row: dict) -> OrderItem:
+    return OrderItem(
+        order_item_id=row["order_item_id"],
+        order_id=row["order_id"],
+        product_title=row["product_title"],
+        set_code=row["set_code"],
+        pack_count=row["pack_count"],
+    )
+
+
 _BAG_SELECT = """
     SELECT b.inventar_id, b.original_order_id, b.status, b.created_at,
+           b.order_item_id, b.set_code,
            o.shopify_order_number, o.set_code AS order_set_code,
            o.user_id AS order_user_id
     FROM inventory_bags b
@@ -63,6 +80,8 @@ def _to_bag(row: dict) -> BagWithOrder:
             original_order_id=row["original_order_id"],
             status=BagStatus(row["status"]),
             created_at=row["created_at"],
+            order_item_id=row["order_item_id"],
+            set_code=row["set_code"],
         ),
         shopify_order_number=row["shopify_order_number"],
         order_set_code=row["order_set_code"],
@@ -172,6 +191,42 @@ class OrderRepository:
         ).fetchone()
         return _to_order(row) if row else None
 
+    # -- order items (Phase 13) ---------------------------------------------------
+
+    def insert_order_items(
+        self, conn: psycopg.Connection, order_id: int, lines: Sequence[OrderLine]
+    ) -> list[OrderItem]:
+        """Store one ``order_items`` row per line, in the given order."""
+        return [
+            _to_order_item(
+                conn.execute(
+                    f"""
+                    INSERT INTO order_items (order_id, product_title, set_code, pack_count)
+                    VALUES (%s, %s, %s, %s)
+                    RETURNING {_ORDER_ITEM_COLUMNS}
+                    """,
+                    (order_id, line.product_title, line.set_code, line.pack_count),
+                ).fetchone()
+            )
+            for line in lines
+        ]
+
+    def items_for(self, conn: psycopg.Connection, order_id: int) -> list[OrderItem]:
+        """The order's pack lines in import order (empty for orders imported before Phase 13)."""
+        rows = conn.execute(
+            f"SELECT {_ORDER_ITEM_COLUMNS} FROM order_items WHERE order_id = %s "
+            "ORDER BY order_item_id",
+            (order_id,),
+        ).fetchall()
+        return [_to_order_item(r) for r in rows]
+
+    def get_order_item(self, conn: psycopg.Connection, order_item_id: int) -> OrderItem | None:
+        row = conn.execute(
+            f"SELECT {_ORDER_ITEM_COLUMNS} FROM order_items WHERE order_item_id = %s",
+            (order_item_id,),
+        ).fetchone()
+        return _to_order_item(row) if row else None
+
     def bag_ids_for(self, conn: psycopg.Connection, order_id: int) -> list[int]:
         """InventarIDs of the bags created on this order, ascending."""
         rows = conn.execute(
@@ -184,27 +239,37 @@ class OrderRepository:
 
     # -- inventory bags ---------------------------------------------------------
 
-    def create_bag(self, conn: psycopg.Connection, order_id: int) -> BagWithOrder | None:
+    def create_bag(
+        self,
+        conn: psycopg.Connection,
+        order_id: int,
+        *,
+        order_item_id: int | None = None,
+        set_code: str | None = None,
+    ) -> BagWithOrder | None:
         """Create an ``ACTIVE`` bag on ``order_id``; ``None`` if the order does not exist.
 
         Existence is checked inside the same INSERT ... SELECT, so a missing
         order produces no row and never calls the identity sequence: rejected
-        requests leave no gap in the InventarIDs.
+        requests leave no gap in the InventarIDs. ``order_item_id`` must already
+        have been checked to belong to the order by the caller.
         """
         row = conn.execute(
             """
             WITH new_bag AS (
-                INSERT INTO inventory_bags (original_order_id)
-                SELECT order_id FROM orders WHERE order_id = %s
-                RETURNING inventar_id, original_order_id, status, created_at
+                INSERT INTO inventory_bags (original_order_id, order_item_id, set_code)
+                SELECT order_id, %s, %s FROM orders WHERE order_id = %s
+                RETURNING inventar_id, original_order_id, status, created_at,
+                          order_item_id, set_code
             )
             SELECT n.inventar_id, n.original_order_id, n.status, n.created_at,
+                   n.order_item_id, n.set_code,
                    o.shopify_order_number, o.set_code AS order_set_code,
                    o.user_id AS order_user_id
             FROM new_bag n
             JOIN orders o ON o.order_id = n.original_order_id
             """,
-            (order_id,),
+            (order_item_id, set_code, order_id),
         ).fetchone()
         return _to_bag(row) if row else None
 
@@ -237,9 +302,10 @@ class OrderRepository:
         card_status: CardStatus | None = None,
         donated: bool | None = None,
     ) -> BagDetail | None:
-        """The bag, its original order and every card in it with its current owner.
+        """The bag, its original order and owner, and every card in it with its current owner.
 
-        Returns ``None`` for an unknown bag. ``card_status`` and ``donated`` narrow
+        Returns ``None`` for an unknown bag. ``original_owner`` is the customer
+        of the original order (``orders.user_id``), whoever owns the cards now. ``card_status`` and ``donated`` narrow
         only the card list (FR-012); ``donated`` means the card is owned by
         ``SYSTEM_DONATION`` (``True``) or by anyone else (``False``).
         """
@@ -274,9 +340,28 @@ class OrderRepository:
             """,
             params,
         ).fetchall()
+        owner_row = conn.execute(
+            "SELECT user_id, name, twitch_name, email, store_credit, role, created_at "
+            "FROM users WHERE user_id = %s",
+            (summary.order_user_id,),
+        ).fetchone()
+        original_owner = (
+            User(
+                user_id=owner_row["user_id"],
+                name=owner_row["name"],
+                twitch_name=owner_row["twitch_name"],
+                email=owner_row["email"],
+                store_credit=owner_row["store_credit"],
+                role=UserRole(owner_row["role"]),
+                created_at=owner_row["created_at"],
+            )
+            if owner_row
+            else None
+        )
         return BagDetail(
             bag=summary.bag,
             shopify_order_number=summary.shopify_order_number,
             order_set_code=summary.order_set_code,
             cards=tuple(_to_bag_card_detail(r) for r in card_rows),
+            original_owner=original_owner,
         )

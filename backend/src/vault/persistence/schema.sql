@@ -34,6 +34,18 @@ CREATE TABLE IF NOT EXISTS orders (
 );
 
 -- ---------------------------------------------------------------------
+-- order_items (added 2026-12-03): one row per Shopify line item, so a
+-- mixed order keeps the set code and pack count of every line.
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS order_items (
+    order_item_id  BIGSERIAL    PRIMARY KEY,
+    order_id       BIGINT       NOT NULL REFERENCES orders(order_id) ON DELETE CASCADE,
+    product_title  VARCHAR(200) NOT NULL,
+    set_code       VARCHAR(32)  NULL,
+    pack_count     INTEGER      NOT NULL CHECK (pack_count > 0)
+);
+
+-- ---------------------------------------------------------------------
 -- inventory_bags (no placering / box_id columns by design)
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS inventory_bags (
@@ -43,6 +55,14 @@ CREATE TABLE IF NOT EXISTS inventory_bags (
                        CHECK (status IN ('ACTIVE', 'EMPTY')),
     created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Added 2026-12-03 (idempotent on existing databases): the order line a bag
+-- was opened from and the bag's own set lock. set_code is a set marker, not
+-- a location (FR-005): NULL = mystery/custom bag, falls back to the order.
+ALTER TABLE inventory_bags
+    ADD COLUMN IF NOT EXISTS order_item_id BIGINT NULL REFERENCES order_items(order_item_id);
+ALTER TABLE inventory_bags
+    ADD COLUMN IF NOT EXISTS set_code VARCHAR(32) NULL;
 
 -- ---------------------------------------------------------------------
 -- card_catalog
@@ -163,6 +183,8 @@ CREATE INDEX IF NOT EXISTS idx_card_items_status_created_at ON card_items (statu
 CREATE INDEX IF NOT EXISTS idx_ownership_logs_card_created  ON ownership_logs (unik_kort_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_users_name_lower             ON users (LOWER(name));
 CREATE INDEX IF NOT EXISTS idx_users_twitch_lower           ON users (LOWER(twitch_name));
+CREATE INDEX IF NOT EXISTS idx_order_items_order           ON order_items (order_id, order_item_id);
+CREATE INDEX IF NOT EXISTS idx_inventory_bags_order_item   ON inventory_bags (order_item_id);
 
 -- ---------------------------------------------------------------------
 -- Seed: singleton settings row
@@ -190,4 +212,35 @@ INSERT INTO card_catalog (univ_kort_id, name, set_code, card_number, variant, im
     ('sv3pt5-151', 'Mew ex',     'sv3pt5', '151', 'NORMAL', 'https://images.pokemontcg.io/sv3pt5/151.png',  25.00),
     ('sv3pt5-199', 'Charizard ex','sv3pt5','199', 'NORMAL', 'https://images.pokemontcg.io/sv3pt5/199.png', 850.00),
     ('sv7-001',    'Bulbasaur',  'sv7',    '001', 'NORMAL', 'https://images.pokemontcg.io/sv7/1.png',        1.00)
+ON CONFLICT (univ_kort_id) DO NOTHING;
+
+-- Phase 13 (2026-12-03): multi-set catalog for the Streamer card grid.
+-- Names/numbers checked against api.pokemontcg.io; prices are indicative DKK.
+INSERT INTO card_catalog (univ_kort_id, name, set_code, card_number, variant, image_url, cached_price) VALUES
+    ('sv3pt5-003', 'Venusaur ex',           'sv3pt5', '003', 'NORMAL', 'https://images.pokemontcg.io/sv3pt5/3.png',     35.00),
+    ('sv3pt5-009', 'Blastoise ex',          'sv3pt5', '009', 'NORMAL', 'https://images.pokemontcg.io/sv3pt5/9.png',     45.00),
+    ('sv3pt5-173', 'Pikachu',               'sv3pt5', '173', 'IR',     'https://images.pokemontcg.io/sv3pt5/173.png',  180.00),
+    ('sv7-028',    'Cinderace ex',          'sv7',    '028', 'NORMAL', 'https://images.pokemontcg.io/sv7/28.png',       15.00),
+    ('sv7-128',    'Terapagos ex',          'sv7',    '128', 'NORMAL', 'https://images.pokemontcg.io/sv7/128.png',      35.00),
+    ('sv7-170',    'Terapagos ex',          'sv7',    '170', 'SIR',    'https://images.pokemontcg.io/sv7/170.png',     420.00),
+    ('sv8-057',    'Pikachu ex',            'sv8',    '057', 'NORMAL', 'https://images.pokemontcg.io/sv8/57.png',       65.00),
+    ('sv8-238',    'Pikachu ex',            'sv8',    '238', 'SIR',    'https://images.pokemontcg.io/sv8/238.png',     900.00),
+    ('sv6-025',    'Teal Mask Ogerpon ex',  'sv6',    '025', 'NORMAL', 'https://images.pokemontcg.io/sv6/25.png',       20.00),
+    ('sv6-106',    'Greninja ex',           'sv6',    '106', 'NORMAL', 'https://images.pokemontcg.io/sv6/106.png',      30.00),
+    ('sv6-141',    'Bloodmoon Ursaluna ex', 'sv6',    '141', 'NORMAL', 'https://images.pokemontcg.io/sv6/141.png',      25.00),
+    ('sv4pt5-054', 'Charizard ex',          'sv4pt5', '054', 'NORMAL', 'https://images.pokemontcg.io/sv4pt5/54.png',    40.00),
+    ('sv4pt5-234', 'Charizard ex',          'sv4pt5', '234', 'SIR',    'https://images.pokemontcg.io/sv4pt5/234.png', 1100.00)
+ON CONFLICT (univ_kort_id) DO NOTHING;
+
+-- The 9 basic Energy cards: set_code 'ENERGY' passes every set lock (D2).
+INSERT INTO card_catalog (univ_kort_id, name, set_code, card_number, variant, image_url, cached_price) VALUES
+    ('sve-001', 'Basic Grass Energy',     'ENERGY', '001', 'NORMAL', 'https://images.pokemontcg.io/sve/1.png',   0.50),
+    ('sve-002', 'Basic Fire Energy',      'ENERGY', '002', 'NORMAL', 'https://images.pokemontcg.io/sve/2.png',   0.50),
+    ('sve-003', 'Basic Water Energy',     'ENERGY', '003', 'NORMAL', 'https://images.pokemontcg.io/sve/3.png',   0.50),
+    ('sve-004', 'Basic Lightning Energy', 'ENERGY', '004', 'NORMAL', 'https://images.pokemontcg.io/sve/4.png',   0.50),
+    ('sve-005', 'Basic Psychic Energy',   'ENERGY', '005', 'NORMAL', 'https://images.pokemontcg.io/sve/5.png',   0.50),
+    ('sve-006', 'Basic Fighting Energy',  'ENERGY', '006', 'NORMAL', 'https://images.pokemontcg.io/sve/6.png',   0.50),
+    ('sve-007', 'Basic Darkness Energy',  'ENERGY', '007', 'NORMAL', 'https://images.pokemontcg.io/sve/7.png',   0.50),
+    ('sve-008', 'Basic Metal Energy',     'ENERGY', '008', 'NORMAL', 'https://images.pokemontcg.io/sve/8.png',   0.50),
+    ('sm1-172', 'Fairy Energy',           'ENERGY', '172', 'NORMAL', 'https://images.pokemontcg.io/sm1/172.png', 0.50)
 ON CONFLICT (univ_kort_id) DO NOTHING;
