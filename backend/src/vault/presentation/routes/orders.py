@@ -11,6 +11,7 @@ from vault.domain.models import IncomingLineItem, IncomingOrder
 from vault.presentation.dependencies import AdminPrincipal, get_order_service
 from vault.presentation.schemas import (
     ErrorResponse,
+    OrderItemSummary,
     OrderResponse,
     ShopifyOrderPayload,
     SyncResponse,
@@ -35,6 +36,15 @@ def to_response(details: OrderDetails) -> OrderResponse:
         created_at=order.created_at,
         customer=UserSummary.model_validate(details.customer),
         bag_ids=list(details.bag_ids),
+        items=[
+            OrderItemSummary(
+                order_item_id=i.order_item_id,
+                product_title=i.product_title,
+                pack_count=i.pack_count,
+                set_code=i.set_code,
+            )
+            for i in details.items
+        ],
     )
 
 

@@ -24,11 +24,14 @@ from vault.domain.models import (
     ALL_SETS,
     BagStatus,
     CardCatalogEntry,
+    CardHistory,
     CardItem,
     CardStatus,
     CardWithDetails,
     ManualCardInput,
     OwnershipEventType,
+    OwnershipLogDetail,
+    OwnershipLogEntry,
     RegisteredCard,
     User,
     UserPortfolio,
@@ -464,6 +467,70 @@ class CatalogCardRepository:
             item = _to_card_with_details(row, user)
             (in_vault if item.card.status is CardStatus.IN_VAULT else history).append(item)
         return UserPortfolio(user, tuple(in_vault), tuple(history))
+
+    def get_card_history(
+        self, conn: psycopg.Connection, unik_kort_id: UUID
+    ) -> CardHistory | None:
+        """The card with its current owner and catalog entry, and every
+        ``OwnershipLog`` entry for it, oldest first (``None`` for an unknown card)."""
+        row = conn.execute(
+            f"{_CARD_SEARCH_SELECT} WHERE c.unik_kort_id = %s", (unik_kort_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        details = _to_card_with_details(row, _owner_from_row(row))
+
+        log_rows = conn.execute(
+            """
+            SELECT l.log_id, l.unik_kort_id, l.from_user_id, l.to_user_id, l.type,
+                   l.reference_id, l.actor_user_id, l.created_at,
+                   t.name AS to_name, t.twitch_name AS to_twitch, t.email AS to_email,
+                   t.store_credit AS to_credit, t.role AS to_role, t.created_at AS to_created,
+                   f.name AS from_name, f.twitch_name AS from_twitch, f.email AS from_email,
+                   f.store_credit AS from_credit, f.role AS from_role,
+                   f.created_at AS from_created
+            FROM ownership_logs l
+            JOIN users t ON t.user_id = l.to_user_id
+            LEFT JOIN users f ON f.user_id = l.from_user_id
+            WHERE l.unik_kort_id = %s
+            ORDER BY l.created_at ASC, l.log_id ASC
+            """,
+            (unik_kort_id,),
+        ).fetchall()
+
+        def user(r: dict, prefix: str, user_id: int) -> User:
+            return User(
+                user_id=user_id,
+                name=r[f"{prefix}_name"],
+                twitch_name=r[f"{prefix}_twitch"],
+                email=r[f"{prefix}_email"],
+                store_credit=r[f"{prefix}_credit"],
+                role=UserRole(r[f"{prefix}_role"]),
+                created_at=r[f"{prefix}_created"],
+            )
+
+        events = tuple(
+            OwnershipLogDetail(
+                entry=OwnershipLogEntry(
+                    log_id=r["log_id"],
+                    unik_kort_id=details.card.unik_kort_id,
+                    to_user_id=r["to_user_id"],
+                    type=OwnershipEventType(r["type"]),
+                    from_user_id=r["from_user_id"],
+                    reference_id=r["reference_id"],
+                    actor_user_id=r["actor_user_id"],
+                    created_at=r["created_at"],
+                ),
+                to_user=user(r, "to", r["to_user_id"]),
+                from_user=(
+                    user(r, "from", r["from_user_id"]) if r["from_user_id"] is not None else None
+                ),
+            )
+            for r in log_rows
+        )
+        return CardHistory(
+            card=details.card, owner=details.owner, catalog=details.catalog, events=events
+        )
 
     def get_vault_overview_metrics(
         self, conn: psycopg.Connection, *, older_than_days: int

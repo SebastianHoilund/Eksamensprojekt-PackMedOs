@@ -34,12 +34,14 @@ from vault.domain.models import (
     CardItem,
     ManualCardInput,
     Order,
+    OrderItem,
     RegisteredCard,
     StreamStateInfo,
     SystemSettings,
 )
 from vault.domain.ports import CardPricingPort
 from vault.domain.rules import (
+    MAX_SET_CODE_LENGTH,
     classify_is_hit,
     enforce_set_lock as enforce_set_lock_rule,
     is_price_cache_fresh,
@@ -54,7 +56,15 @@ QR_QUIET_ZONE_MODULES = 2
 
 
 class BagStore(Protocol):
-    def create_bag(self, conn: Any, order_id: int) -> BagWithOrder | None: ...
+    def create_bag(
+        self,
+        conn: Any,
+        order_id: int,
+        *,
+        order_item_id: int | None = None,
+        set_code: str | None = None,
+    ) -> BagWithOrder | None: ...
+    def get_order_item(self, conn: Any, order_item_id: int) -> OrderItem | None: ...
     def list_bags(self, conn: Any, status: BagStatus | None = None) -> list[BagWithOrder]: ...
     def get_bag_summary(
         self, conn: Any, inventar_id: int, *, for_update: bool = False
@@ -139,6 +149,18 @@ def build_qr_svg(inventar_id: int) -> str:
     return qr.svg_inline(border=QR_QUIET_ZONE_MODULES, omitsize=True, dark="#000", light="#fff")
 
 
+def _clean_bag_set_code(set_code: str | None) -> str | None:
+    """``None`` stays unset; ``"all"`` becomes ``ALL``; blank or too long is rejected."""
+    if set_code is None:
+        return None
+    cleaned = sanitize_text(set_code)
+    if not cleaned:
+        raise ValidationError("set_code must not be blank")
+    if len(cleaned) > MAX_SET_CODE_LENGTH:
+        raise ValidationError(f"set_code must be at most {MAX_SET_CODE_LENGTH} characters")
+    return ALL_SETS if cleaned.casefold() == ALL_SETS.casefold() else cleaned
+
+
 def _validate_manual_input(manual: ManualCardInput) -> ManualCardInput:
     name = sanitize_text(manual.name)
     set_code = sanitize_text(manual.set_code)
@@ -185,9 +207,37 @@ class BagStreamService:
 
     # -- US2: bags & Zebra QR labels -------------------------------------------
 
-    def create_bag(self, order_id: int) -> BagWithOrder:
+    def create_bag(
+        self,
+        order_id: int,
+        *,
+        order_item_id: int | None = None,
+        set_code: str | None = None,
+    ) -> BagWithOrder:
+        """Open a bag on an order, optionally from one order line (Phase 13).
+
+        The bag's set is the explicit ``set_code``, else the order line's, else
+        unset (custom/mystery bag). Bags beyond the ordered ``pack_count`` are
+        allowed: the UI only warns (D1). Raises ``NotFoundError`` for an unknown
+        order and ``ValidationError`` for an order line of another order.
+        """
+        explicit_set = _clean_bag_set_code(set_code)
         with self._transaction() as conn:
-            created = self._bags.create_bag(conn, order_id)
+            item: OrderItem | None = None
+            if order_item_id is not None:
+                if self._bags.get_order(conn, order_id) is None:
+                    raise NotFoundError(f"Order {order_id} not found")
+                item = self._bags.get_order_item(conn, order_item_id)
+                if item is None or item.order_id != order_id:
+                    raise ValidationError(
+                        f"Order item {order_item_id} does not belong to order {order_id}"
+                    )
+            bag_set = explicit_set if explicit_set is not None else (
+                item.set_code if item is not None else None
+            )
+            created = self._bags.create_bag(
+                conn, order_id, order_item_id=order_item_id, set_code=bag_set
+            )
         if created is None:
             raise NotFoundError(f"Order {order_id} not found")
         return created
@@ -244,7 +294,9 @@ class BagStreamService:
                 raise ConflictError(
                     f"Bag {inventar_id} has status {summary.bag.status.value} and cannot be activated"
                 )
-            resolved_set = resolve_active_set_code(summary.order_set_code, set_code)
+            resolved_set = resolve_active_set_code(
+                summary.order_set_code, set_code, bag_set_code=summary.bag.set_code
+            )
             updated = config_repo.set_active_stream(
                 conn,
                 active_bag_id=inventar_id,
@@ -431,7 +483,9 @@ class BagStreamService:
             effective_set_lock = (
                 settings.active_set_code
                 if explicit_bag_id is None or settings.active_bag_id == target_bag_id
-                else resolve_active_set_code(summary.order_set_code)
+                else resolve_active_set_code(
+                    summary.order_set_code, bag_set_code=summary.bag.set_code
+                )
             )
             enforce_set_lock_rule(candidate_set, effective_set_lock, enforce=enforce_set_lock)
             needs_price_fetch = existing_entry is None or not is_price_cache_fresh(
@@ -474,7 +528,9 @@ class BagStreamService:
             effective_set_lock = (
                 settings.active_set_code
                 if explicit_bag_id is None or settings.active_bag_id == target_bag_id
-                else resolve_active_set_code(summary.order_set_code)
+                else resolve_active_set_code(
+                    summary.order_set_code, bag_set_code=summary.bag.set_code
+                )
             )
             enforce_set_lock_rule(entry.set_code, effective_set_lock, enforce=enforce_set_lock)
 

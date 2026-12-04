@@ -88,6 +88,13 @@ class TokenResponse(WireModel):
     user: UserSummary
 
 
+class OrderItemSummary(WireModel):
+    order_item_id: int
+    product_title: str
+    pack_count: int
+    set_code: str | None = None
+
+
 class OrderResponse(WireModel):
     order_id: int
     shopify_order_id: int
@@ -98,6 +105,7 @@ class OrderResponse(WireModel):
     customer: UserSummary
     set_code: str | None = None
     bag_ids: list[int] | None = None
+    items: list[OrderItemSummary] | None = None
 
 
 class SyncResponse(WireModel):
@@ -141,6 +149,8 @@ class ShopifyOrderPayload(_Inbound):
 
 class BagCreateRequest(WireModel):
     order_id: int
+    order_item_id: int | None = None
+    set_code: Annotated[str, Field(max_length=32)] | None = None
 
 
 class LabelDimensions(WireModel):
@@ -164,6 +174,8 @@ class BagSummary(WireModel):
     created_at: datetime
     label_url: str
     order_set_code: str | None = None
+    set_code: str | None = None
+    order_item_id: int | None = None
 
 
 # --- Catalog / settings -------------------------------------------------------
@@ -225,6 +237,9 @@ class BagDetailResponse(WireModel):
     original_order_id: int
     shopify_order_number: int
     order_set_code: str | None = None
+    set_code: str | None = None
+    order_item_id: int | None = None
+    original_owner: UserSummary | None = None
     status: BagStatusLiteral
     created_at: datetime
     cards: list[BagCardItem]
@@ -363,6 +378,29 @@ class VaultOverviewResponse(WireModel):
     affected_customers_count: int
     older_than_days_threshold: int
     aging_cards: list[CardSearchItem]
+
+
+OwnershipEventLiteral = Literal["INIT", "TRADE", "BUYBACK", "DONATION", "SHIPMENT"]
+
+
+class OwnershipLogItem(WireModel):
+    log_id: int
+    type: OwnershipEventLiteral
+    from_user: UserSummary | None = None
+    to_user: UserSummary
+    reference_id: str | None = None
+    actor_user_id: int | None = None
+    created_at: datetime
+
+
+class CardHistoryResponse(WireModel):
+    unik_kort_id: UUID
+    univ_kort_id: str
+    inventar_id: int
+    status: CardStatusLiteral
+    current_owner: UserSummary
+    card: CardCatalogItem
+    events: list[OwnershipLogItem]
 
 
 class UserPortfolioResponse(WireModel):

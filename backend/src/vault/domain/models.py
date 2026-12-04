@@ -61,6 +61,9 @@ class RequestType(StrEnum):
 ALL_SETS = "ALL"
 """Sentinel for ``SystemSettings.active_set_code`` meaning "All Sets / Auto"."""
 
+ENERGY_SET_CODE = "ENERGY"
+"""``card_catalog.set_code`` of the basic Energy cards, which pass every set lock."""
+
 
 # ---------------------------------------------------------------------------
 # Persisted entities
@@ -96,11 +99,24 @@ class Order:
 
 
 @dataclass(frozen=True)
+class OrderItem:
+    """One ordered pack line of an order (``order_items``); ``set_code`` may be ``None``."""
+
+    order_item_id: int
+    order_id: int
+    product_title: str
+    pack_count: int
+    set_code: str | None = None
+
+
+@dataclass(frozen=True)
 class InventoryBag:
     inventar_id: int
     original_order_id: int
     status: BagStatus = BagStatus.ACTIVE
     created_at: datetime | None = None
+    order_item_id: int | None = None
+    set_code: str | None = None
 
 
 @dataclass(frozen=True)
@@ -190,6 +206,15 @@ class IncomingLineItem:
 
 
 @dataclass(frozen=True)
+class OrderLine:
+    """A validated order line before it is stored as an ``OrderItem``."""
+
+    product_title: str
+    set_code: str | None
+    pack_count: int
+
+
+@dataclass(frozen=True)
 class IncomingOrder:
     """Order as delivered by an ``OrderSourcePort`` (before GDPR minimisation)."""
 
@@ -239,6 +264,7 @@ class BagDetail:
     shopify_order_number: int
     order_set_code: str | None = None
     cards: tuple[BagCardDetail, ...] = field(default_factory=tuple)
+    original_owner: User | None = None  # the customer of the original order
 
 
 @dataclass(frozen=True)
@@ -287,6 +313,25 @@ class CardWithDetails:
     bag_status: BagStatus
     owner: User
     catalog: CardCatalogEntry
+
+
+@dataclass(frozen=True)
+class OwnershipLogDetail:
+    """One ``OwnershipLog`` entry with its users resolved (read model)."""
+
+    entry: OwnershipLogEntry
+    to_user: User
+    from_user: User | None = None
+
+
+@dataclass(frozen=True)
+class CardHistory:
+    """A card, its current owner and catalog entry, and its ownership log, oldest first."""
+
+    card: CardItem
+    owner: User
+    catalog: CardCatalogEntry
+    events: tuple[OwnershipLogDetail, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)

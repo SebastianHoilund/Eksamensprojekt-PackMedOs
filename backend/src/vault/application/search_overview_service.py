@@ -8,15 +8,19 @@ from collections.abc import Callable
 from contextlib import AbstractContextManager
 from decimal import Decimal
 from typing import Any, Protocol
+from uuid import UUID
 
 from vault.domain.errors import NotFoundError, ValidationError
 from vault.domain.models import (
     BagDetail,
     BagStatus,
+    CardHistory,
     CardStatus,
     CardWithDetails,
     SystemSettings,
+    User,
     UserPortfolio,
+    UserRole,
     VaultOverview,
 )
 from vault.domain.rules import validate_aging_days, validate_bulk_threshold
@@ -37,6 +41,14 @@ class CardSearchStore(Protocol):
     ) -> list[CardWithDetails]: ...
 
     def get_vault_overview_metrics(self, conn: Any, *, older_than_days: int) -> VaultOverview: ...
+
+    def get_card_history(self, conn: Any, unik_kort_id: UUID) -> CardHistory | None: ...
+
+
+class UserDirectory(Protocol):
+    def list_users(
+        self, *, q: str | None = None, role: UserRole | None = None, conn: Any = None
+    ) -> list[User]: ...
 
 
 class SettingsStore(Protocol):
@@ -73,10 +85,12 @@ class SearchOverviewService:
         *,
         bags: BagDetailStore,
         settings: SettingsStore,
+        users: UserDirectory | None = None,
     ) -> None:
         self._cards = cards
         self._bags = bags
         self._settings = settings
+        self._users = users
         self._transaction = transaction
 
     def get_user_portfolio(self, user_id: int) -> UserPortfolio:
@@ -134,6 +148,27 @@ class SearchOverviewService:
                 card_status=card_status,
                 donated=donated,
             )
+
+    def get_card_history(self, unik_kort_id: UUID) -> CardHistory:
+        """Every ownership event of one card, oldest first (Phase 13, US4).
+
+        Raises ``NotFoundError`` for an unknown card.
+        """
+        with self._transaction() as conn:
+            history = self._cards.get_card_history(conn, unik_kort_id)
+        if history is None:
+            raise NotFoundError(f"Card {unik_kort_id} not found")
+        return history
+
+    def list_users(self, *, q: str | None = None, role: UserRole | None = None) -> list[User]:
+        """Searchable user list for the request UI's customer picker (Phase 13, D4).
+
+        Authorisation (ADMIN) is enforced by the route.
+        """
+        if self._users is None:
+            raise RuntimeError("UserRepository is not wired on SearchOverviewService")
+        with self._transaction() as conn:
+            return self._users.list_users(q=q, role=role, conn=conn)
 
     # -- US5: vault overview & persisted thresholds ------------------------------
 

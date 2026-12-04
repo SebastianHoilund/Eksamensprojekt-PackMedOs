@@ -301,7 +301,10 @@ def test_inventory_bags_table_has_no_location_columns(db_pool):
                 "WHERE table_schema = 'public' AND table_name = 'inventory_bags'"
             ).fetchall()
         }
-    assert columns == {"inventar_id", "original_order_id", "status", "created_at"}
+    # Phase 13 (human-approved per Principle IX): order line + per-bag set marker, still no location
+    assert columns == {
+        "inventar_id", "original_order_id", "status", "created_at", "order_item_id", "set_code",
+    }
     assert not (FORBIDDEN_FIELDS & columns)
 
 

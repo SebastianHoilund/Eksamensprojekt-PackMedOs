@@ -29,6 +29,11 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 ALL_SETS: str = "ALL"
+ENERGY_SET_CODE: str = "ENERGY"  # basic Energy cards pass every set lock (mirrors backend rules)
+
+
+def _in_locked_set(candidate_set: str, effective_set: str) -> bool:
+    return candidate_set == effective_set or candidate_set.upper() == ENERGY_SET_CODE
 DEWARPED_SIZE: tuple[int, int] = (252, 352)
 DEFAULT_MIN_SHARPNESS: float = 100.0
 DEFAULT_REQUIRED_FRAMES: int = 3
@@ -266,7 +271,7 @@ class SetLockedScannerPipeline:
         """Enforce strict client-side set lock even if ``catalog_lookup`` was unfiltered."""
         if effective_set is None:
             return tuple(candidates)
-        return tuple(c for c in candidates if c.set_code == effective_set)
+        return tuple(c for c in candidates if _in_locked_set(c.set_code, effective_set))
 
     def _try_visual_match(
         self,
@@ -291,7 +296,7 @@ class SetLockedScannerPipeline:
         candidate = allowed.get(match.univ_kort_id)
         if candidate is None:
             return None
-        if effective_set is not None and candidate.set_code != effective_set:
+        if effective_set is not None and not _in_locked_set(candidate.set_code, effective_set):
             return None
         return candidate
 

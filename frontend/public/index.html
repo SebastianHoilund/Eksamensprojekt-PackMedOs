@@ -37,197 +37,268 @@
 
     <section id="app" hidden>
       <section id="view-stream">
-        <div class="subnav" role="tablist" aria-label="Stream-paneler">
-          <button type="button" class="subnav-btn" data-stream-tab="split" role="tab" aria-selected="true">Split</button>
-          <button type="button" class="subnav-btn" data-stream-tab="live" role="tab" aria-selected="false">Live Stream</button>
-          <button type="button" class="subnav-btn" data-stream-tab="orders" role="tab" aria-selected="false">Ordrer &amp; Poser</button>
+        <div class="stream-topline">
+          <div class="subnav" role="tablist" aria-label="Stream-visninger">
+            <button type="button" class="subnav-btn" data-stream-tab="queue" role="tab" aria-selected="true">Ordrekø</button>
+            <button type="button" class="subnav-btn" data-stream-tab="live" role="tab" aria-selected="false">Live Stream</button>
+          </div>
+          <span id="stream-poll-indicator" class="meta-text" hidden>Auto-opdatering</span>
         </div>
 
-        <div id="stream-workspace" class="stream-workspace" data-mode="split">
-          <!-- OBS-friendly Live Stream Panel (US3 / T045) -->
-          <section id="panel-live-stream" class="panel stream-panel" aria-labelledby="stream-panel-heading">
-            <div class="panel-header">
-              <div class="panel-title-row">
-                <h2 id="stream-panel-heading">Live Stream</h2>
-                <span id="stream-state-badge" class="pill pill-idle">Inaktiv</span>
-              </div>
-              <div class="panel-header-actions">
-                <span id="stream-poll-indicator" class="meta-text" hidden>Auto-opdatering</span>
-                <button type="button" id="stream-refresh-button" class="secondary compact-btn">Opdatér</button>
-              </div>
-            </div>
+        <p id="stream-error" class="banner" role="alert" aria-live="assertive" hidden></p>
+        <p id="stream-status" class="status-ok" role="status" aria-live="polite" hidden></p>
 
-            <p id="stream-error" class="banner" role="alert" aria-live="assertive" hidden></p>
-            <p id="stream-status" class="status-ok" role="status" aria-live="polite" hidden></p>
-
-            <!-- Active Bag Control (FR-006) -->
-            <div class="subpanel" aria-labelledby="active-bag-heading">
-              <div class="subpanel-head">
-                <h3 id="active-bag-heading">Aktiv pose</h3>
-                <div id="active-bag-summary" class="bag-summary-meta">Ingen pose valgt</div>
-              </div>
-
-              <div id="active-bag-bar" class="active-bag-bar" hidden>
-                <div class="active-bag-details">
-                  <strong id="active-bag-id-label" class="mono"></strong>
-                  <span id="active-bag-order-label" class="meta-text"></span>
-                  <span id="active-bag-counts" class="meta-text"></span>
-                </div>
-                <div class="active-bag-actions">
-                  <button type="button" id="active-bag-label-btn" class="secondary compact-btn">Label</button>
-                  <button type="button" id="close-bag-btn" class="danger compact-btn">Luk pose</button>
-                </div>
-              </div>
-
-              <form id="activate-bag-form" class="inline-row" novalidate>
-                <label class="sr-only" for="stream-bag-select">Vælg aktiv pose</label>
-                <select id="stream-bag-select" name="inventar_id"></select>
-                <button type="submit" id="activate-bag-btn" class="compact-btn">Aktivér pose</button>
-              </form>
-              <p id="stream-bag-hint" class="hint" hidden></p>
-            </div>
-
-            <!-- Set Lock Control (FR-006 / FR-007a) -->
-            <div class="subpanel" aria-labelledby="set-lock-heading">
-              <div class="subpanel-head">
-                <h3 id="set-lock-heading">Sætlås</h3>
-                <div class="set-lock-badges">
-                  <span id="active-set-badge" class="pill pill-set">ALL</span>
-                  <span id="active-set-source" class="meta-text"></span>
-                </div>
-              </div>
-              <div class="set-controls">
-                <div class="inline-row">
-                  <label class="sr-only" for="stream-set-select">Aktivt sæt</label>
-                  <select id="stream-set-select" name="set_code"></select>
-                </div>
-                <form id="custom-set-form" class="inline-row" novalidate>
-                  <label class="sr-only" for="stream-set-custom">Indtast sætkode</label>
-                  <input id="stream-set-custom" name="custom_set_code" type="text" placeholder="Anden sætkode (fx sv8)" autocomplete="off">
-                  <button type="submit" id="stream-set-custom-btn" class="secondary compact-btn">Sæt lås</button>
-                </form>
-              </div>
-            </div>
-
-            <!-- Quick Stream Register + Set-Filtered Catalog Lookup (FR-007b / FR-008) -->
-            <div class="subpanel" aria-labelledby="catalog-heading">
-              <div class="subpanel-head">
-                <h3 id="catalog-heading">Kortopslag &amp; hurtig registrering</h3>
-                <span id="catalog-filter-badge" class="pill pill-muted">Filter: Alle sæt</span>
-              </div>
-
-              <form id="quick-register-form" class="inline-row" novalidate>
-                <label class="sr-only" for="quick-univ-id">Katalog-ID (univ_kort_id)</label>
-                <input id="quick-univ-id" name="univ_kort_id" type="text" list="catalog-id-suggestions" placeholder="Hurtig scan / univ_kort_id (fx sv3pt5-199)" autocomplete="off">
-                <button type="submit" id="quick-register-btn" class="compact-btn">Registrér</button>
-              </form>
-
-              <form id="catalog-search-form" class="catalog-search-grid" novalidate>
-                <label class="sr-only" for="catalog-query">Søg kortnavn</label>
-                <input id="catalog-query" name="q" type="search" placeholder="Søg kortnavn…" autocomplete="off">
-                <label class="sr-only" for="catalog-number">Samlernummer</label>
-                <input id="catalog-number" name="card_number" type="text" placeholder="Nr. (fx 199)" autocomplete="off">
-                <button type="submit" id="catalog-search-btn" class="secondary compact-btn">Søg</button>
-              </form>
-
-              <div id="catalog-results" class="catalog-list" aria-live="polite"></div>
-              <p id="catalog-empty" class="hint" hidden>Ingen kort matcher søgningen i det aktive sæt.</p>
-
-              <!-- Collapsible Full Manual Fallback (FR-008) -->
-              <details id="manual-fallback-details" class="manual-details">
-                <summary>Manuel fallback (ukendt kort / offline scanner el. priskilde)</summary>
-                <form id="manual-register-form" class="manual-form" novalidate>
-                  <div class="form-grid">
-                    <div class="field">
-                      <label for="manual-target-bag">Mål-pose</label>
-                      <select id="manual-target-bag" name="target_bag"></select>
-                    </div>
-                    <div class="field">
-                      <label for="manual-univ-id">Katalog-ID (univ_kort_id)</label>
-                      <input id="manual-univ-id" name="univ_kort_id" type="text" list="catalog-id-suggestions" placeholder="fx sv3pt5-205" required autocomplete="off">
-                    </div>
-                    <div class="field">
-                      <label for="manual-hit-override">Hit / Bulk</label>
-                      <select id="manual-hit-override" name="is_hit_override">
-                        <option value="">Automatisk (prisgrænse)</option>
-                        <option value="true">Tving HIT</option>
-                        <option value="false">Tving BULK</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <label class="checkbox-row">
-                    <input id="manual-enforce-set-lock" type="checkbox" checked>
-                    <span>Håndhæv aktiv sætlås (409 ved andet sæt)</span>
-                  </label>
-
-                  <label class="checkbox-row">
-                    <input id="manual-include-card-data" type="checkbox">
-                    <span>Angiv manuelle kortstamdata (hvis kort ikke findes i katalog)</span>
-                  </label>
-
-                  <fieldset id="manual-card-fields" class="manual-fieldset" hidden>
-                    <legend>Manuelle kortstamdata</legend>
-                    <div class="form-grid">
-                      <div class="field">
-                        <label for="manual-card-name">Kortnavn *</label>
-                        <input id="manual-card-name" name="name" type="text" placeholder="fx Mew ex Hyper Rare" autocomplete="off">
-                      </div>
-                      <div class="field">
-                        <label for="manual-card-set">Sætkode *</label>
-                        <input id="manual-card-set" name="set_code" type="text" placeholder="fx sv3pt5" autocomplete="off">
-                      </div>
-                      <div class="field">
-                        <label for="manual-card-number">Kortnummer *</label>
-                        <input id="manual-card-number" name="card_number" type="text" placeholder="fx 205" autocomplete="off">
-                      </div>
-                      <div class="field">
-                        <label for="manual-card-variant">Variant</label>
-                        <input id="manual-card-variant" name="variant" type="text" value="NORMAL" placeholder="NORMAL / SIR / HOLO" autocomplete="off">
-                      </div>
-                      <div class="field field-wide">
-                        <label for="manual-card-image">Billede-URL (valgfri)</label>
-                        <input id="manual-card-image" name="image_url" type="url" placeholder="https://…" autocomplete="off">
-                      </div>
-                    </div>
-                  </fieldset>
-
-                  <div class="manual-actions">
-                    <button type="submit" id="manual-register-btn" class="compact-btn">Registrér manuelt</button>
-                    <button type="button" id="manual-reset-btn" class="secondary compact-btn">Nulstil</button>
-                  </div>
-                </form>
-              </details>
-            </div>
-
-            <!-- Live Feed of Registered Cards in Active Bag (FR-009 & FR-010) -->
-            <div class="subpanel feed-subpanel" aria-labelledby="live-feed-heading">
-              <div class="subpanel-head">
-                <h3 id="live-feed-heading">Live-feed · Kort i aktiv pose</h3>
-                <span id="live-feed-stats" class="meta-text">0 kort</span>
-              </div>
-              <div id="live-feed-list" class="feed-list" aria-live="polite"></div>
-              <p id="live-feed-empty" class="hint">Vælg en aktiv pose for at se live-registrerede kort.</p>
-            </div>
-          </section>
-
-          <!-- Existing Orders & Bags Panel (US1 & US2 — preserved 100%) -->
+        <div id="stream-workspace" class="stream-workspace" data-mode="queue">
+          <!-- Order queue with pack progress (US1 / US2 / T083 / T084) -->
           <section id="panel-orders" class="panel orders-panel" aria-labelledby="orders-heading">
             <div class="toolbar">
-              <h2 id="orders-heading">Ordrer &amp; Poser</h2>
-              <button type="button" id="sync-button">Synkronisér ordrer</button>
+              <h2 id="orders-heading">Ordrekø</h2>
+              <div class="toolbar-actions">
+                <button type="button" id="sync-button" class="secondary">Synkronisér ordrer</button>
+                <button type="button" id="start-stream-button" class="start-stream-btn">▶ Start stream</button>
+              </div>
             </div>
             <p id="sync-banner" class="banner" role="alert" hidden></p>
             <p id="sync-status" class="status" role="status" hidden></p>
             <div class="table-wrap">
               <table id="orders-table">
                 <thead>
-                  <tr><th>Ordre #</th><th>Kunde</th><th>Pakker</th><th>Sæt</th><th>Poser</th><th></th></tr>
+                  <tr><th>Ordre #</th><th>Kunde</th><th>Pakker</th><th>Sæt pr. ordrelinje</th><th>Poser</th><th></th></tr>
                 </thead>
                 <tbody id="orders-body"></tbody>
               </table>
             </div>
             <p id="orders-empty" class="status" hidden>Ingen ordrer endnu. Tryk på “Synkronisér ordrer”.</p>
+          </section>
+
+          <!-- Simplified "Start stream" workflow (US3 / T084) -->
+          <section id="panel-live-stream" class="live-layout" aria-labelledby="stream-panel-heading">
+            <!-- 1. Pick order -> pack -->
+            <aside class="panel live-orders" aria-labelledby="live-orders-heading">
+              <div class="panel-header">
+                <h2 id="live-orders-heading">1 · Ordre &amp; pakke</h2>
+                <button type="button" id="stream-refresh-button" class="secondary compact-btn">Opdatér</button>
+              </div>
+              <label class="sr-only" for="live-order-select">Vælg ordre</label>
+              <select id="live-order-select"></select>
+              <div id="live-order-info" class="meta-text"></div>
+              <div id="live-packs" class="pack-groups" aria-live="polite"></div>
+              <div class="live-order-actions">
+                <button type="button" id="custom-bag-btn" class="secondary compact-btn">+ Custom-pose</button>
+                <button type="button" id="next-order-btn" class="compact-btn" hidden>Næste ordre ›</button>
+              </div>
+              <p id="live-orders-hint" class="hint"></p>
+            </aside>
+
+            <!-- 2. Active bag + visual card grid + Energy bar -->
+            <section class="panel stream-panel live-main">
+              <div class="panel-header">
+                <div class="panel-title-row">
+                  <h2 id="stream-panel-heading">2 · Aktiv pose</h2>
+                  <span id="stream-state-badge" class="pill pill-idle">Inaktiv</span>
+                </div>
+                <div class="set-lock-badges">
+                  <span id="active-set-badge" class="pill pill-set">ALL</span>
+                  <span id="active-set-source" class="meta-text"></span>
+                </div>
+              </div>
+
+              <div class="subpanel" aria-labelledby="active-bag-heading">
+                <div class="subpanel-head">
+                  <h3 id="active-bag-heading" class="sr-only">Aktiv pose</h3>
+                  <div id="active-bag-summary" class="bag-summary-meta">Ingen pose valgt</div>
+                </div>
+                <div id="active-bag-bar" class="active-bag-bar" hidden>
+                  <div class="active-bag-details">
+                    <strong id="active-bag-id-label" class="mono"></strong>
+                    <span id="active-bag-order-label" class="meta-text"></span>
+                    <span id="active-bag-counts" class="meta-text"></span>
+                  </div>
+                  <div class="active-bag-actions">
+                    <button type="button" id="active-bag-label-btn" class="secondary compact-btn">🏷 Print label</button>
+                    <button type="button" id="close-bag-btn" class="danger compact-btn">Luk pose</button>
+                  </div>
+                </div>
+                <p id="stream-bag-hint" class="hint" hidden></p>
+              </div>
+
+              <div class="subpanel energy-subpanel" aria-labelledby="energy-heading">
+                <div class="subpanel-head">
+                  <h3 id="energy-heading">Energikort</h3>
+                  <span class="meta-text">Altid tilladt uanset sætlås</span>
+                </div>
+                <div id="energy-bar" class="energy-bar"></div>
+              </div>
+
+              <div class="subpanel" aria-labelledby="grid-heading">
+                <div class="subpanel-head">
+                  <h3 id="grid-heading">Kort i sættet</h3>
+                  <span id="catalog-filter-badge" class="pill pill-muted">Filter: Alle sæt</span>
+                </div>
+                <label class="sr-only" for="grid-filter">Filtrér kort</label>
+                <input id="grid-filter" type="search" placeholder="Filtrér på navn eller nummer…" autocomplete="off">
+                <div id="card-grid" class="card-grid" aria-live="polite"></div>
+                <p id="card-grid-empty" class="hint" hidden></p>
+              </div>
+
+              <details id="stream-advanced" class="manual-details">
+                <summary>Avanceret: vælg pose manuelt, sætlås, katalogsøgning &amp; manuel fallback</summary>
+                <div class="subpanel">
+                  <h3>Vælg pose manuelt</h3>
+                  <form id="activate-bag-form" class="inline-row" novalidate>
+                    <label class="sr-only" for="stream-bag-select">Vælg aktiv pose</label>
+                    <select id="stream-bag-select" name="inventar_id"></select>
+                    <button type="submit" id="activate-bag-btn" class="compact-btn">Aktivér pose</button>
+                  </form>
+                </div>
+              <!-- Set Lock Control (FR-006 / FR-007a) -->
+              <div class="subpanel" aria-labelledby="set-lock-heading">
+                <div class="subpanel-head">
+                  <h3 id="set-lock-heading">Sætlås (overstyr posens sæt)</h3>
+                </div>
+                <div class="set-controls">
+                  <div class="inline-row">
+                    <label class="sr-only" for="stream-set-select">Aktivt sæt</label>
+                    <select id="stream-set-select" name="set_code"></select>
+                  </div>
+                  <form id="custom-set-form" class="inline-row" novalidate>
+                    <label class="sr-only" for="stream-set-custom">Indtast sætkode</label>
+                    <input id="stream-set-custom" name="custom_set_code" type="text" placeholder="Anden sætkode (fx sv8)" autocomplete="off">
+                    <button type="submit" id="stream-set-custom-btn" class="secondary compact-btn">Sæt lås</button>
+                  </form>
+                </div>
+              </div>
+
+              <!-- Quick Stream Register + Set-Filtered Catalog Lookup (FR-007b / FR-008) -->
+              <div class="subpanel" aria-labelledby="catalog-heading">
+                <div class="subpanel-head">
+                  <h3 id="catalog-heading">Kortopslag &amp; hurtig registrering</h3>
+                </div>
+
+                <form id="quick-register-form" class="inline-row" novalidate>
+                  <label class="sr-only" for="quick-univ-id">Katalog-ID (univ_kort_id)</label>
+                  <input id="quick-univ-id" name="univ_kort_id" type="text" list="catalog-id-suggestions" placeholder="Hurtig scan / univ_kort_id (fx sv3pt5-199)" autocomplete="off">
+                  <button type="submit" id="quick-register-btn" class="compact-btn">Registrér</button>
+                </form>
+
+                <form id="catalog-search-form" class="catalog-search-grid" novalidate>
+                  <label class="sr-only" for="catalog-query">Søg kortnavn</label>
+                  <input id="catalog-query" name="q" type="search" placeholder="Søg kortnavn…" autocomplete="off">
+                  <label class="sr-only" for="catalog-number">Samlernummer</label>
+                  <input id="catalog-number" name="card_number" type="text" placeholder="Nr. (fx 199)" autocomplete="off">
+                  <button type="submit" id="catalog-search-btn" class="secondary compact-btn">Søg</button>
+                </form>
+
+                <div id="catalog-results" class="catalog-list" aria-live="polite"></div>
+                <p id="catalog-empty" class="hint" hidden>Ingen kort matcher søgningen i det aktive sæt.</p>
+
+                <!-- Collapsible Full Manual Fallback (FR-008) -->
+                <details id="manual-fallback-details" class="manual-details">
+                  <summary>Manuel fallback (ukendt kort / offline scanner el. priskilde)</summary>
+                  <form id="manual-register-form" class="manual-form" novalidate>
+                    <div class="form-grid">
+                      <div class="field">
+                        <label for="manual-target-bag">Mål-pose</label>
+                        <select id="manual-target-bag" name="target_bag"></select>
+                      </div>
+                      <div class="field">
+                        <label for="manual-univ-id">Katalog-ID (univ_kort_id)</label>
+                        <input id="manual-univ-id" name="univ_kort_id" type="text" list="catalog-id-suggestions" placeholder="fx sv3pt5-205" required autocomplete="off">
+                      </div>
+                      <div class="field">
+                        <label for="manual-hit-override">Hit / Bulk</label>
+                        <select id="manual-hit-override" name="is_hit_override">
+                          <option value="">Automatisk (prisgrænse)</option>
+                          <option value="true">Tving HIT</option>
+                          <option value="false">Tving BULK</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <label class="checkbox-row">
+                      <input id="manual-enforce-set-lock" type="checkbox" checked>
+                      <span>Håndhæv aktiv sætlås (409 ved andet sæt)</span>
+                    </label>
+
+                    <label class="checkbox-row">
+                      <input id="manual-include-card-data" type="checkbox">
+                      <span>Angiv manuelle kortstamdata (hvis kort ikke findes i katalog)</span>
+                    </label>
+
+                    <fieldset id="manual-card-fields" class="manual-fieldset" hidden>
+                      <legend>Manuelle kortstamdata</legend>
+                      <div class="form-grid">
+                        <div class="field">
+                          <label for="manual-card-name">Kortnavn *</label>
+                          <input id="manual-card-name" name="name" type="text" placeholder="fx Mew ex Hyper Rare" autocomplete="off">
+                        </div>
+                        <div class="field">
+                          <label for="manual-card-set">Sætkode *</label>
+                          <input id="manual-card-set" name="set_code" type="text" placeholder="fx sv3pt5" autocomplete="off">
+                        </div>
+                        <div class="field">
+                          <label for="manual-card-number">Kortnummer *</label>
+                          <input id="manual-card-number" name="card_number" type="text" placeholder="fx 205" autocomplete="off">
+                        </div>
+                        <div class="field">
+                          <label for="manual-card-variant">Variant</label>
+                          <input id="manual-card-variant" name="variant" type="text" value="NORMAL" placeholder="NORMAL / SIR / HOLO" autocomplete="off">
+                        </div>
+                        <div class="field field-wide">
+                          <label for="manual-card-image">Billede-URL (valgfri)</label>
+                          <input id="manual-card-image" name="image_url" type="url" placeholder="https://…" autocomplete="off">
+                        </div>
+                      </div>
+                    </fieldset>
+
+                    <div class="manual-actions">
+                      <button type="submit" id="manual-register-btn" class="compact-btn">Registrér manuelt</button>
+                      <button type="button" id="manual-reset-btn" class="secondary compact-btn">Nulstil</button>
+                    </div>
+                  </form>
+                </details>
+              </div>
+
+              </details>
+            </section>
+
+            <!-- 3. Camera preview + live feed -->
+            <aside class="live-side">
+              <section class="panel camera-panel" aria-labelledby="camera-heading">
+                <div class="panel-header">
+                  <h2 id="camera-heading">3 · Kamera</h2>
+                  <span id="camera-state" class="pill pill-idle">Offline</span>
+                </div>
+                <div class="camera-frame">
+                  <img id="camera-img" alt="Live kamerabillede fra lokal scanner" hidden>
+                  <div id="camera-offline" class="camera-offline">
+                    <strong>Kamera offline</strong>
+                    <span>Start den lokale scanner med <code>--camera 0 --preview-port 8090</code> (se manual_test_guide.md, Del 3).</span>
+                    <button type="button" id="camera-retry" class="secondary compact-btn">Prøv igen</button>
+                  </div>
+                </div>
+                <div id="camera-status-line" class="meta-text mono"></div>
+                <details class="manual-details">
+                  <summary>Preview-URL</summary>
+                  <form id="camera-url-form" class="inline-row" novalidate>
+                    <label class="sr-only" for="camera-url">Preview-URL</label>
+                    <input id="camera-url" type="url" placeholder="http://localhost:8090" autocomplete="off">
+                    <button type="submit" class="secondary compact-btn">Gem</button>
+                  </form>
+                  <p class="hint">Kun lokale adresser (localhost / 127.0.0.1).</p>
+                </details>
+              </section>
+
+              <!-- Live Feed of Registered Cards in Active Bag (FR-009 & FR-010) -->
+              <section class="panel feed-subpanel" aria-labelledby="live-feed-heading">
+                <div class="subpanel-head">
+                  <h3 id="live-feed-heading">Live-feed · Kort i aktiv pose</h3>
+                  <span id="live-feed-stats" class="meta-text">0 kort</span>
+                </div>
+                <div id="live-feed-list" class="feed-list" aria-live="polite"></div>
+                <p id="live-feed-empty" class="hint">Vælg en aktiv pose for at se live-registrerede kort.</p>
+              </section>
+            </aside>
           </section>
         </div>
 
@@ -310,11 +381,12 @@
               <h3 id="bag-result-title"></h3>
               <span id="bag-result-status" class="pill"></span>
             </div>
+            <p id="bag-result-owner" class="bag-owner-line"></p>
             <p id="bag-result-meta" class="meta-text"></p>
             <div class="table-wrap">
               <table id="bag-result-table">
                 <thead>
-                  <tr><th>Kort</th><th>Sæt / nr.</th><th>Variant</th><th>Ejer</th><th>Status</th><th>Hit</th></tr>
+                  <tr><th>Kort (klik for historik)</th><th>Sæt / nr.</th><th>Variant</th><th>Ejer</th><th>Status</th><th>Hit</th></tr>
                 </thead>
                 <tbody id="bag-result-body"></tbody>
               </table>
@@ -335,6 +407,43 @@
               </table>
             </div>
             <p id="card-results-empty" class="status" hidden>Ingen kort fundet.</p>
+          </section>
+
+          <!-- Default browsable overview: all bags / all cards (US4 / T085) -->
+          <section id="warehouse-browse" class="card wide search-result" aria-labelledby="browse-heading">
+            <div class="toolbar">
+              <h3 id="browse-heading">Oversigt</h3>
+              <div class="subnav" role="tablist" aria-label="Oversigt">
+                <button type="button" class="subnav-btn" data-browse-tab="bags" role="tab" aria-selected="true">Alle poser</button>
+                <button type="button" class="subnav-btn" data-browse-tab="cards" role="tab" aria-selected="false">Alle kort</button>
+              </div>
+            </div>
+            <div class="filter-row">
+              <div class="field">
+                <label for="browse-filter">Filtrér</label>
+                <input id="browse-filter" type="search" autocomplete="off" placeholder="Pose #, ordre #, kort, sæt eller ejer…">
+              </div>
+              <div class="field">
+                <label for="browse-status">Status</label>
+                <select id="browse-status"></select>
+              </div>
+            </div>
+            <p id="browse-count" class="meta-text"></p>
+            <div class="table-wrap browse-table-wrap">
+              <table id="browse-bags-table">
+                <thead>
+                  <tr><th>Pose</th><th>Ordre #</th><th>Sæt</th><th>Status</th><th>Oprettet</th><th></th></tr>
+                </thead>
+                <tbody id="browse-bags-body"></tbody>
+              </table>
+              <table id="browse-cards-table" hidden>
+                <thead>
+                  <tr><th>Pose</th><th>Kort (klik for historik)</th><th>Sæt / nr.</th><th>Ejer</th><th>Status</th><th>Hit</th></tr>
+                </thead>
+                <tbody id="browse-cards-body"></tbody>
+              </table>
+            </div>
+            <p id="browse-empty" class="status" hidden>Intet at vise.</p>
           </section>
         </section>
 
@@ -395,27 +504,47 @@
         <p id="fulfil-banner" class="banner" role="alert" hidden></p>
         <p id="fulfil-status" class="status" role="status" hidden></p>
 
-        <form id="request-form" class="card wide" novalidate>
-          <h3>Ny anmodning</h3>
-          <label for="req-type">Type</label>
-          <select id="req-type">
-            <option value="SHIPMENT">Forsendelse</option>
-            <option value="DONATION">Donation</option>
-          </select>
-          <label for="req-user">Kunde-ID (ejer af kortene)</label>
-          <input id="req-user" type="number" min="1" step="1" required>
-          <label for="req-bag">Hele pose: InventarID</label>
-          <input id="req-bag" type="number" min="1" step="1" placeholder="fx 734">
-          <label for="req-cards">…eller udvalgte kort: kort-ID'er (adskilt med mellemrum eller komma)</label>
-          <textarea id="req-cards" rows="2" placeholder="unik_kort_id, unik_kort_id, …"></textarea>
-          <button type="submit" id="req-submit">Registrér anmodning</button>
-        </form>
+        <!-- Unified customer-card handling (US6 / D4 / T086): no manual UUID entry -->
+        <section id="customer-requests" class="card wide request-card" aria-labelledby="requests-heading">
+          <h3 id="requests-heading">Håndtér kundekort</h3>
 
-        <form id="release-form" class="inline-form" novalidate>
-          <label for="release-cards">Frigiv låste kort (bytte/forsendelse) tilbage til lager – kort-ID'er</label>
-          <input id="release-cards" type="text" placeholder="unik_kort_id, …">
-          <button type="submit" class="secondary">Frigiv</button>
-        </form>
+          <fieldset class="segmented" aria-label="Handling">
+            <legend class="sr-only">Handling</legend>
+            <label><input type="radio" name="req-type" value="SHIPMENT" checked> Forsendelse</label>
+            <label><input type="radio" name="req-type" value="DONATION"> Donation</label>
+            <label><input type="radio" name="req-type" value="RELEASE"> Frigiv låst kort</label>
+          </fieldset>
+          <p id="req-type-hint" class="hint"></p>
+
+          <div class="customer-picker">
+            <label for="req-customer-search">Kunde</label>
+            <div id="req-customer-selected" class="customer-chip" hidden>
+              <span id="req-customer-label"></span>
+              <button type="button" id="req-customer-clear" class="link">Skift kunde</button>
+            </div>
+            <input id="req-customer-search" type="search" autocomplete="off" role="combobox"
+                   aria-expanded="false" aria-controls="req-customer-options"
+                   placeholder="Søg navn, Twitch-navn eller e-mail…">
+            <ul id="req-customer-options" class="customer-options" role="listbox" hidden></ul>
+          </div>
+
+          <div id="req-cards-panel" hidden>
+            <div class="toolbar">
+              <h4 id="req-cards-title">Kort</h4>
+              <div class="toolbar-actions">
+                <button type="button" id="req-select-all" class="secondary compact-btn">Vælg alle</button>
+                <button type="button" id="req-select-none" class="secondary compact-btn">Fravælg alle</button>
+              </div>
+            </div>
+            <div id="req-cards" class="req-bag-groups"></div>
+            <p id="req-cards-empty" class="status" hidden></p>
+          </div>
+
+          <div class="request-footer">
+            <span id="req-selection-count" class="meta-text">0 kort valgt</span>
+            <button type="button" id="req-submit" disabled>Opret forsendelse</button>
+          </div>
+        </section>
 
         <div class="toolbar">
           <h3>Forsendelser</h3>
@@ -424,21 +553,13 @@
         <div class="table-wrap">
           <table id="shipments-table" hidden>
             <thead>
-              <tr><th>#</th><th>Kunde-ID</th><th>Status</th><th>Kort</th><th>Track &amp; trace</th><th></th></tr>
+              <tr><th>#</th><th>Kunde</th><th>Status</th><th>Kort</th><th>Track &amp; trace</th><th></th></tr>
             </thead>
             <tbody id="shipments-body"></tbody>
           </table>
         </div>
         <p id="shipments-empty" class="status" hidden>Ingen forsendelser endnu.</p>
 
-        <section id="picklist-panel" class="card wide" hidden>
-          <div class="toolbar">
-            <h3 id="picklist-title">Plukliste</h3>
-            <button type="button" id="picklist-close" class="secondary">Luk</button>
-          </div>
-          <div id="picklist-groups"></div>
-          <div id="picklist-actions" class="actions"></div>
-        </section>
       </section>
     </section>
 
@@ -460,6 +581,44 @@
       </div>
     </div>
   </main>
+
+  <!-- Shipment picklist as popup (US6 / T087) -->
+  <div id="picklist-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="picklist-title" hidden>
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2 id="picklist-title">Plukliste</h2>
+        <button type="button" id="picklist-close" class="secondary compact-btn">Luk</button>
+      </div>
+      <p id="picklist-meta" class="meta-text"></p>
+      <div id="picklist-groups" class="picklist-groups"></div>
+      <div id="picklist-actions" class="actions modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- Ownership history (US4 / T085) -->
+  <div id="history-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="history-title" hidden>
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2 id="history-title">Ejerskabshistorik</h2>
+        <button type="button" id="history-close" class="secondary compact-btn">Luk</button>
+      </div>
+      <p id="history-banner" class="banner" role="alert" hidden></p>
+      <div id="history-card" class="history-card"></div>
+      <ol id="history-events" class="history-events"></ol>
+    </div>
+  </div>
+
+  <!-- Generic confirmation (soft custom-bag warning D1, donation, release) -->
+  <div id="confirm-modal" class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" hidden>
+    <div class="modal-card confirm-card">
+      <h2 id="confirm-title">Bekræft</h2>
+      <p id="confirm-text"></p>
+      <div class="modal-actions">
+        <button type="button" id="confirm-ok">OK</button>
+        <button type="button" id="confirm-cancel" class="secondary">Annullér</button>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

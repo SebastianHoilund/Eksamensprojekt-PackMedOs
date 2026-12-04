@@ -95,6 +95,27 @@ python3 scanner_adapter/collectorvision_adapter.py \
   --min-visual-confidence 0.85
 ```
 
+### C. Live kamera-preview til Streamer-UI'et (`--preview-port`, Phase 13)
+
+Med `--preview-port` starter adapteren en lille MJPEG-server (ren Python stdlib, [preview_server.py](preview_server.py)) i samme lokale proces, så Streamer-UI'et kan vise kamerabilledet med kortramme og streak-status:
+
+```bash
+python3 scanner_adapter/collectorvision_adapter.py --camera 0 --preview-port 8090 --base-url http://localhost:8000
+```
+
+| Endpoint | Indhold |
+|---|---|
+| `http://localhost:8090/stream.mjpg` | `multipart/x-mixed-replace` MJPEG-stream. Kortrammen er grøn ved `CONFIRMED`, gul ved `PENDING_CONFIRMATION` og rød ellers. Øverst står status, streak (`2/3`), kandidat og aktiv sætlås. |
+| `http://localhost:8090/status` | JSON: `status`, `streak`, `required_frames`, `active_bag_id`, `active_set_code`, `candidate_univ_kort_id`, `last_registered`, `frame_seq`, `updated_at` |
+
+- **Kun lokal adgang:** Serveren binder altid til `127.0.0.1` og sender kun CORS-headers til `http://localhost:<port>` og `http://127.0.0.1:<port>` (frontend på `:8080`).
+- **AGPL-3.0-grænsen er uændret:** Preview-serveren er en del af `scanner_adapter/`, og `backend/` importerer den ikke. Browseren henter billedet direkte fra scanner-processen.
+- **Offline:** Kører adapteren ikke (eller uden `--preview-port`), viser Streamer-UI'et en pæn offline-tilstand, og manuel registrering via kort-gridet virker stadig.
+- `--preview-port` kræver `--camera`. Er porten optaget, stopper adapteren med en tydelig fejl; vælg så en anden port, og ret preview-URL'en i Streamer-UI'et.
+- **Basis-energikort** (`set_code = 'ENERGY'`) filtreres ikke fra af den klientside sætlås, præcis som i backend (`enforce_set_lock`).
+
+Trin-for-trin opsætning på en Windows-vært står i [manual_test_guide.md](../manual_test_guide.md) under **Del 3**.
+
 Vis alle tilgængelige CLI-indstillinger med:
 
 ```bash

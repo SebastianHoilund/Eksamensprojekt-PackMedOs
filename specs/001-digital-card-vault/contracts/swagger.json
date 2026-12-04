@@ -22,7 +22,7 @@
     { "name": "Vault", "description": "Lageroverblik og persisterede grænser" },
     { "name": "Requests & Trades", "description": "Anmodninger, annullering, bytte, donation og store credit" },
     { "name": "Shipments", "description": "Forsendelser og grupperede pluklister" },
-    { "name": "Users", "description": "Kundeportefølje og historik" }
+    { "name": "Users", "description": "Søgbar brugerliste, kundeportefølje og historik" }
   ],
   "paths": {
     "/api/v1/health": {
@@ -223,7 +223,7 @@
       },
       "post": {
         "tags": ["Bags"],
-        "summary": "Opret ny inventarpose med fortløbende InventarID på en ordre (ADMIN)",
+        "summary": "Opret ny inventarpose med fortløbende InventarID på en ordre, evt. fra en ordrelinje (ADMIN)",
         "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
@@ -233,7 +233,9 @@
                 "type": "object",
                 "required": ["order_id"],
                 "properties": {
-                  "order_id": { "type": "integer", "example": 1 }
+                  "order_id": { "type": "integer", "example": 1 },
+                  "order_item_id": { "type": "integer", "nullable": true, "example": 3, "description": "Ordrelinjen (pakketypen) posen åbnes fra; skal tilhøre order_id" },
+                  "set_code": { "type": "string", "nullable": true, "maxLength": 32, "example": "sv8", "description": "Eksplicit sæt for posen; ellers ordrelinjens sæt, ellers null (custom/mystery-pose)" }
                 }
               }
             }
@@ -511,6 +513,26 @@
           "403": { "$ref": "#/components/responses/Forbidden" },
           "404": { "$ref": "#/components/responses/NotFound" },
           "409": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/v1/cards/{unik_kort_id}/history": {
+      "get": {
+        "tags": ["Cards"],
+        "summary": "Hent kortets fulde, uforanderlige ejerskabshistorik (OwnershipLog) (ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "unik_kort_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Kortet, dets nuværende ejer og alle OwnershipLog-hændelser (ældste først)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CardHistoryResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
           "422": { "$ref": "#/components/responses/ValidationError" }
         }
       }
@@ -902,6 +924,30 @@
         }
       }
     },
+    "/api/v1/users": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "Søg brugere på navn, Twitch-navn eller e-mail med valgfrit rollefilter (ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "q", "in": "query", "required": false, "schema": { "type": "string", "maxLength": 120 } },
+          { "name": "role", "in": "query", "required": false, "schema": { "type": "string", "enum": ["CUSTOMER", "ADMIN", "SYSTEM_COMPANY", "SYSTEM_DONATION"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matchende brugere sorteret efter navn (GDPR-minimerede kundenavne, aldrig password_hash)",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/UserSummary" } }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
     "/api/v1/users/{user_id}/cards": {
       "get": {
         "tags": ["Users"],
@@ -1036,7 +1082,18 @@
           "set_code": { "type": "string", "nullable": true, "example": "sv3pt5" },
           "created_at": { "type": "string", "format": "date-time" },
           "customer": { "$ref": "#/components/schemas/UserSummary" },
-          "bag_ids": { "type": "array", "items": { "type": "integer" } }
+          "bag_ids": { "type": "array", "items": { "type": "integer" } },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/OrderItemSummary" } }
+        }
+      },
+      "OrderItemSummary": {
+        "type": "object",
+        "required": ["order_item_id", "product_title", "pack_count"],
+        "properties": {
+          "order_item_id": { "type": "integer", "example": 3 },
+          "product_title": { "type": "string", "example": "Surging Sparks Booster Pack" },
+          "set_code": { "type": "string", "nullable": true, "example": "sv8" },
+          "pack_count": { "type": "integer", "example": 2 }
         }
       },
       "BagSummary": {
@@ -1047,6 +1104,8 @@
           "original_order_id": { "type": "integer", "example": 1 },
           "shopify_order_number": { "type": "integer", "example": 1042 },
           "order_set_code": { "type": "string", "nullable": true, "example": "sv3pt5" },
+          "set_code": { "type": "string", "nullable": true, "example": "sv3pt5" },
+          "order_item_id": { "type": "integer", "nullable": true, "example": 3 },
           "status": { "type": "string", "enum": ["ACTIVE", "EMPTY"] },
           "created_at": { "type": "string", "format": "date-time" },
           "label_url": { "type": "string", "example": "/api/v1/bags/734/label" }
@@ -1132,6 +1191,9 @@
           "original_order_id": { "type": "integer", "example": 1 },
           "shopify_order_number": { "type": "integer", "example": 1042 },
           "order_set_code": { "type": "string", "nullable": true, "example": "sv3pt5" },
+          "set_code": { "type": "string", "nullable": true, "example": "sv3pt5" },
+          "order_item_id": { "type": "integer", "nullable": true, "example": 3 },
+          "original_owner": { "$ref": "#/components/schemas/UserSummary" },
           "status": { "type": "string", "enum": ["ACTIVE", "EMPTY"] },
           "created_at": { "type": "string", "format": "date-time" },
           "cards": { "type": "array", "items": { "$ref": "#/components/schemas/BagCardItem" } }
@@ -1205,6 +1267,32 @@
               }
             }
           }
+        }
+      },
+      "OwnershipLogItem": {
+        "type": "object",
+        "required": ["log_id", "type", "to_user", "created_at"],
+        "properties": {
+          "log_id": { "type": "integer", "example": 17 },
+          "type": { "type": "string", "enum": ["INIT", "TRADE", "BUYBACK", "DONATION", "SHIPMENT"] },
+          "from_user": { "allOf": [{ "$ref": "#/components/schemas/UserSummary" }], "nullable": true },
+          "to_user": { "$ref": "#/components/schemas/UserSummary" },
+          "reference_id": { "type": "string", "nullable": true, "example": "trade:4f1c" },
+          "actor_user_id": { "type": "integer", "nullable": true, "example": 1 },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "CardHistoryResponse": {
+        "type": "object",
+        "required": ["unik_kort_id", "univ_kort_id", "inventar_id", "status", "current_owner", "card", "events"],
+        "properties": {
+          "unik_kort_id": { "type": "string", "format": "uuid" },
+          "univ_kort_id": { "type": "string", "example": "sv3pt5-199" },
+          "inventar_id": { "type": "integer", "example": 734 },
+          "status": { "type": "string", "enum": ["IN_VAULT", "LOCKED_IN_TRADE", "PENDING_SHIPMENT", "SHIPPED"] },
+          "current_owner": { "$ref": "#/components/schemas/UserSummary" },
+          "card": { "$ref": "#/components/schemas/CardCatalogItem" },
+          "events": { "type": "array", "items": { "$ref": "#/components/schemas/OwnershipLogItem" } }
         }
       },
       "UserPortfolioResponse": {

@@ -10,9 +10,11 @@ from decimal import Decimal, ROUND_HALF_UP
 from vault.domain.errors import ConflictError, ValidationError
 from vault.domain.models import (
     ALL_SETS,
+    ENERGY_SET_CODE,
     CardItem,
     CardStatus,
     IncomingLineItem,
+    OrderLine,
     PicklistGroup,
     ShipmentStatus,
 )
@@ -65,7 +67,12 @@ def anonymize_customer_name(full_name: str) -> str:
 _SET_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("pokemon 151", "sv3pt5"),
     ("stellar crown", "sv7"),
+    ("surging sparks", "sv8"),
+    ("twilight masquerade", "sv6"),
+    ("paldean fates", "sv4pt5"),
 )
+MAX_SET_CODE_LENGTH = 32        # VARCHAR(32)
+MAX_PRODUCT_TITLE_LENGTH = 200  # order_items.product_title VARCHAR(200)
 
 
 def _normalise_title(title: str) -> str:
@@ -73,6 +80,15 @@ def _normalise_title(title: str) -> str:
     decomposed = unicodedata.normalize("NFKD", title)
     stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
     return " ".join(stripped.casefold().split())
+
+
+def infer_line_set_code(title: str) -> str | None:
+    """Set code of one product title; ``None`` if unknown or ambiguous."""
+    if not isinstance(title, str):
+        return None
+    normalised = _normalise_title(title)
+    matches = {code for keyword, code in _SET_KEYWORDS if keyword in normalised}
+    return matches.pop() if len(matches) == 1 else None
 
 
 def infer_order_set_code(line_items: Iterable[IncomingLineItem]) -> str | None:
@@ -84,12 +100,30 @@ def infer_order_set_code(line_items: Iterable[IncomingLineItem]) -> str | None:
     """
     found: set[str] = set()
     for item in line_items:
-        title = _normalise_title(item.title)
-        matches = {code for keyword, code in _SET_KEYWORDS if keyword in title}
-        if len(matches) != 1:  # unknown title, or ambiguous
+        code = infer_line_set_code(item.title)
+        if code is None:  # unknown title, or ambiguous
             return None
-        found |= matches
+        found.add(code)
     return found.pop() if len(found) == 1 else None
+
+
+def parse_order_line_items(line_items: Iterable[IncomingLineItem]) -> tuple[OrderLine, ...]:
+    """One ``OrderLine`` per line item, in the order given, each with its own set code.
+
+    Raises ``ValidationError`` for an empty order, a blank title or a
+    non-positive quantity.
+    """
+    lines: list[OrderLine] = []
+    for item in line_items:
+        title = sanitize_text(item.title)[:MAX_PRODUCT_TITLE_LENGTH]
+        if not title:
+            raise ValidationError("Order line title must not be blank")
+        if isinstance(item.quantity, bool) or not isinstance(item.quantity, int) or item.quantity <= 0:
+            raise ValidationError(f"Order line '{title}' must have a positive quantity")
+        lines.append(OrderLine(title, infer_line_set_code(title), item.quantity))
+    if not lines:
+        raise ValidationError("Order contains no lines")
+    return tuple(lines)
 
 
 # --- US3: Decimal bulk/hit, 30-min price cache TTL & set-lock rules ----------
@@ -167,13 +201,25 @@ def convert_eur_to_dkk(
 def resolve_active_set_code(
     order_set_code: str | None,
     override_set_code: str | None = None,
+    *,
+    bag_set_code: str | None = None,
 ) -> str:
-    """Determine the active set lock from an order's ``set_code`` and optional override."""
+    """Determine the active set lock.
+
+    Precedence: explicit override, then the bag's own ``set_code``, then the
+    order's ``set_code``, else ``ALL``. A blank bag set code counts as unset;
+    a bag set to ``ALL`` (mystery/custom bag) locks to ``ALL``.
+    """
     if override_set_code is not None:
         cleaned = sanitize_text(override_set_code)
         if not cleaned:
             raise ValidationError("Active set code must not be blank")
         return ALL_SETS if cleaned.casefold() == ALL_SETS.casefold() else cleaned
+
+    if bag_set_code is not None:
+        cleaned_bag = sanitize_text(bag_set_code)
+        if cleaned_bag:
+            return ALL_SETS if cleaned_bag.casefold() == ALL_SETS.casefold() else cleaned_bag
 
     if order_set_code is None:
         return ALL_SETS
@@ -189,7 +235,10 @@ def enforce_set_lock(
     *,
     enforce: bool = True,
 ) -> None:
-    """Raise ``ConflictError`` if ``card_set_code`` violates ``active_set_code``."""
+    """Raise ``ConflictError`` if ``card_set_code`` violates ``active_set_code``.
+
+    Basic Energy cards (``set_code == "ENERGY"``) are allowed under every lock (D2).
+    """
     if not isinstance(enforce, bool):
         raise ValidationError("enforce must be a boolean")
     card_clean = sanitize_text(card_set_code)
@@ -197,6 +246,8 @@ def enforce_set_lock(
     if not card_clean or not active_clean:
         raise ValidationError("Set codes must not be blank")
     if not enforce or active_clean.casefold() == ALL_SETS.casefold():
+        return
+    if card_clean.casefold() == ENERGY_SET_CODE.casefold():
         return
     if card_clean != active_clean:
         raise ConflictError(
