@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 import bcrypt
 
 from vault.config import load_config
+from vault.persistence.catalog_sync import load_bundled_catalog
 from vault.persistence.db import init_database, transaction
 
 DEMO_CUSTOMER_PASSWORD = "Customer123!"
@@ -58,9 +59,10 @@ def seed_demo() -> None:
             company_id = roles["SYSTEM_COMPANY"]
             donation_id = roles["SYSTEM_DONATION"]
 
-            # 3. Mark the seeded catalog prices fresh, so the demo stream does not
-            #    depend on the external pricing API. Earlier demo seeds stored a
-            #    wrong name for sv7-028; correct it on existing databases.
+            # 3. Load 100% of cards for the 5 demo sets from the bundled offline
+            #    catalog snapshot, then mark seeded catalog prices fresh so the
+            #    demo stream does not depend on the external pricing API.
+            catalog_loaded = load_bundled_catalog(conn, mark_fresh=True)
             conn.execute(
                 "UPDATE card_catalog SET name = 'Cinderace ex' WHERE univ_kort_id = 'sv7-028'"
             )
@@ -268,6 +270,7 @@ def seed_demo() -> None:
         pool.close()
 
     print("=== DEMO SEED FAERDIG ===")
+    print(f"Katalog:        {catalog_loaded} kort indlaest for 5 saet (sv3pt5, sv7, sv8, sv6, sv4pt5) + 9 ENERGY")
     print("Kunder:")
     print(f"  Mads K.       user_id={mads_id}  twitch=MadsTCG      login=mads@example.dk / {DEMO_CUSTOMER_PASSWORD}  (store_credit=2)")
     print(f"  Anna J.       user_id={anna_id}  twitch=AnnaDraws    login=anna@example.dk / {DEMO_CUSTOMER_PASSWORD}  (store_credit=0)")
