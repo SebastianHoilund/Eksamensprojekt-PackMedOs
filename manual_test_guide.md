@@ -1,6 +1,7 @@
 # Pack Med Os – Docker Seed & Manuel Testguide (US-01 til US-12)
 
 > **Tjenester i Docker Compose:**
+>
 > - **Frontend UI (Stream & Lager):** `http://localhost:8080`
 > - **Swagger UI (API-test for backend-only stories & edge cases):** `http://localhost:8081`
 > - **Backend REST API:** `http://localhost:8000`
@@ -43,6 +44,7 @@ docker compose run --rm seed
 > [!TIP]
 > **Hurtig tip til Swagger UI (`http://localhost:8081`):**
 > Til backend-only stories (`US-08` `TRADE`/`BUYBACK`, `US-10`, `US-11` og `US-12` RBAC):
+>
 > 1. Kald `POST /api/v1/auth/tokens` med din `ADMIN`-mail/kode (fra `.env`) eller kundelogin (`mads@example.dk` / `anna@example.dk` med kode `Customer123!`).
 > 2. Kopiér `access_token` og tryk **Authorize** øverst til højre i Swagger UI (indsæt blot selve tokenet).
 
@@ -54,17 +56,22 @@ docker compose run --rm seed
 - **Hvor den testes:** Frontend `Stream` → `Ordrer & Poser` (`http://localhost:8080`).
 
 **Happy Path:**
+
 1. Tryk **F5** i frontend efter seed → du ser ordrer `#1042`–`#1045` med dataminimerede navne (`Mads K.`, `Anna J.`, `Anne Marie N.`, `Søren Ø.`) og udledte sæt (`sv3pt5`, `sv7`, `-`).
 2. Tryk **"Synkronisér ordrer"** → ordre `#1046` (Mads K., `5` pakker, `sv7`) importeres (`synced_orders: 1`, `skipped_existing: 4`).
 3. Tryk **"Synkronisér ordrer"** én gang til → `synced_orders: 0`, `skipped_existing: 5` (0 dubletter).
 
 **Edge Case (Shopify-nedetid → `502 Bad Gateway`):**
+
 1. Slå fejl til på `shopify-mock` fra PowerShell:
+
    ```powershell
    Invoke-RestMethod -Method Post -Uri http://localhost:8001/__admin/fault -ContentType "application/json" -Body '{"enabled": true}'
    ```
+
 2. Tryk **"Synkronisér ordrer"** i frontend → rødt fejlbanner vises (`502`), og eksisterende ordrer er helt urørte.
 3. Slå fejlen fra igen:
+
    ```powershell
    Invoke-RestMethod -Method Post -Uri http://localhost:8001/__admin/fault -ContentType "application/json" -Body '{"enabled": false}'
    ```
@@ -77,11 +84,13 @@ docker compose run --rm seed
 - **Hvor den testes:** Frontend `Stream` → `Ordrer & Poser`.
 
 **Happy Path:**
+
 1. Find ordre `#1045` (Søren Ø.) eller `#1046` (Mads K.) og tryk **"Opret pose"** → ny pose **`#6`** oprettes straks med status `ACTIVE`.
 2. Tryk **"Opret pose"** på samme ordre én gang til → pose **`#7`** oprettes (flere poser pr. ordre + strengt fortløbende ID).
 3. Klik på en pose-knap/label-knap (fx **Label**) → modal åbnes med QR-kode, `#6` og ordrenummer. Tryk **"Print label"** for at inspicere print-preview i `50.8 × 38.1 mm`.
 
 **Edge Case (ukendt `order_id` → `404`):**
+
 - I Swagger UI (`:8081`): kald `POST /api/v1/bags` med `{"order_id": 999999}` → returnerer `404 Not Found`.
 
 ---
@@ -92,15 +101,19 @@ docker compose run --rm seed
 - **Hvor den testes:** Frontend `Stream` → fanen **`Live Stream`** (prøv også smal skærmbredde `<760px` ved siden af OBS!).
 
 **Happy Path:**
+
 1. Under **Aktiv pose**, vælg **Pose `#2`** (`Ordre #1042`, `sv3pt5`) og tryk **"Aktivér pose"**:
    - Sætlåsen skifter automatisk til **`sv3pt5`**.
    - Live-feed viser allerede `Pikachu (sv3pt5-025)` (`BULK`).
 2. Under **Kortopslag & hurtig registrering**, søg i kataloget (bemærk filter-badge `Filter: sv3pt5`) eller tast `sv3pt5-199` (`Charizard ex`, 850 kr.) og tryk **"Registrér"**:
    - Kortet dukker straks op i Live-feed med **`HIT`**-badge.
 3. Registrér `sv3pt5-001` (`Bulbasaur`, 1.50 kr.) → dukker op med **`BULK`**-badge.
-4. **Test inline fejlrettelse (`FR-010`)**: Tryk **"Ret"** på `Pikachu (sv3pt5-025)` i Live-feed → ændr katalog-ID til `sv3pt5-151` (`Mew ex`) eller flyt til Pose `#1`, og tryk **"Gem rettelse"** → kortet opdateres in-place uden sletning og uden ny `OwnershipLog`.
+4. **Test inline fejlrettelse og sletning af fejlscanning (`FR-010`)**:
+   - Tryk **"Ret"** på `Pikachu (sv3pt5-025)` i Live-feed → ændr katalog-ID til `sv3pt5-151` (`Mew ex`) eller flyt til Pose `#1`, og tryk **"Gem rettelse"** → kortet opdateres in-place uden sletning og uden ny `OwnershipLog`.
+   - Mens posen stadig er aktiv på streamen: tryk **"Ret"** på et netop tilføjet dublet-/fejlkort → tryk **"Slet kort"** og bekræft → kortet og dets `INIT`-log slettes helt (`204 No Content`). Når posen lukkes (**"Luk pose"**), afvises sletning med `409 Conflict` (og blokeres permanent af PostgreSQL-trigger).
 
 **Edge Cases:**
+
 1. **Kun 1 aktiv pose (`409 Conflict`):** Mens Pose `#2` er aktiv, forsøg at aktivere en anden pose via `PUT /api/v1/stream/active-bag` i Swagger (`{"inventar_id": 1}`) → `409 Conflict`.
 2. **Sætlås afviser kryds-sæt (`409 Conflict`):** Mens sætlås = `sv3pt5`, skriv `sv7-001` i hurtig registrering og tryk **"Registrér"** → rød `409`-fejl (`sv7` matcher ikke aktiv sætlås `sv3pt5`).
 3. **Skift til `"All Sets / Auto"`:** Skift sætlås-dropdown til `All Sets / Auto (ALL)` → nu kan `sv7-001` registreres.
@@ -114,25 +127,33 @@ docker compose run --rm seed
 - **Hvor den testes:** Terminal (PowerShell) + Frontend `Stream` → `Manuel fallback`.
 
 **Happy Path (simuleret live-scanning ind i din åbne UI):**
+
 1. Aktivér **Pose `#2`** i frontend (sætlås = `sv3pt5`) og behold browseren synlig.
 2. Kør scanner-CLI'en fra PowerShell (indsæt din `ADMIN_EMAIL` / `ADMIN_PASSWORD` fra `.env`, eller lad den læse fra miljøet):
+
    ```powershell
    python scanner_adapter/collectorvision_adapter.py --simulate sv3pt5-199 --frames 3
    ```
+
    *(Hvis den beder om login, tilføj `--email <ADMIN_EMAIL> --password <ADMIN_PASSWORD>`.)*
 3. Hold øje med frontend Live-feed: inden for ~3 sekunder (auto-polling) dukker `Charizard ex` (`HIT`) op automatisk!
 
 **Edge Cases (0 falske registreringer + manuel fallback):**
+
 1. **Uskarp frame (`--blur`) og enkelt frame (`--frames 1`):**
+
    ```powershell
    python scanner_adapter/collectorvision_adapter.py --simulate sv3pt5-199 --blur --frames 3
    python scanner_adapter/collectorvision_adapter.py --simulate sv3pt5-199 --frames 1
    ```
+
    → Begge afvises lokalt i pipelinen med **0 registreringer**.
 2. **Kryds-sæt genoptryk (`sv7-001` mod `sv3pt5`-lås):**
+
    ```powershell
    python scanner_adapter/collectorvision_adapter.py --simulate sv7-001 --frames 3
    ```
+
    → Afvises (0 falske registreringer / `409`).
 3. **Manuel fallback for helt ukendt kort (`FR-008`):**
    - Fold **"Manuel fallback (ukendt kort / offline scanner el. priskilde)"** ud i frontend.
@@ -146,11 +167,14 @@ docker compose run --rm seed
 - **Hvor den testes:** Frontend (`Ordrer & Poser` / `Label`) + DB-skemakontrol.
 
 **Verifikation:**
+
 1. Tjek i UI og QR-label at poserne kun identificeres med fortløbende `InventarID` (`#1`, `#2`, `#3`…) — intet kasse-/hyldefelt noget sted.
 2. Bekræft direkte i PostgreSQL:
+
    ```powershell
    docker compose exec db psql -U $env:POSTGRES_USER -d $env:POSTGRES_DB -c "\d inventory_bags"
    ```
+
    *(Eller aflæs bruger/db fra `.env`.)* Tabellens kolonner er udelukkende `inventar_id`, `original_order_id`, `status`, `created_at`.
 
 ---
@@ -163,6 +187,7 @@ docker compose run --rm seed
 - **Hvor den testes:** Frontend → fanen **`Lager`**.
 
 **Happy Path:**
+
 1. Under **Pose (InventarID / QR-scan)**, indtast **`1`** og tryk **"Find pose"**:
    - Du ser `Pose #1` (`ACTIVE`, Ordre `#1042`) med **delt ejerskab**: kort ejet af `Mads K.`, `Anna J.` og `Pack Med Os (Donation)` i samme pose!
    - Prøv filteret `Donation = Kun doneret` → kun det donerede `Charmander`-kort vises.
@@ -171,6 +196,7 @@ docker compose run --rm seed
    - Test filtrene `Posestatus = EMPTY` og `Kortstatus = IN_VAULT`.
 
 **Edge Case (ukendt pose / ukendt kunde):**
+
 1. Søg på Pose **`9999`** → tydelig `404`-besked.
 2. Søg på Kunde **`FindesIkke`** → rent tomt resultat (`Ingen kort fundet.`) uden crash.
 
@@ -182,16 +208,20 @@ docker compose run --rm seed
 - **Hvor den testes:** Frontend → fanen **`Lager`** → sektionen **Lageroverblik** og **Indstillinger**.
 
 **Happy Path:**
+
 1. Se standardvisningen (**60 dage**): du ser nøgletal samt de 2 gamle kort i Pose `#1` (**75 dage** og **70 dage** gamle). Annas 90 dage gamle `SHIPPED`-kort i Pose `#5` (`EMPTY`) er **ikke** med!
 2. Indtast **`30`** i liggetidsfilteret og tryk **"Anvend"** → nu dukker også Mads' 45 dage gamle `Bulbasaur` op (ad-hoc override ændrer ikke standardindstillingen).
 3. Indtast **`90`** og tryk **"Anvend"** → `0` resultater uden fejl. Tryk **"Standard"** for at vende tilbage.
 4. Under **Indstillinger**, ændr fx `Bulk-værdigrænse` til `20` og `Standard liggetid` til `40`, tryk **"Gem indstillinger"**, og genstart backenden:
+
    ```powershell
    docker compose restart backend
    ```
+
    Tryk **F5** i browseren → `20` og `40` er bevaret fra PostgreSQL! *(Sæt evt. tilbage til `10` og `60` bagefter.)*
 
 **Edge Case (negative værdier → `422`):**
+
 - I Swagger UI: `PATCH /api/v1/settings` med `{"vault_aging_days": -5}` → afvises med `422 Validation Error`.
 
 ---
@@ -202,6 +232,7 @@ docker compose run --rm seed
 - **Hvor den testes:** Frontend **`Lager`** → **"Forsendelser og donationer"** (for `SHIPMENT`, `DONATION` og frigivelse) + Swagger UI `:8081` (for `TRADE` og `BUYBACK`).
 
 **Happy Path:**
+
 1. **Annullér/frigiv et `LOCKED_IN_TRADE`-kort (fra seed):**
    - Kopiér `Mads LOCKED_IN_TRADE (Hit, Pose #1)` UUID'en fra seed-outputtet.
    - Indsæt den i **"Frigiv låste kort (bytte/forsendelse) tilbage til lager"** i `Lager`-fanen og tryk **"Frigiv"** → kortet skifter tilbage til `IN_VAULT`!
@@ -212,6 +243,7 @@ docker compose run --rm seed
    - `POST /api/v1/requests` med `{"type": "TRADE", "user_id": <mads_id>, "unik_kort_ids": ["<c_mads_hit_old>"]}` → `201 Created`, `new_card_status: "LOCKED_IN_TRADE"`.
 
 **Edge Case (dobbelt-anmodning på låst/sendt kort → `409 Conflict`):**
+
 - Kald samme `POST /api/v1/requests` én gang til med samme `LOCKED_IN_TRADE`-kort (eller Annas `SHIPPED`-kort) → afvises rent med **`409 Conflict`**. *(Frigiv kortet igen via `/api/v1/requests/cancel` eller UI'ets "Frigiv"-felt hvis du vil bruge det videre.)*
 
 ---
@@ -222,6 +254,7 @@ docker compose run --rm seed
 - **Hvor den testes:** Frontend → fanen **`Lager`** → tabellen **Forsendelser**.
 
 **Happy Path (hel tømning vs. delvis tømning i ét hug!):**
+
 1. I tabellen **Forsendelser**, find **Forsendelse `#1`** (`REQUESTED`, Anne Marie N., 3 kort) og åbn dens **Plukliste**:
    - **Pose `#3`** viser **`"Tag hele pose #3"`** (begge kort skal med).
    - **Pose `#4`** viser **delpluk** (kun `Terapagos ex SIR`, fordi `Terapagos ex NORMAL` bliver i posen).
@@ -232,6 +265,7 @@ docker compose run --rm seed
    - Alle afsendte kort har status `SHIPPED` (intet er slettet).
 
 **Edge Case (annullering af uafsendt forsendelse):**
+
 1. Opret en ny `SHIPMENT`-anmodning i UI på Anne Maries tilbageværende kort i Pose `#4` (eller Mads' kort i Pose `#2`).
 2. Annullér den nye forsendelse før afsendelse (via knap i UI eller `POST /api/v1/requests/cancel` med `{"shipment_id": 3}`) → kortet returnerer til `IN_VAULT`, og forsendelsen bliver `CANCELLED`.
 3. Forsøg derefter at annullere allerede afsendt Forsendelse `#1` → afvises med `409 Conflict`.
@@ -244,6 +278,7 @@ docker compose run --rm seed
 - **Hvor den testes:** Swagger UI (`http://localhost:8081`).
 
 **Happy Path (som kunden selv):**
+
 1. Kald `POST /api/v1/auth/tokens` med `{"email": "anna@example.dk", "password": "Customer123!"}`.
 2. Klik **Authorize** øverst i Swagger UI og indsæt Annas `access_token`.
 3. Kald `GET /api/v1/users/{anna_id}/cards` → **`200 OK`**:
@@ -251,6 +286,7 @@ docker compose run --rm seed
    - `history` indeholder Annas tidligere afsendte `Bulbasaur` fra Pose `#5` (`SHIPPED`) med `card.cached_price: "1.50"`.
 
 **Edge Cases (RBAC isolation):**
+
 1. Mens du stadig er logget ind som **Anna**, kald `GET /api/v1/users/{mads_id}/cards` → **`403 Forbidden`** (fremmed kundedata må aldrig eksponeres).
 2. Log ud (**Authorize → Logout**) og kald uden token → **`401 Unauthorized`**.
 3. Log ind som **`ADMIN`** og kald `GET /api/v1/users/{anna_id}/cards` → **`200 OK`** (admin har adgang til alle kunder).
@@ -263,7 +299,9 @@ docker compose run --rm seed
 - **Hvor den testes:** Swagger UI (`http://localhost:8081`, logget ind som `ADMIN`).
 
 **Happy Path — Digitalt bytte (`TRADE`):**
+
 1. Kald `POST /api/v1/trades` for at overdrage Mads' `Charizard ex` (`c_mads_hit_old`, i Pose `#1`) til Anna (`anna_id`):
+
    ```json
    {
      "type": "TRADE",
@@ -272,10 +310,13 @@ docker compose run --rm seed
      ]
    }
    ```
+
 2. Verificér: `200 OK`, kortet ligger stadig i **Pose `#1`**, men tilhører nu `Anna J.` i `IN_VAULT` (tjek evt. via `GET /api/v1/users/{anna_id}/cards` eller Pose `#1` i UI).
 
 **Happy Path — Opkøb til Store Credit (`BUYBACK` → `+1 store_credit`):**
+
 1. Kald `POST /api/v1/trades` (eller `POST /api/v1/requests` med `"type": "BUYBACK"`) mod `SYSTEM_COMPANY` (`company_id` fra seed-outputtet) for Annas kort:
+
    ```json
    {
      "type": "BUYBACK",
@@ -284,9 +325,11 @@ docker compose run --rm seed
      ]
    }
    ```
+
 2. Verificér response: `credit_deltas` viser `{"<anna_id>": 1}`. Kald `GET /api/v1/users/{anna_id}/cards` → Annas `store_credit` er steget fra `0` til **`1`**, og ejeren i Pose `#1` er nu **`Pack Med Os (Firma)`**.
 
 **Edge Case (`SHIPPED`-kort afvises → `409 Conflict`):**
+
 - Forsøg `POST /api/v1/trades` med et allerede `SHIPPED`-kort (fx fra Pose `#5` eller Pose `#3`) → afvises med **`409 Conflict`** og fuldt rollback.
 
 ---
@@ -297,12 +340,14 @@ docker compose run --rm seed
 - **Hvor den testes:** Swagger UI (`:8081`) + PowerShell.
 
 **Hurtig tjekliste:**
+
 1. **401 uden token:** Kald `GET http://localhost:8000/api/v1/orders` uden `Authorization`-header → `401 Unauthorized`.
 2. **403 med `CUSTOMER`-token på admin-rute:** Log ind som `anna@example.dk` (`Customer123!`) i Swagger UI og kald `POST /api/v1/bags` eller `GET /api/v1/vault/overview` → `403 Forbidden`.
 3. **Systemkonti kan ikke logge ind:** `POST /api/v1/auth/tokens` med `system-company@packmedos.invalid` → `401 Unauthorized`.
 4. **DB-uforanderlighed (audit trail):** Forsøg på `DELETE FROM card_items` eller `UPDATE ownership_logs` blokeres af PostgreSQL-trigger (`restrict_violation`).
 5. **Persistens ved genstart:** Kør `docker compose restart` og verificér at alle ændringer stadig er i databasen.
 6. **Automatiseret fuld testsuite + 3-lags AST- og OpenAPI-kontrakttjek:**
+
    ```powershell
    docker compose exec backend pytest -v
    ```
@@ -316,30 +361,36 @@ Kameraet kan ikke sendes ind i Docker Desktop-containere. Derfor kører scannere
 **Forudsætninger:** Docker Compose-stakken kører (`docker compose up --build -d`), Python **3.12** er installeret på værten (`py -3.12 --version`), og et USB- eller indbygget webcam er tilsluttet.
 
 1. **Opret et separat virtuelt miljø** (PowerShell, i repo-roden):
+
    ```powershell
    py -3.12 -m venv $HOME\.venvs\pmo-scanner
    & $HOME\.venvs\pmo-scanner\Scripts\Activate.ps1
    ```
+
    *(Afviser PowerShell scriptet, så kør først `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.)*
 2. **Installér kamera-, OCR- og CollectorVision-pakkerne** (kun i dette miljø, aldrig i `backend/`):
+
    ```powershell
    pip install opencv-python numpy pillow rapidocr-onnxruntime onnxruntime
    pip install "collectorvision @ git+https://github.com/HanClinto/CollectorVision.git"
    ```
+
    *(Mangler `collector_vision`, falder adapteren tilbage til OpenCV-konturdetektion og skriver en `[WARN]`.)*
 3. **Login:** Adapteren læser `ADMIN_EMAIL`/`ADMIN_PASSWORD` fra miljøet eller fra `.env` (`--env-file .env`). Du kan også angive `--email`/`--password`.
 4. **Start scanneren med live preview:**
+
    ```powershell
    python scanner_adapter/collectorvision_adapter.py --camera 0 --preview-port 8090 --base-url http://localhost:8000 --env-file .env
    ```
+
    Forventet output: `[LIVE] CollectorVision host process started on camera #0` og `[PREVIEW] Live preview on http://localhost:8090/stream.mjpg`.
 5. **Tjek preview'et:** Åbn `http://localhost:8090/status` i browseren. Du skal se JSON med `"status": "PAUSED_NO_ACTIVE_BAG"`, indtil en pose er aktiv.
-6. **Brug det i UI'et:** Gå til `http://localhost:8080` → **Stream** → **Start stream** → vælg ordre og pakke. Kamerapanelet viser billedet med kortramme (grøn/gul/rød) og streak (`1/3` → `3/3`). Kort, der bekræftes over 3 skarpe frames, dukker op i posen automatisk.
+6. **Brug det i UI'et:** Gå til `http://localhost:8080` → **Stream** → **▶ Start kø** → vælg ordre og pakke. Kamerapanelet viser billedet med kortramme (grøn/gul/rød) og streak. Kort, der bekræftes over skarpe frames, dukker op i posen automatisk.
 
 **Fejlfinding:**
 
 | Symptom | Løsning |
-|---|---|
+| --- | --- |
 | `Could not open webcam index 0` | Prøv `--camera 1`. Tjek **Indstillinger → Beskyttelse af personlige oplysninger → Kamera** (Windows), og luk andre apps, der bruger kameraet (OBS, Teams). |
 | Kamerapanelet viser *"Kamera offline"* | Scanneren kører ikke, eller den kører uden `--preview-port`. Start den igen som i trin 4, og tryk **Prøv igen** i panelet. |
 | `[ERROR] [Errno 10048] ...` (porten er optaget) | Brug fx `--preview-port 8091`, og ret preview-URL'en i kamerapanelet til `http://localhost:8091`. |
@@ -354,11 +405,11 @@ Kameraet kan ikke sendes ind i Docker Desktop-containere. Derfor kører scannere
 
 Kør først `docker compose run --rm --build seed`, og log ind som `ADMIN` på `http://localhost:8080`.
 
-1. **Ordrekø med pakkefremdrift (US1/US2):** Fanen **Ordrekø** viser for hver ordre `åbnet/pakker` med en fremdriftsbjælke og sættene pr. ordrelinje (fx `2× sv8`, `1× sv6`). Tryk **Synkronisér ordrer** → `#1046`–`#1048` importeres med deres ordrelinjer.
-2. **Blød custom-pose-advarsel (D1):** Tryk **+ Pose** på `#1042`. Første gang oprettes pose 3/3 direkte. Anden gang vises en bekræftelsesdialog (*"har allerede 3 af 3 poser"*). **Annullér** opretter intet, mens **Opret custom-pose** opretter posen alligevel.
-3. **"Start stream"-flow (US3):** Tryk **▶ Start stream** → vælg `#1047` → klik **Pakke 1** under *Surging Sparks* → posen oprettes, aktiveres, og sætlåsen bliver `sv8` (*"Auto fra pose"*). Tryk **🏷 Print label** for at printe Zebra-labelen med ét klik.
+1. **Ordrekø med pakkefremdrift + automatisk Ordrehistorik (US1/US2):** Fanen **Ordrekø** viser uåbnede ordrer med `åbnet/pakker`, fremdriftsbjælke og sættene pr. ordrelinje (fx `2× sv8`, `1× sv6`). Færdigåbnede ordrer flyttes automatisk ned i sektionen **Ordrehistorik**, sorteret nyeste først og grupperet efter den stream-dato pakkerne blev åbnet. Tryk **Synkronisér ordrer** → `#1046`–`#1048` importeres med deres ordrelinjer.
+2. **Blød custom-pose-advarsel (D1):** Tryk **+ Pose** på `#1042`. Første gang oprettes pose 3/3 direkte (og ordren flyttes automatisk ned under dagens dato i **Ordrehistorik**). Tryk **+ Pose** på `#1042` i **Ordrehistorik** én gang til → bekræftelsesdialog (*"har allerede 3 af 3 poser"*). **Annullér** opretter intet, mens **Opret custom-pose** opretter posen alligevel.
+3. **"Start kø"-flow & 1-sides Zebra-print (US3):** Tryk **▶ Start kø** → vælg `#1047` → klik **Pakke 1** under *Surging Sparks* → posen oprettes, aktiveres, og sætlåsen bliver `sv8` (*"Auto fra pose"*). Tryk **🏷 Print label** for at printe Zebra-labelen med QR-kode på præcis **1 side** (`50,8 × 38,1 mm`).
 4. **Kort-grid og energikort (D2):** Klik et kort i gridet → kortet registreres i posen (`×1`-badge og live-feed). Klik et **energikort**: det registreres også under `sv8`-låsen. Klik **Luk pose** → næste uåbnede pakke kan åbnes. Når alle pakker er åbnet, vises **Næste ordre ›**.
-5. **Kamera (D3):** Uden lokal scanner viser panelet *"Kamera offline"*. Med scanneren fra Del 3 vises billedet og streak-status.
-6. **Lager – oversigt, original ejer og historik (US4):** **Oversigt** viser straks *Alle poser*. Skift til *Alle kort*, og klik et kortnavn → popup med **ejerskabshistorikken** (`Registreret på lager` → `Bytte` …). Søg pose `#1` → headeren viser **"Original ejer: Mads K. (MadsTCG)"**.
+5. **Kamera (D3):** Uden lokal scanner viser panelet *"Kamera offline"*. Med scanneren fra Del 3 vises billedet ved 30–60 FPS uafhængigt af OCR-hastigheden.
+6. **Lager – kundedropdown, oversigt, original ejer og historik (US4):** Under **Søg pose eller kunde → Kunde** kan kunden søges og vælges direkte fra den samme søgbare dropdown som under **Forsendelser og donationer**. **Oversigt** viser straks *Alle poser*. Skift til *Alle kort*, og klik et kortnavn → popup med **ejerskabshistorikken** (`Registreret på lager` → `Bytte` …). Søg pose `#1` → headeren viser **"Original ejer: Mads K. (MadsTCG)"**.
 7. **"Håndtér kundekort" (US6/D4):** Vælg **Forsendelse**, søg *"anna"* i kundefeltet og vælg **Anna J.** → hendes kort på lager vises pr. pose. Vælg kort (eller *"Pose #… "* for hele posen) → **Opret forsendelse**. Skift til **Frigiv låst kort** → de netop låste kort vises → **Frigiv valgte kort**. Du skal ikke indtaste en eneste UUID.
 8. **Plukliste som popup (US6):** Tryk **Plukliste** på forsendelse `#1` → en centreret popup viser *"Tag hele pose #3"* og enkeltkort med billeder for pose `#4`, track & trace og **Bekræft afsendt**. Den lukkes med `Esc`.

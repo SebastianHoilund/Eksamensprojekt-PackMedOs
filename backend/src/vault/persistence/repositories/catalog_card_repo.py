@@ -438,6 +438,60 @@ class CatalogCardRepository:
         ).fetchone()
         return RegisteredCard(item=_to_card_item(updated_row), card=catalog_entry)
 
+    def delete_active_stream_card(
+        self,
+        conn: psycopg.Connection,
+        unik_kort_id: UUID,
+        *,
+        active_bag_id: int | None,
+    ) -> None:
+        """Hard-delete a freshly scanned card while its bag is still open on stream.
+
+        Once ``active_bag_id`` is closed (or the card has left ``IN_VAULT`` /
+        accrued any post-``INIT`` ownership history), deletion is rejected with
+        ``ConflictError`` (and also blocked by PostgreSQL triggers).
+        """
+        current_row = conn.execute(
+            f"SELECT {_CARD_ITEM_COLUMNS} FROM card_items WHERE unik_kort_id = %s FOR UPDATE",
+            (unik_kort_id,),
+        ).fetchone()
+        if current_row is None:
+            raise NotFoundError(f"Card {unik_kort_id} not found")
+
+        if active_bag_id is None or current_row["inventar_id"] != active_bag_id:
+            raise ConflictError(
+                f"Card {unik_kort_id} can only be deleted while its bag (#{current_row['inventar_id']}) "
+                "is the active stream bag"
+            )
+
+        if current_row["status"] != CardStatus.IN_VAULT.value:
+            raise ConflictError(
+                f"Card {unik_kort_id} has status {current_row['status']} and cannot be deleted"
+            )
+
+        has_post_init_events = conn.execute(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM ownership_logs
+                WHERE unik_kort_id = %s AND type <> %s
+            ) AS has_history
+            """,
+            (unik_kort_id, OwnershipEventType.INIT.value),
+        ).fetchone()["has_history"]
+        if has_post_init_events:
+            raise ConflictError(
+                f"Card {unik_kort_id} already has ownership history and cannot be deleted"
+            )
+
+        conn.execute(
+            "DELETE FROM ownership_logs WHERE unik_kort_id = %s AND type = %s",
+            (unik_kort_id, OwnershipEventType.INIT.value),
+        )
+        conn.execute(
+            "DELETE FROM card_items WHERE unik_kort_id = %s",
+            (unik_kort_id,),
+        )
+
     def get_user_portfolio_cards(
         self, conn: psycopg.Connection, user_id: int
     ) -> UserPortfolio | None:

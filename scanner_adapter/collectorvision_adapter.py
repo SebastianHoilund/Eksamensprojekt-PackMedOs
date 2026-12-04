@@ -33,6 +33,7 @@ import importlib
 import json
 import os
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -73,8 +74,15 @@ from scanner_adapter.preview_server import (  # noqa: E402
 
 DEFAULT_BASE_URL = "http://localhost:8000"
 DEFAULT_HTTP_TIMEOUT_SECONDS = 5.0
+DEFAULT_PREVIEW_FPS = 30.0
+PREVIEW_MAX_WIDTH = 960
+LIVE_DEFAULT_REQUIRED_FRAMES = 2
+LIVE_DEFAULT_MIN_SHARPNESS = 40.0
+LIVE_DEFAULT_GRACE_FRAMES = 2
+LIVE_DEFAULT_POLL_INTERVAL = 0.05
 SIMULATED_SHARP_SCORE = 165.0
 SIMULATED_BLUR_SCORE = 35.0
+_UNSET = object()
 
 
 # ---------------------------------------------------------------------------
@@ -653,6 +661,8 @@ class CollectorVisionLiveAdapter:
         cap = cv2.VideoCapture(self.camera_index)
         if not cap.isOpened():
             raise ScannerClientError(f"Could not open webcam index {self.camera_index}.")
+        if hasattr(cap, "set") and hasattr(cv2, "CAP_PROP_BUFFERSIZE"):
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         self._cap = cap
 
     def close(self) -> None:
@@ -660,14 +670,21 @@ class CollectorVisionLiveAdapter:
             self._cap.release()  # type: ignore[attr-defined]
             self._cap = None
 
-    def read_observation(self) -> FrameObservation:
+    def read_frame(self) -> object | None:
+        """Grab one raw BGR frame from the open camera (non-blocking w.r.t. OCR/CV)."""
         if self._cv2 is None or self._cap is None:
             raise ScannerClientError("Camera is not open.")
-        cv2 = self._cv2
         ok, frame = self._cap.read()  # type: ignore[attr-defined]
         self.last_frame = frame if ok else None
+        return frame if ok and frame is not None else None
+
+    def analyze_frame(self, frame: object | None) -> FrameObservation:
+        """Run corner detection, dewarp, sharpness, OCR, and embedding on a BGR frame."""
+        if self._cv2 is None:
+            raise ScannerClientError("Camera is not open.")
+        cv2 = self._cv2
         self.last_corners = None
-        if not ok or frame is None:
+        if frame is None:
             return FrameObservation(card_isolated=False)
 
         dewarped = self._isolate_and_dewarp(cv2, frame)
@@ -690,6 +707,9 @@ class CollectorVisionLiveAdapter:
             ocr_name=ocr_name,
             visual_embedding=embedding,
         )
+
+    def read_observation(self) -> FrameObservation:
+        return self.analyze_frame(self.read_frame())
 
     def match_embedding(
         self,
@@ -764,37 +784,58 @@ class CollectorVisionLiveAdapter:
         matrix = cv2.getPerspectiveTransform(ordered, dst)  # type: ignore[attr-defined]
         return cv2.warpPerspective(frame, matrix, (w, h))  # type: ignore[attr-defined]
 
-    def render_preview_jpeg(self, payload: dict[str, object]) -> bytes | None:
-        """Annotated JPEG of the last frame: card box (green = confirmed,
-        yellow = pending, red = otherwise) and the status line."""
+    def render_preview_jpeg(
+        self,
+        payload: dict[str, object],
+        *,
+        frame: object | None = None,
+        corners: object = _UNSET,
+    ) -> bytes | None:
+        """Annotated JPEG of ``frame`` (or the last captured frame): card box
+        (green = confirmed, yellow = pending, red = otherwise) and the status line."""
         cv2 = self._cv2
-        if cv2 is None or self.last_frame is None:
+        source = self.last_frame if frame is None else frame
+        if cv2 is None or source is None:
             return None
         np = importlib.import_module("numpy")
-        frame = self.last_frame.copy()  # type: ignore[attr-defined]
+        height, width = source.shape[:2]  # type: ignore[attr-defined]
+        scale = 1.0
+        if width > PREVIEW_MAX_WIDTH:
+            scale = PREVIEW_MAX_WIDTH / float(width)
+            out_frame = cv2.resize(  # type: ignore[attr-defined]
+                source,
+                (PREVIEW_MAX_WIDTH, max(1, int(round(height * scale)))),
+                interpolation=cv2.INTER_LINEAR,  # type: ignore[attr-defined]
+            )
+        else:
+            out_frame = source.copy()  # type: ignore[attr-defined]
         status = str(payload.get("status"))
         color = (
             (0, 200, 0) if status in {"CONFIRMED", "ALREADY_CONFIRMED"}
             else (0, 210, 255) if status == "PENDING_CONFIRMATION"
             else (0, 0, 230)
         )
-        if self.last_corners is not None:
-            pts = np.array(self.last_corners, dtype="int32").reshape((-1, 1, 2))
-            cv2.polylines(frame, [pts], True, color, 3)  # type: ignore[attr-defined]
-        cv2.rectangle(frame, (0, 0), (frame.shape[1], 34), (0, 0, 0), -1)  # type: ignore[attr-defined]
+        draw_corners = self.last_corners if corners is _UNSET else corners
+        if draw_corners is not None:
+            pts = np.array(draw_corners, dtype="float32")
+            if scale != 1.0:
+                pts = pts * scale
+            pts_i = pts.astype("int32").reshape((-1, 1, 2))
+            cv2.polylines(out_frame, [pts_i], True, color, 3)  # type: ignore[attr-defined]
+        cv2.rectangle(out_frame, (0, 0), (out_frame.shape[1], 34), (0, 0, 0), -1)  # type: ignore[attr-defined]
         cv2.putText(  # type: ignore[attr-defined]
-            frame, overlay_label(payload), (10, 23),
+            out_frame, overlay_label(payload), (10, 23),
             cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2,  # type: ignore[attr-defined]
         )
-        ok, encoded = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 75])  # type: ignore[attr-defined]
+        ok, encoded = cv2.imencode(".jpg", out_frame, [cv2.IMWRITE_JPEG_QUALITY, 70])  # type: ignore[attr-defined]
         return encoded.tobytes() if ok else None
 
     def _extract_ocr(self, dewarped: object) -> tuple[str | None, str | None]:
         if self._ocr_engine is None:
             return None, None
         h, w = dewarped.shape[:2]  # type: ignore[attr-defined]
-        footer_crop = dewarped[int(h * 0.86) : h, 0:w]  # type: ignore[index]
-        header_crop = dewarped[0 : int(h * 0.16), 0:w]  # type: ignore[index]
+        footer_crop = dewarped[int(h * 0.82) : h, 0:w]  # type: ignore[index]
+        header_crop = dewarped[0 : int(h * 0.18), 0:w]  # type: ignore[index]
 
         footer_res, _ = self._ocr_engine(footer_crop)  # type: ignore[misc]
         header_res, _ = self._ocr_engine(header_crop)  # type: ignore[misc]
@@ -809,17 +850,21 @@ def run_live_camera_loop(
     *,
     camera_index: int = 0,
     max_frames: int | None = None,
-    poll_interval: float = 0.15,
-    required_frames: int = DEFAULT_REQUIRED_FRAMES,
-    min_sharpness: float = DEFAULT_MIN_SHARPNESS,
+    poll_interval: float = LIVE_DEFAULT_POLL_INTERVAL,
+    required_frames: int = LIVE_DEFAULT_REQUIRED_FRAMES,
+    min_sharpness: float = LIVE_DEFAULT_MIN_SHARPNESS,
     min_visual_confidence: float = DEFAULT_MIN_VISUAL_CONFIDENCE,
+    grace_frames: int = LIVE_DEFAULT_GRACE_FRAMES,
     preview_port: int | None = None,
+    preview_fps: float = DEFAULT_PREVIEW_FPS,
     out: TextIO = sys.stdout,
 ) -> int:
     """Continuously capture frames from a host webcam and register confirmed cards.
 
-    With ``preview_port`` the annotated frames and status are also served on
-    ``http://localhost:<preview_port>/stream.mjpg`` and ``/status`` (loopback only).
+    Camera capture and MJPEG preview run on a dedicated background thread at
+    ``preview_fps`` (draining the camera buffer continuously for low latency),
+    while the scanner/OCR pipeline runs independently at its own pace on the
+    latest captured frame.
     """
     adapter = CollectorVisionLiveAdapter(camera_index=camera_index)
     adapter.open()
@@ -828,7 +873,10 @@ def run_live_camera_loop(
     if preview_port is not None:
         preview_state = PreviewState()
         preview = PreviewServer(preview_state, port=preview_port).start()
-        print(f"[PREVIEW] Live preview on {preview.url} (status: /status)", file=out)
+        print(
+            f"[PREVIEW] Live preview on {preview.url} (status: /status, target {preview_fps:.0f} fps)",
+            file=out,
+        )
     last_registered: str | None = None
     pipeline = SetLockedScannerPipeline(
         client.lookup_catalog,
@@ -836,18 +884,72 @@ def run_live_camera_loop(
         required_frames=required_frames,
         min_sharpness=min_sharpness,
         min_visual_confidence=min_visual_confidence,
+        grace_frames=grace_frames,
     )
     print(
         f"[LIVE] CollectorVision host process started on camera #{camera_index} "
         f"-> {client.base_url}",
         file=out,
     )
+
+    state_lock = threading.Lock()
+    stop_event = threading.Event()
+    latest_frame: object | None = None
+    latest_frame_seq = 0
+    overlay_corners: object | None = None
+    overlay_payload: dict[str, object] = build_status_payload(
+        status="STARTING",
+        streak=0,
+        required_frames=required_frames,
+        active_bag_id=None,
+        active_set_code="ALL",
+    )
+    preview_interval = (1.0 / preview_fps) if preview_fps > 0 else 0.0
+
+    def _capture_loop() -> None:
+        nonlocal latest_frame, latest_frame_seq
+        last_preview_at = 0.0
+        while not stop_event.is_set():
+            frame = adapter.read_frame()
+            if frame is None:
+                time.sleep(0.01)
+                continue
+            with state_lock:
+                latest_frame = frame
+                latest_frame_seq += 1
+                corners = overlay_corners
+                payload = overlay_payload
+            if preview_state is not None:
+                now = time.monotonic()
+                if preview_interval <= 0.0 or (now - last_preview_at) >= preview_interval:
+                    jpeg = adapter.render_preview_jpeg(payload, frame=frame, corners=corners)
+                    if jpeg is not None:
+                        preview_state.publish(jpeg, payload)
+                    last_preview_at = now
+
+    capture_thread = threading.Thread(target=_capture_loop, name="camera-capture", daemon=True)
+    capture_thread.start()
+
     processed = 0
+    last_scanned_seq = 0
     try:
         while max_frames is None or processed < max_frames:
+            with state_lock:
+                seq = latest_frame_seq
+                frame = latest_frame
+            if frame is None or seq == last_scanned_seq:
+                time.sleep(0.005)
+                continue
+            last_scanned_seq = seq
             processed += 1
+
             stream_state = client.get_stream_state()
-            observation = adapter.read_observation()
+            if stream_state.active_bag_id is None:
+                observation = FrameObservation(card_isolated=False)
+                corners = None
+            else:
+                observation = adapter.analyze_frame(frame)
+                corners = adapter.last_corners
             decision = pipeline.process_frame(observation, stream_state)
 
             if decision.status == PipelineStatus.CONFIRMED and decision.registration_payload:
@@ -856,21 +958,27 @@ def run_live_camera_loop(
                 )
                 if created:
                     last_registered = str(created.get("univ_kort_id"))
+            payload = build_status_payload(
+                status=decision.status.value,
+                streak=decision.streak,
+                required_frames=required_frames,
+                active_bag_id=stream_state.active_bag_id,
+                active_set_code=stream_state.active_set_code,
+                candidate_univ_kort_id=decision.candidate_univ_kort_id,
+                last_registered=last_registered,
+            )
+            with state_lock:
+                overlay_corners = corners
+                overlay_payload = payload
             if preview_state is not None:
-                payload = build_status_payload(
-                    status=decision.status.value,
-                    streak=decision.streak,
-                    required_frames=required_frames,
-                    active_bag_id=stream_state.active_bag_id,
-                    active_set_code=stream_state.active_set_code,
-                    candidate_univ_kort_id=decision.candidate_univ_kort_id,
-                    last_registered=last_registered,
-                )
-                preview_state.publish(adapter.render_preview_jpeg(payload), payload)
-            time.sleep(max(0.0, poll_interval))
+                preview_state.publish(None, payload)
+            if poll_interval > 0:
+                time.sleep(poll_interval)
     except KeyboardInterrupt:
         print("\n[LIVE] Stopped by user.", file=out)
     finally:
+        stop_event.set()
+        capture_thread.join(timeout=2.0)
         if preview is not None:
             preview.stop()
         adapter.close()
@@ -949,14 +1057,29 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--required-frames",
         type=int,
-        default=DEFAULT_REQUIRED_FRAMES,
-        help=f"Consecutive matching sharp frames required to confirm (default: {DEFAULT_REQUIRED_FRAMES}).",
+        default=None,
+        help=(
+            f"Consecutive matching sharp frames required to confirm "
+            f"(default: {LIVE_DEFAULT_REQUIRED_FRAMES} in --camera mode, {DEFAULT_REQUIRED_FRAMES} in --simulate mode)."
+        ),
     )
     parser.add_argument(
         "--min-sharpness",
         type=float,
-        default=DEFAULT_MIN_SHARPNESS,
-        help=f"Minimum Laplacian sharpness score threshold (default: {DEFAULT_MIN_SHARPNESS}).",
+        default=None,
+        help=(
+            f"Minimum Laplacian sharpness score threshold "
+            f"(default: {LIVE_DEFAULT_MIN_SHARPNESS} in --camera mode, {DEFAULT_MIN_SHARPNESS} in --simulate mode)."
+        ),
+    )
+    parser.add_argument(
+        "--grace-frames",
+        type=int,
+        default=LIVE_DEFAULT_GRACE_FRAMES,
+        help=(
+            "Consecutive blurry/unreadable frames tolerated in --camera mode without resetting streak "
+            f"(default: {LIVE_DEFAULT_GRACE_FRAMES})."
+        ),
     )
     parser.add_argument(
         "--min-visual-confidence",
@@ -970,8 +1093,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--poll-interval",
         type=float,
-        default=0.15,
-        help="Frame polling interval in seconds for --camera mode (default: 0.15).",
+        default=LIVE_DEFAULT_POLL_INTERVAL,
+        help=f"Frame polling interval in seconds for --camera mode (default: {LIVE_DEFAULT_POLL_INTERVAL}).",
     )
     parser.add_argument(
         "--preview-port",
@@ -981,6 +1104,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help=(
             "Serve a loopback-only MJPEG live preview for the Streamer UI on this port "
             f"(e.g. {DEFAULT_PREVIEW_PORT}); --camera mode only."
+        ),
+    )
+    parser.add_argument(
+        "--preview-fps",
+        type=float,
+        default=DEFAULT_PREVIEW_FPS,
+        metavar="FPS",
+        help=(
+            "Target MJPEG preview framerate in --camera mode, independent of OCR speed "
+            f"(default: {DEFAULT_PREVIEW_FPS:.0f})."
         ),
     )
     parser.add_argument(
@@ -1032,14 +1165,16 @@ def main(
             client.authenticate(email, password)
 
         if args.simulate is not None:
-            sim_frames = args.frames if args.frames is not None else DEFAULT_REQUIRED_FRAMES
+            sim_required = args.required_frames if args.required_frames is not None else DEFAULT_REQUIRED_FRAMES
+            sim_sharpness = args.min_sharpness if args.min_sharpness is not None else DEFAULT_MIN_SHARPNESS
+            sim_frames = args.frames if args.frames is not None else sim_required
             result = run_simulation(
                 client,
                 args.simulate,
                 frames=sim_frames,
                 blur=args.blur,
-                required_frames=args.required_frames,
-                min_sharpness=args.min_sharpness,
+                required_frames=sim_required,
+                min_sharpness=sim_sharpness,
                 min_visual_confidence=args.min_visual_confidence,
                 out=out,
             )
@@ -1050,10 +1185,16 @@ def main(
             camera_index=args.camera,
             max_frames=args.frames,
             poll_interval=args.poll_interval,
-            required_frames=args.required_frames,
-            min_sharpness=args.min_sharpness,
+            required_frames=(
+                args.required_frames if args.required_frames is not None else LIVE_DEFAULT_REQUIRED_FRAMES
+            ),
+            min_sharpness=(
+                args.min_sharpness if args.min_sharpness is not None else LIVE_DEFAULT_MIN_SHARPNESS
+            ),
             min_visual_confidence=args.min_visual_confidence,
+            grace_frames=args.grace_frames,
             preview_port=args.preview_port,
+            preview_fps=args.preview_fps,
             out=out,
         )
     except OSError as exc:  # e.g. preview port already in use

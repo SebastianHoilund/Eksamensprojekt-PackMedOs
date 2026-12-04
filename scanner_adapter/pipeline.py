@@ -202,6 +202,7 @@ class SetLockedScannerPipeline:
         required_frames: int = DEFAULT_REQUIRED_FRAMES,
         min_sharpness: float = DEFAULT_MIN_SHARPNESS,
         min_visual_confidence: float = DEFAULT_MIN_VISUAL_CONFIDENCE,
+        grace_frames: int = 0,
     ) -> None:
         if not callable(catalog_lookup):
             raise ValueError("catalog_lookup must be callable.")
@@ -209,6 +210,8 @@ class SetLockedScannerPipeline:
             raise ValueError("visual_matcher must be callable when provided.")
         if isinstance(required_frames, bool) or not isinstance(required_frames, int) or required_frames < 1:
             raise ValueError("required_frames must be an integer >= 1.")
+        if isinstance(grace_frames, bool) or not isinstance(grace_frames, int) or grace_frames < 0:
+            raise ValueError("grace_frames must be an integer >= 0.")
         if (
             isinstance(min_sharpness, bool)
             or not isinstance(min_sharpness, (int, float))
@@ -230,18 +233,18 @@ class SetLockedScannerPipeline:
         self._required_frames: int = required_frames
         self._min_sharpness: float = float(min_sharpness)
         self._min_visual_confidence: float = float(min_visual_confidence)
+        self._grace_frames: int = grace_frames
 
         self._last_stream_key: tuple[int | None, str] | None = None
         self._candidate_id: str | None = None
         self._candidate_via: str | None = None
         self._streak: int = 0
+        self._grace_misses: int = 0
         self._latched_univ_kort_id: str | None = None
 
     def reset(self) -> None:
         """Clear pending multi-frame streak and post-confirmation card latch."""
-        self._candidate_id = None
-        self._candidate_via = None
-        self._streak = 0
+        self._clear_streak()
         self._latched_univ_kort_id = None
 
     def release_latch(self) -> None:
@@ -254,6 +257,15 @@ class SetLockedScannerPipeline:
         self._candidate_id = None
         self._candidate_via = None
         self._streak = 0
+        self._grace_misses = 0
+
+    def _on_transient_miss(self) -> None:
+        """Tolerate up to ``_grace_frames`` consecutive blur/OCR glitches before resetting."""
+        if self._streak == 0:
+            return
+        self._grace_misses += 1
+        if self._grace_misses > self._grace_frames:
+            self._clear_streak()
 
     @staticmethod
     def _normalize_set_code(active_set_code: str | None) -> tuple[str | None, str]:
@@ -367,18 +379,24 @@ class SetLockedScannerPipeline:
             return PipelineDecision(status=PipelineStatus.REJECTED_NO_CARD)
 
         if not is_frame_sharp(frame.sharpness_score, self._min_sharpness):
-            self._clear_streak()
-            return PipelineDecision(status=PipelineStatus.REJECTED_BLUR)
+            self._on_transient_miss()
+            return PipelineDecision(
+                status=PipelineStatus.REJECTED_BLUR,
+                candidate_univ_kort_id=self._candidate_id,
+                streak=self._streak,
+            )
 
         # Step 3 & Step 4 fallback: OCR lookup + set-restricted visual/manual fallback
         candidate, matched_via, manual_candidates = self._identify_card(frame, effective_set)
         if candidate is None:
             # Inconclusive recognition of a still-isolated card only breaks the pending
-            # streak; the duplicate latch survives until card removal, a different
-            # candidate, a stream change, or an explicit reset()/release_latch().
-            self._clear_streak()
+            # streak (after grace_frames misses); the duplicate latch survives until card
+            # removal, a different candidate, a stream change, or an explicit reset().
+            self._on_transient_miss()
             return PipelineDecision(
                 status=PipelineStatus.MANUAL_REQUIRED,
+                candidate_univ_kort_id=self._candidate_id,
+                streak=self._streak,
                 manual_candidates=manual_candidates,
             )
 
@@ -396,6 +414,7 @@ class SetLockedScannerPipeline:
             self._latched_univ_kort_id = None
 
         # Step 4: Multi-frame streak confirmation (FR-007c)
+        self._grace_misses = 0
         if self._candidate_id == candidate.univ_kort_id:
             self._streak += 1
         else:

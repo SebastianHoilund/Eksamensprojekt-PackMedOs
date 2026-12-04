@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from vault.application.bag_stream_service import BagStreamService
 from vault.application.search_overview_service import SearchOverviewService
@@ -117,6 +117,28 @@ def correct_card(
         is_hit=body.is_hit,
     )
     return to_registered_card(corrected)
+
+
+@router.delete(
+    "/cards/{unik_kort_id}",
+    tags=["Cards"],
+    status_code=204,
+    response_class=Response,
+    responses={
+        **_AUTH_ERRORS,
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+    summary="Slet fejlscannet IN_VAULT-kort helt mens posen stadig er aktiv på streamen (ADMIN)",
+)
+def delete_active_stream_card(
+    unik_kort_id: UUID,
+    _: AdminPrincipal,
+    service: BagService,
+) -> Response:
+    service.delete_active_stream_card(unik_kort_id)
+    return Response(status_code=204)
 
 
 @router.get(

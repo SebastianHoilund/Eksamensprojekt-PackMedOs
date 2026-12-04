@@ -515,6 +515,24 @@
           "409": { "$ref": "#/components/responses/Conflict" },
           "422": { "$ref": "#/components/responses/ValidationError" }
         }
+      },
+      "delete": {
+        "tags": ["Cards"],
+        "summary": "Slet fejlscannet IN_VAULT-kort helt mens posen stadig er aktiv på streamen (ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "unik_kort_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "204": {
+            "description": "Fejlscannet kort og dets INIT-log er slettet permanent fra den aktive stream-pose"
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
       }
     },
     "/api/v1/cards/{unik_kort_id}/history": {

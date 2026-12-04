@@ -81,7 +81,7 @@ CREATE TABLE IF NOT EXISTS card_catalog (
 );
 
 -- ---------------------------------------------------------------------
--- card_items (physical copies; never deleted)
+-- card_items (immutable once the active stream bag is closed)
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS card_items (
     unik_kort_id      UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -98,8 +98,27 @@ CREATE OR REPLACE FUNCTION prevent_card_item_delete()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
+DECLARE
+    current_active_bag BIGINT;
 BEGIN
-    RAISE EXCEPTION 'card_items rows cannot be deleted (unik_kort_id=%)', OLD.unik_kort_id
+    SELECT active_bag_id INTO current_active_bag
+    FROM system_settings
+    WHERE config_id = 1;
+
+    IF OLD.status = 'IN_VAULT'
+       AND current_active_bag IS NOT NULL
+       AND OLD.inventar_id = current_active_bag
+       AND NOT EXISTS (
+           SELECT 1
+           FROM ownership_logs ol
+           WHERE ol.unik_kort_id = OLD.unik_kort_id
+             AND ol.type <> 'INIT'
+       )
+    THEN
+        RETURN OLD;
+    END IF;
+
+    RAISE EXCEPTION 'card_items rows cannot be deleted once finalized in vault (unik_kort_id=%)', OLD.unik_kort_id
         USING ERRCODE = 'restrict_violation';
 END;
 $$;
@@ -131,7 +150,33 @@ CREATE OR REPLACE FUNCTION prevent_ownership_log_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $$
+DECLARE
+    current_active_bag BIGINT;
 BEGIN
+    IF TG_OP = 'DELETE' AND OLD.type = 'INIT' THEN
+        SELECT active_bag_id INTO current_active_bag
+        FROM system_settings
+        WHERE config_id = 1;
+
+        IF current_active_bag IS NOT NULL
+           AND EXISTS (
+               SELECT 1
+               FROM card_items c
+               WHERE c.unik_kort_id = OLD.unik_kort_id
+                 AND c.status = 'IN_VAULT'
+                 AND c.inventar_id = current_active_bag
+           )
+           AND NOT EXISTS (
+               SELECT 1
+               FROM ownership_logs ol
+               WHERE ol.unik_kort_id = OLD.unik_kort_id
+                 AND ol.type <> 'INIT'
+           )
+        THEN
+            RETURN OLD;
+        END IF;
+    END IF;
+
     RAISE EXCEPTION 'ownership_logs is append-only (% rejected on log_id=%)', TG_OP, OLD.log_id
         USING ERRCODE = 'restrict_violation';
 END;

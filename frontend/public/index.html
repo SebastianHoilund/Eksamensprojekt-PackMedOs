@@ -55,7 +55,7 @@
               <h2 id="orders-heading">Ordrekø</h2>
               <div class="toolbar-actions">
                 <button type="button" id="sync-button" class="secondary">Synkronisér ordrer</button>
-                <button type="button" id="start-stream-button" class="start-stream-btn">▶ Start stream</button>
+                <button type="button" id="start-stream-button" class="start-stream-btn">▶ Start kø</button>
               </div>
             </div>
             <p id="sync-banner" class="banner" role="alert" hidden></p>
@@ -68,7 +68,20 @@
                 <tbody id="orders-body"></tbody>
               </table>
             </div>
-            <p id="orders-empty" class="status" hidden>Ingen ordrer endnu. Tryk på “Synkronisér ordrer”.</p>
+            <p id="orders-empty" class="status" hidden>Ingen uåbnede ordrer i køen. Tryk på “Synkronisér ordrer”.</p>
+          </section>
+
+          <!-- Completed orders grouped by pack-opening system date -->
+          <section id="panel-order-history" class="panel orders-panel" aria-labelledby="order-history-heading">
+            <div class="toolbar">
+              <div>
+                <h2 id="order-history-heading">Ordrehistorik</h2>
+                <p class="hint">Færdigåbnede ordrer sorteret nyeste først og grupperet efter dato pakkerne blev åbnet på stream.</p>
+              </div>
+              <span id="order-history-count" class="pill pill-muted">0 ordrer</span>
+            </div>
+            <div id="order-history-groups" class="history-groups"></div>
+            <p id="order-history-empty" class="status" hidden>Ingen færdigåbnede ordrer endnu.</p>
           </section>
 
           <!-- Simplified "Start stream" workflow (US3 / T084) -->
@@ -341,9 +354,17 @@
 
             <form id="customer-search-form" class="card search-card" novalidate>
               <h3>Kunde (navn / Twitch-navn)</h3>
-              <label for="customer-search-term">Kunde</label>
-              <input id="customer-search-term" type="search" autocomplete="off"
-                     placeholder="fx Mads K. eller MadsTCG">
+              <div class="customer-picker">
+                <label for="customer-search-term">Kunde</label>
+                <div id="search-customer-selected" class="customer-chip" hidden>
+                  <span id="search-customer-label"></span>
+                  <button type="button" id="search-customer-clear" class="link">Skift kunde</button>
+                </div>
+                <input id="customer-search-term" type="search" autocomplete="off" role="combobox"
+                       aria-expanded="false" aria-controls="search-customer-options"
+                       placeholder="Søg navn, Twitch-navn eller e-mail…">
+                <ul id="search-customer-options" class="customer-options" role="listbox" hidden></ul>
+              </div>
               <div class="filter-row">
                 <div class="field">
                   <label for="customer-search-bag-status">Posestatus</label>
@@ -562,25 +583,25 @@
 
       </section>
     </section>
+  </main>
 
-    <div id="label-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="label-title" hidden>
-      <div class="modal-card">
-        <h2 id="label-title">Pose-label</h2>
-        <!-- The printable Zebra label: exactly 50.8 x 38.1 mm -->
-        <div id="label-sheet" class="label-sheet">
-          <img id="label-qr" class="label-qr" alt="QR-kode med InventarID">
-          <div class="label-text">
-            <div class="label-id" id="label-id"></div>
-            <div class="label-order" id="label-order"></div>
-          </div>
-        </div>
-        <div class="modal-actions">
-          <button type="button" id="label-print">Print label</button>
-          <button type="button" id="label-close" class="secondary">Luk</button>
+  <div id="label-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="label-title" hidden>
+    <div class="modal-card">
+      <h2 id="label-title">Pose-label</h2>
+      <!-- The printable Zebra label: exactly 50.8 x 38.1 mm -->
+      <div id="label-sheet" class="label-sheet">
+        <img id="label-qr" class="label-qr" alt="QR-kode med InventarID">
+        <div class="label-text">
+          <div class="label-id" id="label-id"></div>
+          <div class="label-order" id="label-order"></div>
         </div>
       </div>
+      <div class="modal-actions">
+        <button type="button" id="label-print">Print label</button>
+        <button type="button" id="label-close" class="secondary">Luk</button>
+      </div>
     </div>
-  </main>
+  </div>
 
   <!-- Shipment picklist as popup (US6 / T087) -->
   <div id="picklist-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="picklist-title" hidden>

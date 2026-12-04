@@ -12,7 +12,7 @@
 2. **Implicit fysisk placering**: `inventory_bags` har bevidst **intet** `placering`- eller `box_id`-felt (`FR-005`). Det strengt fortløbende `inventar_id` (`GENERATED ALWAYS AS IDENTITY`) fastlægger posens placering i kasserne deterministisk.
 3. **Global server-tilstand i `system_settings`**: Den ene aktive stream-pose (`active_bag_id`), den aktive sætlås (`active_set_code`), bulk-værdigrænsen (`bulk_threshold_dkk`) og standard-liggetidsgrænsen (`vault_aging_days`) persisteres globalt i singleton-tabellen `system_settings` på tværs af genstarter (`FR-006`, `FR-013`). Posens egen `status` (`ACTIVE`/`EMPTY`) forbliver rent lagerfysisk.
 4. **Priser isoleret i `card_catalog`**: Markedspriser gemmes udelukkende i `card_catalog` (`cached_price` i DKK som `NUMERIC(10,2)` / `Decimal` med `price_updated_at` TTL) — aldrig på `card_items` (`FR-009`).
-5. **Uforanderligt revisionsspor & kortrettelse uden sletning**: Enhver oprettelse eller ændring af ejerskab (`INIT`, `TRADE`, `BUYBACK`, `DONATION`, `SHIPMENT`) logges atomisk i den append-only tabel `ownership_logs` (beskyttet mod `UPDATE`/`DELETE` via trigger). Ved fejlscanning kan en `ADMIN` rette `univ_kort_id` eller flytte `inventar_id` (til anden `ACTIVE` pose) på et `IN_VAULT`-kort uden sletning og uden ekstra post i `ownership_logs` (`FR-010`).
+5. **Uforanderligt revisionsspor, kortrettelse & sletning kun i aktiv stream-pose**: Enhver oprettelse eller ændring af ejerskab (`INIT`, `TRADE`, `BUYBACK`, `DONATION`, `SHIPMENT`) logges atomisk i den append-only tabel `ownership_logs` (beskyttet mod `UPDATE`/`DELETE` via trigger). Ved fejlscanning kan en `ADMIN` rette `univ_kort_id` eller flytte `inventar_id` (til anden `ACTIVE` pose) på et `IN_VAULT`-kort uden sletning og uden ekstra post i `ownership_logs`, eller slette et fejl-/dobbeltscannet kort helt *udelukkende* mens posen stadig er åben som `system_settings.active_bag_id` og kortet kun har sin `INIT`-log (`FR-010`). Så snart posen lukkes på streamen, blokerer PostgreSQL-triggerne permanent enhver sletning.
 
 ---
 
@@ -121,7 +121,7 @@ Det enkelte fysiske kort på lager. Indeholder **aldrig** markedspris eller kort
 | `is_hit` | `BOOLEAN NOT NULL` | Klassificering mod `bulk_threshold_dkk` ved registrering (eller manuel rettelse) |
 | `created_at` | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | Registreringstidspunkt (bruges til liggetidsfilter i `FR-013`) |
 
-- **Sletningsbeskyttelse**: Database-trigger `prevent_card_item_delete` (`BEFORE DELETE ON card_items`) forhindrer sletning af registrerede kort (`FR-010`, `FR-015`).
+- **Sletningsbeskyttelse**: Database-trigger `prevent_card_item_delete` (`BEFORE DELETE ON card_items`) forhindrer enhver sletning af kort på lager (`FR-010`, `FR-015`), med den ene undtagelse at et fejlscannet `IN_VAULT`-kort uden efterfølgende ejerskabshistorik kan fjernes, så længe dets pose stadig er aktiv på streamen (`inventar_id = system_settings.active_bag_id`).
 
 ### `ownership_logs`
 Uforanderligt (append-only) revisionsspor over enhver oprettelse og ændring af ejerskab eller afsendelse. Kortrettelser under `FR-010` (`univ_kort_id` / `inventar_id` uden ejerskift) opretter **ikke** rækker her.
@@ -139,7 +139,7 @@ Uforanderligt (append-only) revisionsspor over enhver oprettelse og ændring af 
 
 - **Integritets-constraints**:
   - `CHECK ((type = 'INIT' AND from_user_id IS NULL) OR (type <> 'INIT' AND from_user_id IS NOT NULL))`
-  - Trigger `prevent_ownership_log_mutation` (`BEFORE UPDATE OR DELETE ON ownership_logs`) afviser enhver opdatering eller sletning (`Princip III`).
+  - Trigger `prevent_ownership_log_mutation` (`BEFORE UPDATE OR DELETE ON ownership_logs`) afviser altid `UPDATE` og afviser `DELETE` på alle færdigregistrerede kort; kun den oprindelige `INIT`-log for et `IN_VAULT`-kort i den aktuelt åbne stream-pose (`system_settings.active_bag_id`, uden øvrige loghændelser) kan rulles tilbage ved fejlscanning (`Princip III`, `FR-010`).
 
 ### `shipments` & `shipment_items`
 Styrer forsendelser (både til kunder og af donerede kort) og kobling til plukkelinjer.
