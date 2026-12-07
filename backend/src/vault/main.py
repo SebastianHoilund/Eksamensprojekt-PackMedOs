@@ -38,7 +38,10 @@ from vault.domain.errors import (
     UpstreamUnavailableError,
     ValidationError,
 )
-from vault.domain.ports import CardPricingPort, OrderSourcePort
+from vault.domain.ports import CardPricingPort, CatalogSourcePort, OrderSourcePort
+from vault.persistence.adapters.pokemon_tcg_catalog_adapter import (
+    PokemonTcgCatalogAdapter,
+)
 from vault.persistence.adapters.pricing_adapter import PokemonTcgPricingAdapter
 from vault.persistence.adapters.shopify_adapter import ShopifyHttpAdapter
 from vault.persistence.db import init_database, transaction
@@ -141,6 +144,7 @@ def create_app(
     pool: ConnectionPool | None = None,
     order_source: OrderSourcePort | None = None,
     pricing: CardPricingPort | None = None,
+    catalog_source: CatalogSourcePort | None = None,
 ) -> FastAPI:
     """Build the FastAPI application.
 
@@ -174,6 +178,8 @@ def create_app(
                 api_key=state.config.pokemon_tcg_api_key,
                 eur_to_dkk_rate=state.config.eur_to_dkk_rate,
             )
+        if state.catalog_source is None:
+            state.catalog_source = PokemonTcgCatalogAdapter()
         pool_ = state.pool
         order_repo = OrderRepository()
         config_repo = SystemConfigRepository()
@@ -186,6 +192,7 @@ def create_app(
             state.user_repo,
             lambda: transaction(pool_),
             items=order_repo,
+            sets=catalog_repo,
         )
         state.bag_service = BagStreamService(
             order_repo,
@@ -193,6 +200,7 @@ def create_app(
             config_repo=config_repo,
             catalog_repo=catalog_repo,
             pricing=state.pricing,
+            catalog_source=state.catalog_source,
         )
         state.search_service = SearchOverviewService(
             catalog_repo,
@@ -219,6 +227,7 @@ def create_app(
     app.state.pool = pool
     app.state.order_source = order_source
     app.state.pricing = pricing
+    app.state.catalog_source = catalog_source
 
     app.add_middleware(
         CORSMiddleware,

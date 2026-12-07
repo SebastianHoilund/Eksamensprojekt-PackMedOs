@@ -1,0 +1,212 @@
+[
+  {
+    "set_code": "me1",
+    "name": "Mega Evolution",
+    "series": "Mega Evolution",
+    "printed_total": 132,
+    "is_active": true
+  },
+  {
+    "set_code": "me2",
+    "name": "Phantasmal Flames",
+    "series": "Mega Evolution",
+    "printed_total": 94,
+    "is_active": true
+  },
+  {
+    "set_code": "me2pt5",
+    "name": "Ascended Heroes",
+    "series": "Mega Evolution",
+    "printed_total": 217,
+    "is_active": true
+  },
+  {
+    "set_code": "me3",
+    "name": "Perfect Order",
+    "series": "Mega Evolution",
+    "printed_total": 88,
+    "is_active": true
+  },
+  {
+    "set_code": "me4",
+    "name": "Chaos Rising",
+    "series": "Mega Evolution",
+    "printed_total": 86,
+    "is_active": true
+  },
+  {
+    "set_code": "me5",
+    "name": "Pitch Black",
+    "series": "Mega Evolution",
+    "printed_total": 84,
+    "is_active": true
+  },
+  {
+    "set_code": "me55",
+    "name": "30th Celebration",
+    "series": "Mega Evolution",
+    "printed_total": 128,
+    "is_active": true
+  },
+  {
+    "set_code": "me6",
+    "name": "Delta Reign",
+    "series": "Mega Evolution",
+    "printed_total": 103,
+    "is_active": true
+  },
+  {
+    "set_code": "pgo",
+    "name": "Pokémon GO",
+    "series": "Sword & Shield",
+    "printed_total": 78,
+    "is_active": true
+  },
+  {
+    "set_code": "rsv10pt5",
+    "name": "White Flare",
+    "series": "Scarlet & Violet",
+    "printed_total": 86,
+    "is_active": true
+  },
+  {
+    "set_code": "sv1",
+    "name": "Scarlet & Violet",
+    "series": "Scarlet & Violet",
+    "printed_total": 198,
+    "is_active": true
+  },
+  {
+    "set_code": "sv10",
+    "name": "Destined Rivals",
+    "series": "Scarlet & Violet",
+    "printed_total": 182,
+    "is_active": true
+  },
+  {
+    "set_code": "sv2",
+    "name": "Paldea Evolved",
+    "series": "Scarlet & Violet",
+    "printed_total": 193,
+    "is_active": true
+  },
+  {
+    "set_code": "sv3",
+    "name": "Obsidian Flames",
+    "series": "Scarlet & Violet",
+    "printed_total": 197,
+    "is_active": true
+  },
+  {
+    "set_code": "sv3pt5",
+    "name": "151",
+    "series": "Scarlet & Violet",
+    "printed_total": 165,
+    "is_active": true
+  },
+  {
+    "set_code": "sv4",
+    "name": "Paradox Rift",
+    "series": "Scarlet & Violet",
+    "printed_total": 182,
+    "is_active": true
+  },
+  {
+    "set_code": "sv4pt5",
+    "name": "Paldean Fates",
+    "series": "Scarlet & Violet",
+    "printed_total": 91,
+    "is_active": false
+  },
+  {
+    "set_code": "sv5",
+    "name": "Temporal Forces",
+    "series": "Scarlet & Violet",
+    "printed_total": 162,
+    "is_active": true
+  },
+  {
+    "set_code": "sv6",
+    "name": "Twilight Masquerade",
+    "series": "Scarlet & Violet",
+    "printed_total": 167,
+    "is_active": true
+  },
+  {
+    "set_code": "sv6pt5",
+    "name": "Shrouded Fable",
+    "series": "Scarlet & Violet",
+    "printed_total": 64,
+    "is_active": true
+  },
+  {
+    "set_code": "sv7",
+    "name": "Stellar Crown",
+    "series": "Scarlet & Violet",
+    "printed_total": 142,
+    "is_active": true
+  },
+  {
+    "set_code": "sv8",
+    "name": "Surging Sparks",
+    "series": "Scarlet & Violet",
+    "printed_total": 191,
+    "is_active": true
+  },
+  {
+    "set_code": "sv8pt5",
+    "name": "Prismatic Evolutions",
+    "series": "Scarlet & Violet",
+    "printed_total": 131,
+    "is_active": true
+  },
+  {
+    "set_code": "sv9",
+    "name": "Journey Together",
+    "series": "Scarlet & Violet",
+    "printed_total": 159,
+    "is_active": true
+  },
+  {
+    "set_code": "swsh12",
+    "name": "Silver Tempest",
+    "series": "Sword & Shield",
+    "printed_total": 195,
+    "is_active": true
+  },
+  {
+    "set_code": "swsh12pt5",
+    "name": "Crown Zenith",
+    "series": "Sword & Shield",
+    "printed_total": 159,
+    "is_active": true
+  },
+  {
+    "set_code": "swsh3",
+    "name": "Darkness Ablaze",
+    "series": "Sword & Shield",
+    "printed_total": 189,
+    "is_active": true
+  },
+  {
+    "set_code": "swsh6",
+    "name": "Chilling Reign",
+    "series": "Sword & Shield",
+    "printed_total": 198,
+    "is_active": true
+  },
+  {
+    "set_code": "swsh9",
+    "name": "Brilliant Stars",
+    "series": "Sword & Shield",
+    "printed_total": 172,
+    "is_active": true
+  },
+  {
+    "set_code": "zsv10pt5",
+    "name": "Black Bolt",
+    "series": "Scarlet & Violet",
+    "printed_total": 86,
+    "is_active": true
+  }
+]

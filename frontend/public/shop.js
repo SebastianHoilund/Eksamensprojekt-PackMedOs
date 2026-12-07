@@ -3,26 +3,24 @@
 const VAULT_API = "http://localhost:8000/api/v1";
 const SHOPIFY_MOCK = "http://localhost:8001";
 const TOKEN_KEY = "vault_jwt";
-const TRADES_STORAGE_KEY = "packmedos_pending_trades_v2";
 const CUSTOMER_STORAGE_KEY = "packmedos_active_customer_v1";
 
-const PRODUCTS = [
-  { title: "Pokémon 151 Booster Pack", set: "sv3pt5", price: "55 kr." },
-  { title: "Stellar Crown Booster Pack", set: "sv7", price: "45 kr." },
-  { title: "Surging Sparks Booster Pack", set: "sv8", price: "49 kr." },
-  { title: "Twilight Masquerade Booster Pack", set: "sv6", price: "45 kr." },
-  { title: "Paldean Fates Booster Pack", set: "sv4pt5", price: "59 kr." },
-  { title: "Mystery Booster Pack", set: "Blandet", price: "49 kr." },
-];
+const MYSTERY_PRODUCT = {
+  title: "Mystery Booster Pack",
+  set: "Blandet",
+  price: "49 kr.",
+};
 
 const el = (id) => document.getElementById(id);
 
 let adminToken = sessionStorage.getItem(TOKEN_KEY) || "";
 let currentPage = "shop";
 let customers = [];
+let shopProducts = [MYSTERY_PRODUCT];
 let activeCustomerId = null; // number or "NEW"
 let currentPortfolio = null;
 let currentPendingShipCards = [];
+let pendingTrades = [];
 const cart = new Map(); // title -> quantity
 const selectedVaultIds = new Set();
 let apiLogs = [];
@@ -54,20 +52,25 @@ function cardSnapshot(item) {
   };
 }
 
-// --- Pending trade proposals (persisted across user switches) ----------------
+// --- Pending trade proposals (persisted in PostgreSQL via /trade-proposals) --
 
-function loadPendingTrades() {
-  try {
-    const raw = localStorage.getItem(TRADES_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
+function proposalToView(p) {
+  return {
+    id: p.proposal_id,
+    fromUserId: p.from_user.user_id,
+    fromUserName: p.from_user.name,
+    toUserId: p.to_user.user_id,
+    toUserName: p.to_user.name,
+    wantedCard: cardSnapshot(p.wanted_card),
+    offeredCards: (p.offered_cards || []).map(cardSnapshot),
+  };
 }
 
-function savePendingTrades(list) {
-  localStorage.setItem(TRADES_STORAGE_KEY, JSON.stringify(list));
+async function fetchPendingTrades() {
+  const rows = await vaultFetch("/trade-proposals?status=PENDING");
+  pendingTrades = (Array.isArray(rows) ? rows : []).map(proposalToView);
   updateTradeBadge();
+  return pendingTrades;
 }
 
 function updateTradeBadge() {
@@ -76,7 +79,7 @@ function updateTradeBadge() {
     badge.hidden = true;
     return;
   }
-  const incoming = loadPendingTrades().filter((t) => t.toUserId === activeCustomerId);
+  const incoming = pendingTrades.filter((t) => t.toUserId === activeCustomerId);
   badge.textContent = String(incoming.length);
   badge.hidden = incoming.length === 0;
 }
@@ -177,9 +180,22 @@ function showConnected(connected) {
   el("nav-controls").hidden = !connected;
 }
 
+async function loadShopProducts() {
+  const sets = await vaultFetch("/catalog/sets?active_only=true");
+  const dynamicPacks = (Array.isArray(sets) ? sets : []).map((s) => {
+    const displayName = /^\d+$/.test(s.name) ? `Pokémon ${s.name}` : s.name;
+    return {
+      title: `${displayName} Booster Pack`,
+      set: s.set_code,
+      price: "49 kr.",
+    };
+  });
+  shopProducts = [...dynamicPacks, MYSTERY_PRODUCT];
+}
+
 async function bootstrap() {
   try {
-    await loadCustomers();
+    await Promise.all([loadCustomers(), loadShopProducts(), fetchPendingTrades()]);
     showConnected(true);
     renderShopProducts();
     renderCart();
@@ -343,7 +359,7 @@ async function loadActivePageData() {
 function renderShopProducts() {
   const grid = el("shop-products");
   grid.replaceChildren();
-  for (const p of PRODUCTS) {
+  for (const p of shopProducts) {
     const card = document.createElement("div");
     card.className = "product-card";
 
@@ -699,6 +715,7 @@ async function loadTradePage() {
     const [allInVault, myPortfolio] = await Promise.all([
       vaultFetch("/cards?card_status=IN_VAULT"),
       vaultFetch(`/users/${activeCustomerId}/cards`),
+      fetchPendingTrades(),
     ]);
     currentPortfolio = myPortfolio;
 
@@ -718,7 +735,7 @@ async function loadTradePage() {
 }
 
 function renderTradeRequests() {
-  const all = loadPendingTrades();
+  const all = pendingTrades;
   const incoming = all.filter((t) => t.toUserId === activeCustomerId);
   const outgoing = all.filter((t) => t.fromUserId === activeCustomerId);
 
@@ -922,42 +939,18 @@ el("trade-modal-submit").addEventListener("click", async () => {
 
   const myCards = (currentPortfolio?.in_vault || []).filter((c) => c.status === "IN_VAULT");
   const offeredCards = myCards.filter((c) => selectedOfferIds.has(c.unik_kort_id));
-  const me = getActiveCustomer();
   const target = pendingTradeTarget;
 
   try {
-    // Lock target card in LOCKED_IN_TRADE
-    await vaultFetch("/requests", {
+    await vaultFetch("/trade-proposals", {
       method: "POST",
       body: {
-        type: "TRADE",
-        user_id: target.owner.user_id,
-        unik_kort_ids: [target.unik_kort_id],
+        from_user_id: activeCustomerId,
+        to_user_id: target.owner.user_id,
+        wanted_card_id: target.unik_kort_id,
+        offered_card_ids: offeredCards.map((c) => c.unik_kort_id),
       },
     });
-    // Lock all offered cards in LOCKED_IN_TRADE (supports 1 or multiple cards)
-    if (offeredCards.length > 0) {
-      await vaultFetch("/requests", {
-        method: "POST",
-        body: {
-          type: "TRADE",
-          user_id: activeCustomerId,
-          unik_kort_ids: offeredCards.map((c) => c.unik_kort_id),
-        },
-      });
-    }
-
-    const list = loadPendingTrades();
-    list.push({
-      id: `tr-${Date.now()}`,
-      fromUserId: activeCustomerId,
-      fromUserName: me?.name || `#${activeCustomerId}`,
-      toUserId: target.owner.user_id,
-      toUserName: target.owner.name,
-      wantedCard: cardSnapshot(target),
-      offeredCards: offeredCards.map(cardSnapshot),
-    });
-    savePendingTrades(list);
     closeTradeModal();
     showOk(`Bytteanmodning sendt til ${target.owner.name}! Skift til ${target.owner.name} i toppen for at se og bekræfte handlen.`);
     await loadTradePage();
@@ -974,7 +967,7 @@ function closeReviewTradeModal() {
 }
 
 function openReviewTradeModal(reqId) {
-  const req = loadPendingTrades().find((t) => t.id === reqId);
+  const req = pendingTrades.find((t) => t.id === reqId);
   if (!req) return;
 
   const isRecipient = req.toUserId === activeCustomerId;
@@ -1068,51 +1061,28 @@ el("review-trade-modal").addEventListener("click", (e) => {
 });
 
 async function acceptTradeRequest(reqId) {
-  const list = loadPendingTrades();
-  const req = list.find((t) => t.id === reqId);
-  if (!req) return;
   clearToasts();
-
-  const transfers = [{ unik_kort_id: req.wantedCard.id, to_user_id: req.fromUserId }];
-  for (const c of req.offeredCards || []) {
-    transfers.push({ unik_kort_id: c.id, to_user_id: req.toUserId });
-  }
-
   try {
-    await vaultFetch("/trades", {
-      method: "POST",
-      body: { type: "TRADE", transfers },
-    });
-    savePendingTrades(list.filter((t) => t.id !== reqId));
+    await vaultFetch(`/trade-proposals/${reqId}/accept`, { method: "POST" });
     showOk("Bytte gennemført! Kortene har nu skiftet ejer.");
     await loadTradePage();
   } catch (err) {
     showErr(err.message);
+    await fetchPendingTrades().catch(() => {});
+    renderTradeRequests();
   }
 }
 
 async function cancelTradeRequest(reqId, okMsg) {
-  const list = loadPendingTrades();
-  const req = list.find((t) => t.id === reqId);
-  if (!req) return;
   clearToasts();
-
-  const ids = [req.wantedCard.id, ...(req.offeredCards || []).map((c) => c.id)];
-
   try {
-    await vaultFetch("/requests/cancel", {
-      method: "POST",
-      body: { unik_kort_ids: ids },
-    });
-    savePendingTrades(list.filter((t) => t.id !== reqId));
+    await vaultFetch(`/trade-proposals/${reqId}/cancel`, { method: "POST" });
     showOk(okMsg);
     await loadTradePage();
   } catch (err) {
-    if (err.status === 409 || err.status === 404) {
-      savePendingTrades(list.filter((t) => t.id !== reqId));
-      renderTradeRequests();
-    }
     showErr(err.message);
+    await fetchPendingTrades().catch(() => {});
+    renderTradeRequests();
   }
 }
 

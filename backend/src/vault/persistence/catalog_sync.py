@@ -26,23 +26,57 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     import psycopg
 
-SUPPORTED_SETS: tuple[str, ...] = ("sv3pt5", "sv7", "sv8", "sv6", "sv4pt5")
+# The 29 active PackMedOs booster-pack sets (https://www.packmedos.dk/booster-packs, T092).
+ACTIVE_PACKMEDOS_SETS: tuple[str, ...] = (
+    "sv3pt5",    # 151
+    "swsh12pt5", # Crown Zenith
+    "zsv10pt5",  # Black Bolt
+    "me2pt5",    # Ascended Heroes
+    "swsh9",     # Brilliant Stars
+    "rsv10pt5",  # White Flare
+    "sv8pt5",    # Prismatic Evolutions
+    "pgo",       # Pokémon GO
+    "swsh6",     # Chilling Reign
+    "swsh12",    # Silver Tempest
+    "me55",      # 30th Celebration
+    "me2",       # Phantasmal Flames
+    "sv2",       # Paldea Evolved
+    "swsh3",     # Darkness Ablaze
+    "sv10",      # Destined Rivals
+    "sv6",       # Twilight Masquerade
+    "sv8",       # Surging Sparks
+    "sv7",       # Stellar Crown
+    "sv6pt5",    # Shrouded Fable
+    "sv4",       # Paradox Rift
+    "sv3",       # Obsidian Flames
+    "me1",       # Mega Evolution
+    "me5",       # Pitch Black
+    "me6",       # Delta Reign
+    "sv1",       # Scarlet & Violet (Base)
+    "sv9",       # Journey Together
+    "me4",       # Chaos Rising
+    "me3",       # Perfect Order
+    "sv5",       # Temporal Forces
+)
 
-# Official printedTotal per set (used for zero-padding collector numbers to match
-# schema.sql and scanner_adapter.pipeline.parse_collector_number).
-SET_PAD_WIDTH: dict[str, int] = {
-    "sv3pt5": 3,
-    "sv7": 3,
-    "sv8": 3,
-    "sv6": 3,
-    "sv4pt5": 3,
-}
+# Already-seeded non-PackMedOs sets kept in PostgreSQL with is_active = FALSE (T092).
+INACTIVE_LEGACY_SETS: tuple[str, ...] = ("sv4pt5",)
+
+SUPPORTED_SETS: tuple[str, ...] = (*ACTIVE_PACKMEDOS_SETS, *INACTIVE_LEGACY_SETS)
+
+# Collector-number zero-padding width per set (matches schema.sql and scanner_adapter).
+SET_PAD_WIDTH: dict[str, int] = {code: 3 for code in SUPPORTED_SETS}
 
 DATA_PATH = Path(__file__).with_name("data") / "catalog_sets.json"
+SETS_DATA_PATH = Path(__file__).with_name("data") / "card_sets.json"
 
 _GITHUB_SET_URL = (
     "https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/"
     "master/cards/en/{set_code}.json"
+)
+_GITHUB_SETS_INDEX_URL = (
+    "https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/"
+    "master/sets/en.json"
 )
 
 _RARITY_TO_VARIANT: dict[str, str] = {
@@ -96,6 +130,97 @@ def _indicative_price(rarity: str | None) -> str:
     return f"{price:.2f}"
 
 
+def normalize_tcg_set(raw: dict[str, Any]) -> dict[str, Any]:
+    """Convert one ``PokemonTCG/pokemon-tcg-data`` ``sets/en.json`` object into ``card_sets`` shape."""
+    raw_total = raw.get("printedTotal")
+    if raw_total is None:
+        raw_total = raw.get("total")
+    printed_total = int(raw_total) if raw_total is not None else 0
+    return {
+        "set_code": str(raw["id"]).strip(),
+        "name": str(raw["name"]).strip(),
+        "series": str(raw.get("series") or "").strip(),
+        "printed_total": printed_total,
+    }
+
+
+def fetch_upstream_sets_index(url: str = _GITHUB_SETS_INDEX_URL) -> list[dict[str, Any]]:
+    """Download and normalise all set entries from ``PokemonTCG/pokemon-tcg-data`` ``sets/en.json``."""
+    req = urllib.request.Request(url, headers={"User-Agent": "PackMedOs-CatalogSync/1.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        raw_sets: list[dict[str, Any]] = json.loads(resp.read().decode("utf-8"))
+    return [normalize_tcg_set(s) for s in raw_sets if s.get("id") and s.get("name")]
+
+
+def fetch_card_sets_to_snapshot(
+    sets: tuple[str, ...] = SUPPORTED_SETS,
+    output_path: Path = SETS_DATA_PATH,
+    *,
+    active_sets: tuple[str, ...] = ACTIVE_PACKMEDOS_SETS,
+) -> list[dict[str, Any]]:
+    """Fetch ``sets/en.json``, filter to ``sets``, attach ``is_active``, and write ``output_path``."""
+    wanted = set(sets)
+    active = set(active_sets)
+    upstream = fetch_upstream_sets_index()
+    selected = sorted(
+        (
+            {**entry, "is_active": entry["set_code"] in active}
+            for entry in upstream
+            if entry["set_code"] in wanted
+        ),
+        key=lambda e: e["set_code"],
+    )
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(
+        json.dumps(selected, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return selected
+
+
+def load_bundled_sets(
+    conn: psycopg.Connection,
+    *,
+    sets_path: Path = SETS_DATA_PATH,
+    reset_active: bool = False,
+) -> int:
+    """Upsert set metadata from ``sets_path`` into ``card_sets``.
+
+    By default (``reset_active=False``), an existing row's ``is_active`` flag is
+    preserved so admin assortment toggles survive restarts.
+    """
+    if not sets_path.is_file():
+        return 0
+
+    entries: list[dict[str, Any]] = json.loads(sets_path.read_text(encoding="utf-8"))
+    if not entries:
+        return 0
+
+    inactive_defaults = set(INACTIVE_LEGACY_SETS)
+    rows = [
+        (
+            str(e["set_code"]).strip(),
+            str(e["name"]).strip(),
+            str(e.get("series") or "").strip(),
+            int(e.get("printed_total") or 0),
+            bool(e.get("is_active", str(e["set_code"]).strip() not in inactive_defaults)),
+        )
+        for e in entries
+    ]
+    active_update = ", is_active = EXCLUDED.is_active" if reset_active else ""
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO card_sets (set_code, name, series, printed_total, is_active) "
+            "VALUES (%s, %s, %s, %s, %s) "
+            "ON CONFLICT (set_code) DO UPDATE "
+            "SET name = EXCLUDED.name, "
+            "    series = EXCLUDED.series, "
+            f"    printed_total = EXCLUDED.printed_total{active_update}",
+            rows,
+        )
+    return len(rows)
+
+
 def normalize_tcg_card(raw: dict[str, Any], set_code: str) -> dict[str, Any]:
     """Convert one ``PokemonTCG/pokemon-tcg-data`` card object into our catalog shape."""
     card_number = normalize_card_number(str(raw["number"]), set_code)
@@ -114,6 +239,31 @@ def normalize_tcg_card(raw: dict[str, Any], set_code: str) -> dict[str, Any]:
     }
 
 
+def fetch_upstream_set_cards(
+    set_code: str,
+    *,
+    url_template: str = _GITHUB_SET_URL,
+) -> list[dict[str, Any]]:
+    """Download and normalise all cards for one set from ``PokemonTCG/pokemon-tcg-data``."""
+    url = url_template.format(set_code=set_code)
+    req = urllib.request.Request(url, headers={"User-Agent": "PackMedOs-CatalogSync/1.0"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        raw_cards: list[dict[str, Any]] = json.loads(resp.read().decode("utf-8"))
+
+    cards: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for raw in raw_cards:
+        if not raw.get("number") or not raw.get("name"):
+            continue
+        entry = normalize_tcg_card(raw, set_code)
+        uid = entry["univ_kort_id"]
+        if uid in seen_ids:
+            continue
+        seen_ids.add(uid)
+        cards.append(entry)
+    return cards
+
+
 def fetch_sets_to_snapshot(
     sets: tuple[str, ...] = SUPPORTED_SETS,
     output_path: Path = DATA_PATH,
@@ -124,14 +274,9 @@ def fetch_sets_to_snapshot(
     seen_ids: set[str] = set()
 
     for set_code in sets:
-        url = _GITHUB_SET_URL.format(set_code=set_code)
-        req = urllib.request.Request(url, headers={"User-Agent": "PackMedOs-CatalogSync/1.0"})
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            raw_cards = json.loads(resp.read().decode("utf-8"))
-
+        set_cards = fetch_upstream_set_cards(set_code)
         set_count = 0
-        for raw in raw_cards:
-            entry = normalize_tcg_card(raw, set_code)
+        for entry in set_cards:
             uid = entry["univ_kort_id"]
             if uid in seen_ids:
                 continue
@@ -205,9 +350,13 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.fetch:
+        fetched_sets = fetch_card_sets_to_snapshot()
         counts = fetch_sets_to_snapshot()
         total = sum(counts.values())
-        print(f"Fetched {total} cards into {DATA_PATH}: {counts}")
+        print(
+            f"Fetched {len(fetched_sets)} sets into {SETS_DATA_PATH} and "
+            f"{total} cards into {DATA_PATH}: {counts}"
+        )
         return
 
     from vault.config import load_config
@@ -217,10 +366,14 @@ def main() -> None:
     pool = init_database(cfg)
     try:
         with transaction(pool) as conn:
+            sets_loaded = load_bundled_sets(conn)
             loaded = load_bundled_catalog(conn)
     finally:
         pool.close()
-    print(f"Loaded {loaded} catalog cards from {DATA_PATH.name}.")
+    print(
+        f"Loaded {sets_loaded} sets from {SETS_DATA_PATH.name} and "
+        f"{loaded} catalog cards from {DATA_PATH.name}."
+    )
 
 
 if __name__ == "__main__":

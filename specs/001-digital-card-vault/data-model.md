@@ -93,6 +93,17 @@ Den fysiske ziplock-pose. Indeholder bevidst **intet** `placering`- eller `box_i
 | `status` | `VARCHAR(16) NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'EMPTY'))` | `ACTIVE` så længe mindst ét kort ikke er `SHIPPED`; skifter automatisk til `EMPTY` når sidste kort forlader posen (`FR-015`) |
 | `created_at` | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | Oprettelsestidspunkt |
 
+### `card_sets` *(tilføjet Phase 13 / T088)*
+Persisterede Pokémon TCG-udvidelser synkroniseret fra `PokemonTCG/pokemon-tcg-data` (`sets/en.json`). Driver både `GET /api/v1/catalog/sets` og ordre-sæt-udledning ved import (`OrderSyncService`).
+
+| Kolonne | Type & Constraints | Beskrivelse & Valideringsregel |
+|---|---|---|
+| `set_code` | `VARCHAR(32) PRIMARY KEY` | Officiel sætkode fra `sets/en.json` (`id`, fx `sv3pt5`, `sv7`, `sv8`, `sv6`, `sv4pt5`) |
+| `name` | `VARCHAR(160) NOT NULL` | Udvidelsens officielle navn (fx `151`, `Stellar Crown`) |
+| `series` | `VARCHAR(120) NOT NULL` | Serie (fx `Scarlet & Violet`) |
+| `printed_total` | `INTEGER NOT NULL CHECK (printed_total >= 0)` | Officielt trykt kortantal i sættet (`printedTotal`, fx `165`) |
+| `is_active` | `BOOLEAN NOT NULL DEFAULT TRUE` | Styrer om sættet indgår i det aktive PackMedOs-sortiment (`shop.html` og Streamer sætlås); deaktivering sletter aldrig kort i `card_catalog` (`T092`) |
+
 ### `card_catalog`
 Normaliserede kortstamdata og kortlevet markedspris-cache (30 min. TTL). Understøtter hurtigt sæt-filtreret OCR-opslag på `(set_code, card_number)` (`FR-007b`).
 
@@ -155,6 +166,21 @@ Styrer forsendelser (både til kunder og af donerede kort) og kobling til plukke
 | `shipment_items` | `shipment_id` | `BIGINT NOT NULL REFERENCES shipments(shipment_id)` | Del af sammensat PK |
 | `shipment_items` | `unik_kort_id` | `UUID NOT NULL UNIQUE REFERENCES card_items(unik_kort_id)` | Del af sammensat PK + `UNIQUE` (`0..1`-regel for aktive/afsendte forsendelser; fjernes kun atomisk hvis en ikke-afsendt forsendelse annulleres i `FR-014`) |
 | `shipment_items` | `picked_at` | `TIMESTAMPTZ NULL` | Plukketidspunkt |
+
+### `trade_proposals` & `trade_proposal_offers` *(tilføjet Phase 13 / T091)*
+Persisterer afventende og afsluttede kundeforslag til digitalt bytte i PostgreSQL (erstatter browser-`localStorage`). Oprettelse låser samtlige involverede kort i `LOCKED_IN_TRADE` atomisk; accept overdrager ejerskab med `TRADE`-poster i `ownership_logs`; annullering frigiver kortene tilbage til `IN_VAULT`.
+
+| Tabel | Kolonne | Type & Constraints | Beskrivelse |
+|---|---|---|---|
+| `trade_proposals` | `proposal_id` | `BIGSERIAL PRIMARY KEY` | Bytteforslags-ID |
+| `trade_proposals` | `from_user_id` | `BIGINT NOT NULL REFERENCES users(user_id)` | Afsender (`CUSTOMER`) |
+| `trade_proposals` | `to_user_id` | `BIGINT NOT NULL REFERENCES users(user_id)` | Modtager (`CUSTOMER`, `from_user_id <> to_user_id`) |
+| `trade_proposals` | `wanted_card_id` | `UUID NOT NULL REFERENCES card_items(unik_kort_id)` | Ønsket kort tilhørende `to_user_id` |
+| `trade_proposals` | `status` | `VARCHAR(16) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'ACCEPTED', 'CANCELLED'))` | Livscyklusstatus |
+| `trade_proposals` | `created_at` | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | Oprettelsestidspunkt |
+| `trade_proposals` | `resolved_at` | `TIMESTAMPTZ NULL` | Tidspunkt for accept eller annullering |
+| `trade_proposal_offers` | `proposal_id` | `BIGINT NOT NULL REFERENCES trade_proposals(proposal_id) ON DELETE CASCADE` | Del af sammensat PK |
+| `trade_proposal_offers` | `unik_kort_id` | `UUID NOT NULL REFERENCES card_items(unik_kort_id)` | Tilbudt modkort tilhørende `from_user_id` (0..*) |
 
 ### `system_settings`
 Singleton-række (`config_id = 1`) som persisterer konfiguration og live stream-tilstand på tværs af genstarter (`Clarifications` Q3 & Q4, `FR-006`, `FR-013`).

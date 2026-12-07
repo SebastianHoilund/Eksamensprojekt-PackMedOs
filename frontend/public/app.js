@@ -3,17 +3,6 @@
 const API_BASE = "http://localhost:8000/api/v1";
 const STREAM_POLL_MS = 3000;
 
-const KNOWN_SETS = [
-  { code: "sv3pt5", label: "sv3pt5 · Pokémon 151" },
-  { code: "sv7", label: "sv7 · Stellar Crown" },
-  { code: "sv8", label: "sv8 · Surging Sparks" },
-  { code: "sv8pt5", label: "sv8pt5 · Prismatic Evolutions" },
-  { code: "sv6", label: "sv6 · Twilight Masquerade" },
-  { code: "sv6pt5", label: "sv6pt5 · Shrouded Fable" },
-  { code: "sv5", label: "sv5 · Temporal Forces" },
-  { code: "sv4pt5", label: "sv4pt5 · Paldean Fates" },
-];
-
 // --- Session (JWT lives in sessionStorage only, never localStorage/cookies) ---
 
 const SESSION_KEY = "session";
@@ -86,6 +75,7 @@ async function api(path, options = {}) {
 let currentView = "stream";
 let streamState = { active_bag_id: null, active_set_code: "ALL", active_bag: null };
 let activeBags = [];
+let catalogSets = [];
 let discoveredSetCodes = new Set();
 let catalogSuggestions = new Map();
 let editingCardId = null;
@@ -98,7 +88,11 @@ const ENERGY_SET = "ENERGY";
 let ordersCache = [];
 let allBags = [];
 let selectedOrderId = null;
-let catalogAll = null;
+let catalogBySet = new Map();
+let energyCards = null;
+let gridSearchCards = [];
+let gridSearchDebounce = null;
+let gridLoading = false;
 let streamAutoTabDone = false;
 
 // --- Helpers -------------------------------------------------------------------
@@ -287,6 +281,7 @@ function showView(name) {
   if (name === "lager") {
     loadUsersCache().then(() => loadShipments());
     loadBrowse();
+    loadCatalogSets();
     loadSettings().then(() => loadVaultOverview());
   }
 }
@@ -314,7 +309,8 @@ function describeOrderError(e) {
 function setLabel(code) {
   if (!code) return "Mystery / alle sæt";
   if (code === "ALL") return "Alle sæt";
-  return KNOWN_SETS.find((entry) => entry.code === code)?.label ?? code;
+  const match = catalogSets.find((entry) => entry.set_code === code);
+  return match ? `${match.set_code} · ${match.name}` : code;
 }
 
 /** Pack lines of an order; orders imported before Phase 13 get one line from the order itself. */
@@ -792,16 +788,18 @@ function renderActiveBagSelectors() {
 function renderSetOptions() {
   const select = el("stream-set-select");
   const currentSet = streamState.active_set_code || "ALL";
-  const labelMap = new Map(KNOWN_SETS.map((s) => [s.code, s.label]));
+  const labelMap = new Map(catalogSets.map((s) => [s.set_code, `${s.set_code} · ${s.name}`]));
   const orderedCodes = [];
   const seen = new Set(["ALL"]);
 
-  for (const entry of KNOWN_SETS) {
-    seen.add(entry.code);
-    orderedCodes.push(entry.code);
+  for (const entry of catalogSets) {
+    if (entry.is_active !== false && !seen.has(entry.set_code)) {
+      seen.add(entry.set_code);
+      orderedCodes.push(entry.set_code);
+    }
   }
 
-  const extraCodes = new Set(discoveredSetCodes);
+  const extraCodes = new Set();
   if (currentSet && currentSet !== "ALL") extraCodes.add(currentSet);
   if (streamState.active_bag?.order_set_code) extraCodes.add(streamState.active_bag.order_set_code);
   if (streamState.active_bag?.set_code && streamState.active_bag.set_code !== "ALL") {
@@ -1300,27 +1298,41 @@ async function loadStreamState({ silent = false, refreshCatalog = false } = {}) 
     }
     renderStreamState();
     if (refreshCatalog || prevSet !== streamState.active_set_code) {
-      await loadCatalogCards({ silent: true });
+      await Promise.all([loadGridCards(refreshCatalog), loadCatalogCards({ silent: true })]);
     }
   } catch (e) {
     if (!silent && e.status !== 401) setStreamError(describeStreamError(e));
   }
 }
 
+async function loadCatalogSets() {
+  try {
+    const sets = await api("/catalog/sets");
+    catalogSets = Array.isArray(sets) ? sets : [];
+  } catch (e) {
+    if (e.status !== 401) setStreamError(describeStreamError(e));
+  }
+  renderSetOptions();
+  renderOrders();
+  renderAssortmentSummary();
+  if (!el("assortment-modal").hidden) renderAssortmentTable();
+  return catalogSets;
+}
+
 async function loadStreamPanel() {
-  await Promise.all([loadActiveBags(), loadStreamState()]);
+  await Promise.all([loadCatalogSets(), loadActiveBags(), loadStreamState()]);
   // A bag that is already live (e.g. after a reload) opens the Live Stream view once.
   if (!streamAutoTabDone) {
     streamAutoTabDone = true;
     if (streamState.active_bag_id !== null && streamMode() !== "live") setStreamTab("live");
   }
-  // One-time unfiltered fetch: card grid, Energy bar, datalist & known set codes
+  // Load Energy cards once and fetch cards strictly for the active set / search (T092).
   if (!catalogBootstrapped) {
     catalogBootstrapped = true;
-    await ensureCatalogAll(true);
+    await ensureEnergyCards(true);
     renderSetOptions();
   }
-  await loadCatalogCards({ silent: true });
+  await Promise.all([loadGridCards(false), loadCatalogCards({ silent: true })]);
 }
 
 async function activateStreamBag(inventarId) {
@@ -1338,7 +1350,7 @@ async function activateStreamBag(inventarId) {
     setStreamStatus(
       `Pose #${streamState.active_bag_id} aktiveret · Sætlås: ${streamState.active_set_code}.`,
     );
-    await loadCatalogCards({ silent: true });
+    await Promise.all([loadGridCards(false), loadCatalogCards({ silent: true })]);
   } catch (e) {
     if (e.status !== 401) setStreamError(describeStreamError(e));
   } finally {
@@ -1396,7 +1408,7 @@ async function updateActiveSet(setCode) {
         ? "Sætlås sat til All Sets / Auto (ALL)."
         : `Aktiv sætlås sat til ${streamState.active_set_code}.`,
     );
-    await loadCatalogCards({ silent: true });
+    await Promise.all([loadGridCards(false), loadCatalogCards({ silent: true })]);
   } catch (e) {
     if (e.status !== 401) {
       setStreamError(describeStreamError(e));
@@ -1487,8 +1499,12 @@ async function loadCatalogCards({ silent = false } = {}) {
   if (activeSet !== "ALL") params.set("set_code", activeSet);
 
   const query = params.toString();
+  if (!query) {
+    renderCatalogResults([]);
+    return;
+  }
   try {
-    const items = await api(query ? `/catalog/cards?${query}` : "/catalog/cards");
+    const items = await api(`/catalog/cards?${query}`);
     renderCatalogResults(items);
   } catch (e) {
     if (!silent && e.status !== 401) setStreamError(describeStreamError(e));
@@ -1531,8 +1547,9 @@ async function registerCard({ target, payload }, triggerButton) {
     await loadStreamState({ silent: true });
     if (payload.manual_card) {
       recordCatalogSuggestions([registered.card]);
+      catalogBySet.delete(registered.card.set_code);
       renderSetOptions();
-      await Promise.all([loadCatalogCards({ silent: true }), ensureCatalogAll(true)]);
+      await Promise.all([loadCatalogCards({ silent: true }), loadGridCards(true)]);
     }
     return registered;
   } catch (e) {
@@ -1555,9 +1572,10 @@ el("stream-refresh-button").addEventListener("click", async () => {
   setStreamError("");
   try {
     await Promise.all([
+      loadCatalogSets(),
       loadOrders(),
       loadStreamState({ refreshCatalog: true }),
-      ensureCatalogAll(true),
+      ensureEnergyCards(true),
     ]);
   } finally {
     btn.disabled = false;
@@ -1870,20 +1888,67 @@ el("start-stream-button").addEventListener("click", () => {
   setStreamTab("live");
 });
 
-// --- Visual card grid + Energy bar (US3 / T084, D2) ---------------------------
+// --- Visual card grid + Energy bar (US3 / T084, D2, per-set queries T092) ----
 
-async function ensureCatalogAll(force = false) {
-  if (catalogAll !== null && !force) return catalogAll;
+async function ensureEnergyCards(force = false) {
+  if (energyCards !== null && !force) return energyCards;
   try {
-    catalogAll = await api("/catalog/cards");
-    recordCatalogSuggestions(catalogAll);
+    const items = await api(`/catalog/cards?set_code=${encodeURIComponent(ENERGY_SET)}`);
+    energyCards = Array.isArray(items) ? items : [];
+    recordCatalogSuggestions(energyCards);
   } catch (e) {
     if (e.status !== 401) setStreamError(describeStreamError(e));
-    catalogAll = catalogAll ?? [];
+    energyCards = energyCards ?? [];
   }
-  renderCardGrid();
   renderEnergyBar();
-  return catalogAll;
+  return energyCards;
+}
+
+async function ensureSetCards(setCode, force = false) {
+  if (!setCode || setCode === "ALL") return [];
+  if (catalogBySet.has(setCode) && !force) return catalogBySet.get(setCode);
+  gridLoading = true;
+  renderCardGrid();
+  try {
+    const items = await api(`/catalog/cards?set_code=${encodeURIComponent(setCode)}`);
+    const list = Array.isArray(items) ? items : [];
+    catalogBySet.set(setCode, list);
+    recordCatalogSuggestions(list);
+    return list;
+  } catch (e) {
+    if (e.status !== 401) setStreamError(describeStreamError(e));
+    return catalogBySet.get(setCode) ?? [];
+  } finally {
+    gridLoading = false;
+    renderCardGrid();
+  }
+}
+
+async function loadGridCards(force = false) {
+  const activeSet = streamState.active_set_code || "ALL";
+  if (activeSet !== "ALL") {
+    await ensureSetCards(activeSet, force);
+    return;
+  }
+  const term = el("grid-filter").value.trim();
+  if (!term) {
+    gridSearchCards = [];
+    renderCardGrid();
+    return;
+  }
+  gridLoading = true;
+  renderCardGrid();
+  try {
+    const items = await api(`/catalog/cards?q=${encodeURIComponent(term)}`);
+    gridSearchCards = Array.isArray(items) ? items : [];
+    recordCatalogSuggestions(gridSearchCards);
+  } catch (e) {
+    if (e.status !== 401) setStreamError(describeStreamError(e));
+    gridSearchCards = [];
+  } finally {
+    gridLoading = false;
+    renderCardGrid();
+  }
 }
 
 function countByUniv(cards) {
@@ -1958,9 +2023,9 @@ function renderCardGrid() {
   const term = el("grid-filter").value.trim().toLowerCase();
   const counts = countByUniv(streamState.active_bag?.cards ?? []);
 
-  let cards = (catalogAll ?? []).filter((card) => card.set_code !== ENERGY_SET);
-  if (activeSet !== "ALL") cards = cards.filter((card) => card.set_code === activeSet);
-  if (term) {
+  const source = activeSet === "ALL" ? gridSearchCards : (catalogBySet.get(activeSet) ?? []);
+  let cards = source.filter((card) => card.set_code !== ENERGY_SET);
+  if (activeSet !== "ALL" && term) {
     cards = cards.filter((card) =>
       `${card.name} ${card.card_number} ${card.univ_kort_id}`.toLowerCase().includes(term),
     );
@@ -1974,12 +2039,14 @@ function renderCardGrid() {
   grid.replaceChildren(...cards.map((card) => buildGridTile(card, counts.get(card.univ_kort_id) ?? 0, hasBag)));
 
   let message = "";
-  if (catalogAll === null) message = "Indlæser katalog…";
+  if (gridLoading) message = "Indlæser kort…";
   else if (!hasBag) message = "Åbn en pakke i trin 1 for at registrere kort.";
-  else if (cards.length === 0) {
+  else if (activeSet === "ALL" && !term) {
+    message = "Vælg et aktivt sæt eller skriv i søgefeltet for at hente kort.";
+  } else if (cards.length === 0) {
     message =
       activeSet === "ALL"
-        ? "Ingen kort matcher filteret."
+        ? "Ingen kort matcher søgningen."
         : `Ingen kort i sæt ${activeSet} matcher. Brug “Avanceret” → manuel fallback til ukendte kort.`;
   }
   empty.textContent = message;
@@ -1990,8 +2057,8 @@ function renderEnergyBar() {
   const bar = el("energy-bar");
   const hasBag = streamState.active_bag_id !== null;
   const counts = countByUniv(streamState.active_bag?.cards ?? []);
-  const energy = (catalogAll ?? [])
-    .filter((card) => card.set_code === ENERGY_SET)
+  const energy = (energyCards ?? [])
+    .slice()
     .sort((a, b) => a.card_number.localeCompare(b.card_number, undefined, { numeric: true }));
   bar.replaceChildren(
     ...energy.map((card) =>
@@ -2000,7 +2067,14 @@ function renderEnergyBar() {
   );
 }
 
-el("grid-filter").addEventListener("input", () => renderCardGrid());
+el("grid-filter").addEventListener("input", () => {
+  if ((streamState.active_set_code || "ALL") === "ALL") {
+    clearTimeout(gridSearchDebounce);
+    gridSearchDebounce = setTimeout(() => loadGridCards(false), 250);
+  } else {
+    renderCardGrid();
+  }
+});
 
 // --- Local MJPEG camera preview from scanner_adapter (US3 / D3) -----------------
 
@@ -2134,8 +2208,13 @@ function logout(notice) {
   streamState = { active_bag_id: null, active_set_code: "ALL", active_bag: null };
   activeBags = [];
   allBags = [];
+  catalogSets = [];
+  discoveredSetCodes = new Set();
   ordersCache = [];
-  catalogAll = null;
+  catalogBySet = new Map();
+  energyCards = null;
+  gridSearchCards = [];
+  gridLoading = false;
   selectedOrderId = null;
   usersById = new Map();
   resetRequestForm();
@@ -3446,6 +3525,388 @@ el("req-select-none").addEventListener("click", () => {
 });
 el("req-submit").addEventListener("click", submitCustomerRequest);
 setRequestType("SHIPMENT");
+
+
+// --- Kort-sortiment (US3 / US5 / T092) ----------------------------------------
+
+function setAssortmentBanner(message) {
+  const box = el("assortment-banner");
+  if (!box) return;
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+function setAssortmentStatus(message) {
+  const box = el("assortment-status");
+  if (!box) return;
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+function renderAssortmentSummary() {
+  const summary = el("assortment-summary");
+  if (!summary) return;
+  if (!catalogSets.length) {
+    summary.textContent = "Ingen sæt indlæst endnu.";
+    return;
+  }
+  const activeCount = catalogSets.filter((s) => s.is_active !== false).length;
+  summary.textContent =
+    `${activeCount} af ${catalogSets.length} sæt aktive i Streamer-sætlås og webshop.`;
+}
+
+function renderAssortmentTable() {
+  const tbody = el("assortment-body");
+  const empty = el("assortment-empty");
+  const countEl = el("assortment-modal-count");
+  if (!tbody) return;
+
+  const term = (el("assortment-filter")?.value || "").trim().toLowerCase();
+  const activeTotal = catalogSets.filter((s) => s.is_active !== false).length;
+  const filtered = catalogSets
+    .filter((s) => {
+      if (!term) return true;
+      return `${s.name} ${s.set_code} ${s.series}`.toLowerCase().includes(term);
+    })
+    .sort((a, b) => Number(b.is_active) - Number(a.is_active) || a.name.localeCompare(b.name));
+
+  countEl.textContent = `${activeTotal} af ${catalogSets.length} sæt aktive · viser ${filtered.length}`;
+  empty.hidden = filtered.length > 0;
+  tbody.replaceChildren(
+    ...filtered.map((entry) => {
+      const tr = document.createElement("tr");
+      if (!entry.is_active) tr.classList.add("is-inactive");
+
+      const statusCell = document.createElement("td");
+      const pill = document.createElement("span");
+      pill.className = entry.is_active ? "pill pill-live" : "pill pill-inactive";
+      pill.textContent = entry.is_active ? "Aktiv" : "Inaktiv";
+      statusCell.append(pill);
+
+      const actionCell = document.createElement("td");
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = entry.is_active ? "secondary compact-btn" : "compact-btn";
+      toggleBtn.textContent = entry.is_active ? "Deaktivér" : "Aktivér";
+      toggleBtn.addEventListener("click", () => toggleSetActive(entry, toggleBtn));
+      actionCell.append(toggleBtn);
+
+      tr.append(
+        textCell(entry.name),
+        textCell(entry.set_code, "mono"),
+        textCell(entry.series),
+        textCell(String(entry.printed_total), "mono"),
+        statusCell,
+        actionCell,
+      );
+      return tr;
+    }),
+  );
+}
+
+async function toggleSetActive(entry, button) {
+  button.disabled = true;
+  setAssortmentBanner("");
+  setAssortmentStatus("");
+  const nextState = !entry.is_active;
+  try {
+    const updated = await api(`/catalog/sets/${encodeURIComponent(entry.set_code)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_active: nextState }),
+    });
+    const idx = catalogSets.findIndex((s) => s.set_code === updated.set_code);
+    if (idx >= 0) catalogSets[idx] = updated;
+    renderSetOptions();
+    renderAssortmentSummary();
+    renderAssortmentTable();
+    setAssortmentStatus(
+      updated.is_active
+        ? `${updated.name} (${updated.set_code}) er nu aktivt i sortimentet.`
+        : `${updated.name} (${updated.set_code}) er nu deaktiveret (eksisterende kort bevares i PostgreSQL).`,
+    );
+  } catch (e) {
+    if (e.status !== 401) setAssortmentBanner(e.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+el("assortment-open-btn")?.addEventListener("click", async () => {
+  setAssortmentBanner("");
+  setAssortmentStatus("");
+  openModal("assortment-modal", el("assortment-filter"));
+  await loadCatalogSets();
+  renderAssortmentTable();
+});
+el("assortment-close")?.addEventListener("click", () => closeModal("assortment-modal"));
+el("assortment-modal")?.addEventListener("click", (event) => {
+  if (event.target === el("assortment-modal")) closeModal("assortment-modal");
+});
+el("assortment-filter")?.addEventListener("input", () => renderAssortmentTable());
+
+
+// --- Søg efter nye sæt (US3 / US5 / T093) --------------------------------------
+
+let upstreamSets = [];
+let upstreamSearched = false;
+let upstreamBusy = false;
+// Per-row import state: set_code -> { state: "prompt"|"active"|"inactive", cardsImported: number }
+const upstreamRowState = new Map();
+
+function setUpstreamBanner(message) {
+  const box = el("upstream-banner");
+  if (!box) return;
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+function setUpstreamStatus(message) {
+  const box = el("upstream-status");
+  if (!box) return;
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+function getFilteredUpstreamSets() {
+  const term = (el("upstream-filter")?.value || "").trim().toLowerCase();
+  return upstreamSets
+    .filter((s) => {
+      if (!term) return true;
+      return `${s.name} ${s.set_code} ${s.series}`.toLowerCase().includes(term);
+    })
+    .sort((a, b) => a.series.localeCompare(b.series) || a.name.localeCompare(b.name));
+}
+
+function renderUpstreamTable() {
+  const table = el("upstream-table");
+  const tbody = el("upstream-body");
+  const empty = el("upstream-empty");
+  const countEl = el("upstream-count");
+  const allBtn = el("upstream-import-all-btn");
+  if (!tbody || !table) return;
+
+  if (!upstreamSearched) {
+    table.hidden = true;
+    empty.hidden = false;
+    empty.textContent = "Klik på “Søg efter nye sæt” for at hente tilgængelige udvidelser.";
+    countEl.textContent = "";
+    allBtn.hidden = true;
+    return;
+  }
+
+  const filtered = getFilteredUpstreamSets();
+  const pendingInFilter = filtered.filter((s) => !upstreamRowState.has(s.set_code));
+  const pendingTotal = upstreamSets.filter((s) => !upstreamRowState.has(s.set_code)).length;
+
+  countEl.textContent =
+    `${upstreamSets.length} nye sæt fundet · ${pendingTotal} mangler import · viser ${filtered.length}`;
+
+  allBtn.hidden = pendingInFilter.length === 0;
+  allBtn.disabled = upstreamBusy || pendingInFilter.length === 0;
+  allBtn.textContent = `Tilføj alle (${pendingInFilter.length})`;
+
+  if (filtered.length === 0) {
+    table.hidden = true;
+    empty.hidden = false;
+    empty.textContent = upstreamSets.length === 0
+      ? "Alle sæt fra PokemonTCG/pokemon-tcg-data er allerede importeret i PostgreSQL."
+      : "Ingen nye sæt matcher filteret.";
+    return;
+  }
+
+  table.hidden = false;
+  empty.hidden = true;
+
+  tbody.replaceChildren(
+    ...filtered.map((entry) => {
+      const tr = document.createElement("tr");
+      const rowState = upstreamRowState.get(entry.set_code);
+      const actionCell = document.createElement("td");
+
+      if (!rowState) {
+        const addBtn = document.createElement("button");
+        addBtn.type = "button";
+        addBtn.className = "compact-btn";
+        addBtn.textContent = "Tilføj";
+        addBtn.disabled = upstreamBusy;
+        addBtn.addEventListener("click", () => importUpstreamSets([entry.set_code], addBtn));
+        actionCell.append(addBtn);
+      } else if (rowState.state === "prompt") {
+        const wrap = document.createElement("div");
+        wrap.className = "upstream-prompt";
+
+        const label = document.createElement("span");
+        label.className = "upstream-prompt-text";
+        label.textContent = `Tilføjet (${rowState.cardsImported} kort) — Aktivér i sortiment?`;
+
+        const activateBtn = document.createElement("button");
+        activateBtn.type = "button";
+        activateBtn.className = "compact-btn";
+        activateBtn.textContent = "Aktivér";
+        activateBtn.disabled = upstreamBusy;
+        activateBtn.addEventListener("click", () => activateImportedSet(entry, activateBtn));
+
+        const keepBtn = document.createElement("button");
+        keepBtn.type = "button";
+        keepBtn.className = "secondary compact-btn";
+        keepBtn.textContent = "Behold inaktiv";
+        keepBtn.disabled = upstreamBusy;
+        keepBtn.addEventListener("click", () => {
+          upstreamRowState.set(entry.set_code, {
+            state: "inactive",
+            cardsImported: rowState.cardsImported,
+          });
+          renderUpstreamTable();
+        });
+
+        wrap.append(label, activateBtn, keepBtn);
+        actionCell.append(wrap);
+      } else if (rowState.state === "active") {
+        actionCell.append(pill(`Aktiv i sortiment (${rowState.cardsImported} kort)`, "pill-live"));
+      } else {
+        actionCell.append(pill(`Tilføjet · inaktiv (${rowState.cardsImported} kort)`, "pill-inactive"));
+      }
+
+      tr.append(
+        textCell(entry.name),
+        textCell(entry.set_code, "mono"),
+        textCell(entry.series),
+        textCell(String(entry.printed_total), "mono"),
+        actionCell,
+      );
+      return tr;
+    }),
+  );
+}
+
+async function searchUpstreamSets() {
+  const searchBtn = el("upstream-search-btn");
+  upstreamBusy = true;
+  if (searchBtn) {
+    searchBtn.disabled = true;
+    searchBtn.textContent = "Søger…";
+  }
+  setUpstreamBanner("");
+  setUpstreamStatus("");
+  renderUpstreamTable();
+  try {
+    const sets = await api("/catalog/sets/upstream");
+    upstreamSets = Array.isArray(sets) ? sets : [];
+    upstreamRowState.clear();
+    upstreamSearched = true;
+    setUpstreamStatus(
+      upstreamSets.length > 0
+        ? `Fandt ${upstreamSets.length} nye sæt fra PokemonTCG/pokemon-tcg-data.`
+        : "Ingen nye sæt fundet — alle upstream-sæt er allerede i databasen.",
+    );
+  } catch (e) {
+    if (e.status !== 401) setUpstreamBanner(e.message);
+  } finally {
+    upstreamBusy = false;
+    if (searchBtn) {
+      searchBtn.disabled = false;
+      searchBtn.textContent = "Søg efter nye sæt";
+    }
+    renderUpstreamTable();
+  }
+}
+
+async function importUpstreamSets(setCodes, triggerBtn) {
+  if (!setCodes.length) return;
+  if (setCodes.length > 5) {
+    const confirmed = await confirmDialog({
+      title: `Tilføj ${setCodes.length} sæt?`,
+      text: `Dette henter kortdata for ${setCodes.length} udvidelser fra PokemonTCG/pokemon-tcg-data og gemmer dem i PostgreSQL (inaktive som standard). Det kan tage et øjeblik.`,
+      okLabel: `Tilføj ${setCodes.length} sæt`,
+    });
+    if (!confirmed) return;
+  }
+
+  upstreamBusy = true;
+  const origLabel = triggerBtn ? triggerBtn.textContent : "";
+  if (triggerBtn) {
+    triggerBtn.disabled = true;
+    triggerBtn.textContent = "Henter…";
+  }
+  setUpstreamBanner("");
+  setUpstreamStatus("");
+  renderUpstreamTable();
+
+  try {
+    const result = await api("/catalog/sets/import", {
+      method: "POST",
+      body: JSON.stringify({ set_codes: setCodes, is_active: false }),
+    });
+    const imported = Array.isArray(result.imported) ? result.imported : [];
+    for (const item of imported) {
+      upstreamRowState.set(item.set_code, {
+        state: item.is_active ? "active" : "prompt",
+        cardsImported: item.cards_imported ?? 0,
+      });
+    }
+    await loadCatalogSets();
+    renderAssortmentTable();
+    setUpstreamStatus(
+      `Importerede ${result.total_sets ?? imported.length} sæt (${result.total_cards ?? 0} kort). Vælg pr. sæt om det skal aktiveres i sortimentet.`,
+    );
+  } catch (e) {
+    if (e.status !== 401) setUpstreamBanner(e.message);
+  } finally {
+    upstreamBusy = false;
+    if (triggerBtn && document.contains(triggerBtn)) {
+      triggerBtn.disabled = false;
+      triggerBtn.textContent = origLabel;
+    }
+    renderUpstreamTable();
+  }
+}
+
+async function activateImportedSet(entry, button) {
+  button.disabled = true;
+  setUpstreamBanner("");
+  setUpstreamStatus("");
+  try {
+    const updated = await api(`/catalog/sets/${encodeURIComponent(entry.set_code)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_active: true }),
+    });
+    const prev = upstreamRowState.get(entry.set_code);
+    upstreamRowState.set(entry.set_code, {
+      state: "active",
+      cardsImported: prev ? prev.cardsImported : 0,
+    });
+    const idx = catalogSets.findIndex((s) => s.set_code === updated.set_code);
+    if (idx >= 0) catalogSets[idx] = updated;
+    else catalogSets.push(updated);
+    renderSetOptions();
+    renderAssortmentSummary();
+    renderAssortmentTable();
+    setUpstreamStatus(`${updated.name} (${updated.set_code}) er nu aktivt i sortimentet.`);
+  } catch (e) {
+    if (e.status !== 401) setUpstreamBanner(e.message);
+  } finally {
+    renderUpstreamTable();
+  }
+}
+
+function openUpstreamModal() {
+  setUpstreamBanner("");
+  setUpstreamStatus("");
+  openModal("upstream-sets-modal", el("upstream-search-btn"));
+  renderUpstreamTable();
+}
+
+el("upstream-open-btn")?.addEventListener("click", openUpstreamModal);
+el("assortment-upstream-btn")?.addEventListener("click", openUpstreamModal);
+el("upstream-close")?.addEventListener("click", () => closeModal("upstream-sets-modal"));
+el("upstream-search-btn")?.addEventListener("click", searchUpstreamSets);
+el("upstream-filter")?.addEventListener("input", () => renderUpstreamTable());
+el("upstream-import-all-btn")?.addEventListener("click", (event) => {
+  const pendingCodes = getFilteredUpstreamSets()
+    .filter((s) => !upstreamRowState.has(s.set_code))
+    .map((s) => s.set_code);
+  importUpstreamSets(pendingCodes, event.currentTarget);
+});
 
 
 // --- Boot ----------------------------------------------------------------------

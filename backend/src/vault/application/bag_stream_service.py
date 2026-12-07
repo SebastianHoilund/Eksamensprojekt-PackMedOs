@@ -33,6 +33,8 @@ from vault.domain.models import (
     BagWithOrder,
     CardCatalogEntry,
     CardItem,
+    CardSet,
+    ImportedSetResult,
     ManualCardInput,
     Order,
     OrderItem,
@@ -40,7 +42,7 @@ from vault.domain.models import (
     StreamStateInfo,
     SystemSettings,
 )
-from vault.domain.ports import CardPricingPort
+from vault.domain.ports import CardPricingPort, CatalogSourcePort
 from vault.domain.rules import (
     MAX_SET_CODE_LENGTH,
     classify_is_hit,
@@ -83,6 +85,16 @@ class ConfigStore(Protocol):
 
 
 class CatalogCardStore(Protocol):
+    def list_card_sets(self, conn: Any, *, active_only: bool = False) -> list[CardSet]: ...
+    def set_card_set_active(
+        self, conn: Any, set_code: str, *, is_active: bool
+    ) -> CardSet: ...
+    def upsert_card_set_with_cards(
+        self,
+        conn: Any,
+        card_set: CardSet,
+        cards: list[CardCatalogEntry],
+    ) -> ImportedSetResult: ...
     def get_catalog_entry(
         self, conn: Any, univ_kort_id: str, *, for_update: bool = False
     ) -> CardCatalogEntry | None: ...
@@ -210,12 +222,14 @@ class BagStreamService:
         config_repo: ConfigStore | None = None,
         catalog_repo: CatalogCardStore | None = None,
         pricing: CardPricingPort | None = None,
+        catalog_source: CatalogSourcePort | None = None,
     ) -> None:
         self._bags = bags
         self._transaction = transaction
         self._config = config_repo
         self._catalog = catalog_repo
         self._pricing = pricing
+        self._catalog_source = catalog_source
 
     def _require_config(self) -> ConfigStore:
         if self._config is None:
@@ -226,6 +240,11 @@ class BagStreamService:
         if self._catalog is None:
             raise RuntimeError("CatalogCardRepository is not wired on BagStreamService")
         return self._catalog
+
+    def _require_catalog_source(self) -> CatalogSourcePort:
+        if self._catalog_source is None:
+            raise RuntimeError("CatalogSourcePort is not wired on BagStreamService")
+        return self._catalog_source
 
     # -- US2: bags & Zebra QR labels -------------------------------------------
 
@@ -398,6 +417,110 @@ class BagStreamService:
             is_hit_override=is_hit_override,
             manual_card=manual_card,
         )
+
+    def list_catalog_sets(self, *, active_only: bool = False) -> list[CardSet]:
+        catalog_repo = self._require_catalog()
+        with self._transaction() as conn:
+            return catalog_repo.list_card_sets(conn, active_only=active_only)
+
+    def set_catalog_set_active(self, set_code: str, *, is_active: bool) -> CardSet:
+        catalog_repo = self._require_catalog()
+        with self._transaction() as conn:
+            return catalog_repo.set_card_set_active(conn, set_code, is_active=is_active)
+
+    def list_upstream_catalog_sets(self) -> list[CardSet]:
+        """List upstream Pokémon TCG sets not yet persisted in ``card_sets``.
+
+        External HTTP fetch runs outside any DB transaction.
+        """
+        catalog_repo = self._require_catalog()
+        catalog_source = self._require_catalog_source()
+        with self._transaction() as conn:
+            existing_codes = {s.set_code for s in catalog_repo.list_card_sets(conn)}
+        upstream = catalog_source.fetch_sets_index()
+        missing = [
+            CardSet(
+                set_code=s.set_code,
+                name=s.name,
+                series=s.series,
+                printed_total=s.printed_total,
+                is_active=False,
+            )
+            for s in upstream
+            if s.set_code not in existing_codes
+        ]
+        return sorted(missing, key=lambda s: s.set_code)
+
+    def import_upstream_catalog_sets(
+        self,
+        *,
+        set_codes: list[str] | None = None,
+        import_all: bool = False,
+        is_active: bool = False,
+    ) -> list[ImportedSetResult]:
+        """Fetch and persist one, several, or all missing upstream Pokémon TCG sets.
+
+        All external HTTP fetches execute before opening the write transaction.
+        """
+        catalog_repo = self._require_catalog()
+        catalog_source = self._require_catalog_source()
+
+        requested: list[str] = []
+        seen_req: set[str] = set()
+        for raw in set_codes or []:
+            cleaned = sanitize_text(raw)
+            if cleaned and cleaned not in seen_req:
+                seen_req.add(cleaned)
+                requested.append(cleaned)
+
+        if not import_all and not requested:
+            raise ValidationError("Provide at least one set_code or set import_all=true")
+
+        with self._transaction() as conn:
+            existing_codes = {s.set_code for s in catalog_repo.list_card_sets(conn)}
+
+        upstream = catalog_source.fetch_sets_index()
+        by_code = {s.set_code: s for s in upstream}
+
+        if import_all:
+            targets = sorted(
+                (s for s in upstream if s.set_code not in existing_codes),
+                key=lambda s: s.set_code,
+            )
+        else:
+            targets = []
+            for code in requested:
+                found = by_code.get(code)
+                if found is None:
+                    raise NotFoundError(f"Upstream set '{code}' not found")
+                targets.append(found)
+
+        if not targets:
+            return []
+
+        fetched: list[tuple[CardSet, list[CardCatalogEntry]]] = []
+        for target in targets:
+            cards = catalog_source.fetch_set_cards(target.set_code)
+            fetched.append(
+                (
+                    CardSet(
+                        set_code=target.set_code,
+                        name=target.name,
+                        series=target.series,
+                        printed_total=target.printed_total,
+                        is_active=is_active,
+                    ),
+                    cards,
+                )
+            )
+
+        results: list[ImportedSetResult] = []
+        with self._transaction() as conn:
+            for card_set, cards in fetched:
+                results.append(
+                    catalog_repo.upsert_card_set_with_cards(conn, card_set, cards)
+                )
+        return results
 
     def search_catalog(
         self,

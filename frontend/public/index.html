@@ -519,6 +519,20 @@
             <p id="settings-error" class="banner" role="alert" hidden></p>
             <button type="submit" id="settings-save">Gem indstillinger</button>
           </form>
+
+          <!-- Card Assortment management (US3 / US5 / T092) -->
+          <section id="assortment-section" class="card wide" aria-labelledby="assortment-heading">
+            <div class="toolbar">
+              <div>
+                <h3 id="assortment-heading">Kort-sortiment</h3>
+                <p id="assortment-summary" class="hint">Indlæser sæt…</p>
+              </div>
+              <div class="toolbar-actions">
+                <button type="button" id="upstream-open-btn" class="secondary">Søg efter nye sæt</button>
+                <button type="button" id="assortment-open-btn">Administrér sortiment</button>
+              </div>
+            </div>
+          </section>
         </section>
 
         <h2>Forsendelser og donationer</h2>
@@ -626,6 +640,66 @@
       <p id="history-banner" class="banner" role="alert" hidden></p>
       <div id="history-card" class="history-card"></div>
       <ol id="history-events" class="history-events"></ol>
+    </div>
+  </div>
+
+  <!-- Card Assortment modal (US3 / US5 / T092) -->
+  <div id="assortment-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="assortment-modal-title" hidden>
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2 id="assortment-modal-title">Kort-sortiment</h2>
+        <div class="toolbar-actions">
+          <button type="button" id="assortment-upstream-btn" class="secondary compact-btn">Søg efter nye sæt</button>
+          <button type="button" id="assortment-close" class="secondary compact-btn">Luk</button>
+        </div>
+      </div>
+      <p class="hint">Aktivér eller deaktivér hvilke Pokémon TCG-sæt der vises i Streamer-sætlåsen og webshoppen. Kort fra deaktiverede sæt slettes ikke og bevares i PostgreSQL.</p>
+      <div class="filter-row">
+        <div class="field">
+          <label for="assortment-filter">Filtrér sæt</label>
+          <input id="assortment-filter" type="search" autocomplete="off" placeholder="Søg sætnavn, kode eller serie…">
+        </div>
+      </div>
+      <p id="assortment-modal-count" class="meta-text"></p>
+      <p id="assortment-status" class="status-ok" role="status" hidden></p>
+      <p id="assortment-banner" class="banner" role="alert" hidden></p>
+      <div class="table-wrap assortment-table-wrap">
+        <table id="assortment-table">
+          <thead>
+            <tr><th>Sæt</th><th>Kode</th><th>Serie</th><th>Kort</th><th>Status</th><th></th></tr>
+          </thead>
+          <tbody id="assortment-body"></tbody>
+        </table>
+      </div>
+      <p id="assortment-empty" class="status" hidden>Ingen sæt matcher filteret.</p>
+    </div>
+  </div>
+
+  <!-- Upstream Set Discovery & Import modal (US3 / US5 / T093) -->
+  <div id="upstream-sets-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="upstream-modal-title" hidden>
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h2 id="upstream-modal-title">Søg efter nye sæt</h2>
+        <button type="button" id="upstream-close" class="secondary compact-btn">Luk</button>
+      </div>
+      <p class="hint">Søg i <code>PokemonTCG/pokemon-tcg-data</code> efter Pokémon TCG-udvidelser som endnu ikke findes i PostgreSQL. Efter import kan du vælge pr. sæt om det skal aktiveres i Streamer-sætlåsen og webshoppen.</p>
+      <div class="upstream-controls">
+        <button type="button" id="upstream-search-btn">Søg efter nye sæt</button>
+        <input id="upstream-filter" type="search" autocomplete="off" placeholder="Filtrér fundne sæt (navn, kode eller serie)…">
+        <button type="button" id="upstream-import-all-btn" class="secondary" hidden>Tilføj alle</button>
+      </div>
+      <p id="upstream-count" class="meta-text"></p>
+      <p id="upstream-status" class="status-ok" role="status" hidden></p>
+      <p id="upstream-banner" class="banner" role="alert" hidden></p>
+      <div class="table-wrap assortment-table-wrap">
+        <table id="upstream-table" hidden>
+          <thead>
+            <tr><th>Sæt</th><th>Kode</th><th>Serie</th><th>Kort</th><th>Handling</th></tr>
+          </thead>
+          <tbody id="upstream-body"></tbody>
+        </table>
+      </div>
+      <p id="upstream-empty" class="status">Klik på “Søg efter nye sæt” for at hente tilgængelige udvidelser.</p>
     </div>
   </div>
 

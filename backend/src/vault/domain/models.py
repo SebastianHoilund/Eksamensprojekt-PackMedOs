@@ -58,6 +58,12 @@ class RequestType(StrEnum):
     BUYBACK = "BUYBACK"
 
 
+class TradeProposalStatus(StrEnum):
+    PENDING = "PENDING"
+    ACCEPTED = "ACCEPTED"
+    CANCELLED = "CANCELLED"
+
+
 ALL_SETS = "ALL"
 """Sentinel for ``SystemSettings.active_set_code`` meaning "All Sets / Auto"."""
 
@@ -127,6 +133,25 @@ class BagWithOrder:
     shopify_order_number: int
     order_set_code: str | None = None
     order_user_id: int | None = None
+
+
+@dataclass(frozen=True)
+class CardSet:
+    """Pokémon TCG expansion metadata persisted in ``card_sets``."""
+
+    set_code: str
+    name: str
+    series: str
+    printed_total: int
+    is_active: bool = True
+
+
+@dataclass(frozen=True)
+class ImportedSetResult:
+    """Result of importing one upstream Pokémon TCG set and its cards."""
+
+    card_set: CardSet
+    cards_imported: int
 
 
 @dataclass(frozen=True)
@@ -360,3 +385,17 @@ class TradeOutcome:
 
     cards: tuple[CardItem, ...]
     credit_deltas: dict[int, int]  # seller user_id -> store credit gained (BUYBACK only)
+
+
+@dataclass(frozen=True)
+class TradeProposal:
+    """Persisted pending/resolved customer trade proposal (``trade_proposals``, T091)."""
+
+    proposal_id: int
+    from_user: User
+    to_user: User
+    wanted_card: BagCardDetail
+    offered_cards: tuple[BagCardDetail, ...] = field(default_factory=tuple)
+    status: TradeProposalStatus = TradeProposalStatus.PENDING
+    created_at: datetime | None = None
+    resolved_at: datetime | None = None

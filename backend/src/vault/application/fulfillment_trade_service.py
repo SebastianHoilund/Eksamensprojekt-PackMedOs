@@ -24,6 +24,8 @@ from vault.domain.models import (
     ShipmentOverview,
     ShipmentStatus,
     TradeOutcome,
+    TradeProposal,
+    TradeProposalStatus,
     User,
 )
 from vault.domain.rules import build_picklist_groups
@@ -51,6 +53,14 @@ class ShipmentStore(Protocol):
     def cancel_shipment(self, conn: Any, shipment_id: int) -> ShipmentOverview: ...
     def confirm_shipment_shipped(self, conn: Any, shipment_id: int, *, actor_id: int,
                                  tracking_nr: str | None = None) -> tuple[ShipmentOverview, list[int]]: ...
+    def list_trade_proposals(self, conn: Any, *, user_id: int | None = None,
+                             status: TradeProposalStatus | None = None) -> list[TradeProposal]: ...
+    def create_trade_proposal(self, conn: Any, *, from_user_id: int, to_user_id: int,
+                              wanted_card_id: UUID,
+                              offered_card_ids: Sequence[UUID]) -> TradeProposal: ...
+    def accept_trade_proposal(self, conn: Any, proposal_id: int, *, actor_id: int,
+                              reference_id: str) -> TradeProposal: ...
+    def cancel_trade_proposal(self, conn: Any, proposal_id: int) -> TradeProposal: ...
 
 
 TransactionFactory = Callable[[], AbstractContextManager[Any]]
@@ -220,3 +230,49 @@ class FulfillmentTradeService:
                 )
                 return ShipmentUpdate(shipment, emptied)
         raise ValidationError(f"Cannot set a shipment to {target.value}")
+
+    # -- trade proposals (T091) ------------------------------------------------
+
+    def list_trade_proposals(
+        self,
+        *,
+        user_id: int | None = None,
+        status: TradeProposalStatus | None = None,
+    ) -> list[TradeProposal]:
+        with self._transaction() as conn:
+            return self._shipments.list_trade_proposals(conn, user_id=user_id, status=status)
+
+    def create_trade_proposal(
+        self,
+        *,
+        from_user_id: int,
+        to_user_id: int,
+        wanted_card_id: UUID,
+        offered_card_ids: Sequence[UUID] = (),
+    ) -> TradeProposal:
+        if from_user_id == to_user_id:
+            raise BadRequestError("Cannot create a trade proposal with yourself")
+        offered = list(offered_card_ids)
+        if wanted_card_id in offered:
+            raise BadRequestError("wanted_card_id cannot also appear in offered_card_ids")
+        if len(set(offered)) != len(offered):
+            raise BadRequestError("Duplicate card in offered_card_ids")
+        with self._transaction() as conn:
+            return self._shipments.create_trade_proposal(
+                conn,
+                from_user_id=from_user_id,
+                to_user_id=to_user_id,
+                wanted_card_id=wanted_card_id,
+                offered_card_ids=offered,
+            )
+
+    def accept_trade_proposal(self, proposal_id: int, *, actor_id: int) -> TradeProposal:
+        trade_id = new_trade_id()
+        with self._transaction() as conn:
+            return self._shipments.accept_trade_proposal(
+                conn, proposal_id, actor_id=actor_id, reference_id=trade_id
+            )
+
+    def cancel_trade_proposal(self, proposal_id: int) -> TradeProposal:
+        with self._transaction() as conn:
+            return self._shipments.cancel_trade_proposal(conn, proposal_id)

@@ -53,6 +53,13 @@ classDiagram
         CANCELLED
     }
 
+    class TradeProposalStatus {
+        <<enumeration>>
+        PENDING
+        ACCEPTED
+        CANCELLED
+    }
+
     class User {
         +int user_id
         +str name
@@ -76,11 +83,29 @@ classDiagram
         +datetime? created_at
     }
 
+    class OrderItem {
+        +int order_item_id
+        +int order_id
+        +str product_title
+        +int pack_count
+        +str? set_code
+    }
+
     class InventoryBag {
         +int inventar_id
         +int original_order_id
         +BagStatus status
+        +int? order_item_id
+        +str? set_code
         +datetime? created_at
+    }
+
+    class CardSet {
+        +str set_code
+        +str name
+        +str series
+        +int printed_total
+        +bool is_active
     }
 
     class CardCatalogEntry {
@@ -125,6 +150,17 @@ classDiagram
         +datetime? shipped_at
     }
 
+    class TradeProposal {
+        +int proposal_id
+        +int from_user_id
+        +int to_user_id
+        +UUID wanted_card_id
+        +tuple~UUID~ offered_card_ids
+        +TradeProposalStatus status
+        +datetime? created_at
+        +datetime? resolved_at
+    }
+
     class PicklistGroup {
         <<read model>>
         +int inventar_id
@@ -144,7 +180,10 @@ classDiagram
 
     %% Navigation og relationer (hvem refererer til hvem via ID / objekter)
     Order "0..*" --> "1" User : user_id
+    OrderItem "0..*" --> "1" Order : order_id
     InventoryBag "1..*" --> "1" Order : original_order_id
+    InventoryBag "0..*" --> "0..1" OrderItem : order_item_id
+    CardCatalogEntry "0..*" ..> "0..1" CardSet : set_code
     CardItem "0..*" --> "1" InventoryBag : inventar_id
     CardItem "0..*" --> "1" CardCatalogEntry : univ_kort_id
     CardItem "0..*" --> "1" User : current_owner_id
@@ -153,6 +192,9 @@ classDiagram
     OwnershipLogEntry "0..*" --> "1" User : to_user_id
     OwnershipLogEntry "0..*" --> "0..1" User : actor_user_id
     Shipment "0..*" --> "1" User : user_id
+    TradeProposal "0..*" --> "1" User : from_user_id / to_user_id
+    TradeProposal "0..*" --> "1" CardItem : wanted_card_id
+    TradeProposal "0..*" o-- "1..*" CardItem : offered_card_ids
     PicklistGroup "1" o-- "1..*" CardItem : cards
     SystemSettings "1" --> "0..1" InventoryBag : active_bag_id
 
@@ -162,14 +204,14 @@ classDiagram
     CardItem ..> CardStatus : uses
     OwnershipLogEntry ..> OwnershipEventType : uses
     Shipment ..> ShipmentStatus : uses
+    TradeProposal ..> TradeProposalStatus : uses
 ```
 
 ---
 
 ## 2. UML Class Diagram – Tekniske lag, Services & Ports/Adapters
 
-Viser hvordan 3-lags arkitekturen + Ports & Adapters (`presentation` → `application` → `domain` ← `persistence`) hænger sammen i koden.  
-*(Bemærk: `SearchOverviewService` og `FulfillmentTradeService` er planlagt i [plan.md](../../../../specs/001-digital-card-vault/plan.md) og mærket `<<planned>>`, mens øvrige klasser allerede er implementeret i `backend/src/vault/`.)*
+Viser hvordan 3-lags arkitekturen + Ports & Adapters (`presentation` → `application` → `domain` ← `persistence`) hænger sammen i koden i `backend/src/vault/` (alle services, repositories og adapters er implementeret).
 
 ```mermaid
 classDiagram
@@ -182,7 +224,10 @@ classDiagram
         +bags_router
         +stream_router
         +cards_router
+        +requests_trades_router
         +shipments_router
+        +users_router
+        +vault_settings_router
     }
 
     class AuthService {
@@ -199,6 +244,8 @@ classDiagram
         <<application>>
         -OrderSourcePort _source
         -OrderStore _orders
+        -OrderItemStore _items
+        -CardSetStore _sets
         -CustomerStore _users
         +sync_orders() SyncResult
         +ingest_webhook_order(order) OrderDetails
@@ -209,31 +256,49 @@ classDiagram
     class BagStreamService {
         <<application>>
         -BagStore _bags
-        +create_bag(order_id) BagWithOrder
+        -ConfigStore _config
+        -CatalogCardStore _catalog
+        -CardPricingPort _pricing
+        -CatalogSourcePort _catalog_source
+        +create_bag(order_id, order_item_id, set_code) BagWithOrder
         +list_bags(status) list~BagWithOrder~
         +get_label(inventar_id) BagLabel
+        +activate_bag(inventar_id, set_code) StreamStateInfo
+        +register_in_active_bag(...) RegisteredCard
+        +list_catalog_sets(active_only) list~CardSet~
+        +set_catalog_set_active(set_code, is_active) CardSet
+        +list_upstream_catalog_sets() list~CardSet~
+        +import_upstream_catalog_sets(...) list~ImportedSetResult~
     }
 
     class SearchOverviewService {
-        <<application, planned>>
-        +search_by_bag(inventar_id)
-        +search_by_customer(query)
-        +get_vault_overview(aging_days)
+        <<application>>
+        +search_cards(...) list~CardWithDetails~
+        +get_card_history(unik_kort_id) CardHistory
+        +list_users(q, role) list~User~
+        +get_vault_overview(aging_days) VaultOverview
     }
 
     class FulfillmentTradeService {
-        <<application, planned>>
-        +create_request(type, card_ids)
-        +cancel_request(request_id)
-        +execute_trade_or_buyback()
-        +confirm_shipment(shipment_id)
+        <<application>>
+        +create_request(type, card_ids) RequestOutcome
+        +cancel_pending_request(...) CancelOutcome
+        +execute_trade_or_buyback(...) TradeOutcome
+        +list_trade_proposals(status, user_id) list~TradeProposal~
+        +create_trade_proposal(...) TradeProposal
+        +accept_trade_proposal(proposal_id) TradeProposal
+        +cancel_trade_proposal(proposal_id) TradeProposal
+        +confirm_shipment(shipment_id, tracking_nr) Shipment
     }
 
     class DomainRules {
         <<domain module>>
         +sanitize_text(value) str
         +anonymize_customer_name(full_name) str
-        +infer_order_set_code(line_items) str?
+        +infer_order_set_code(line_items, known_sets) str?
+        +parse_order_line_items(line_items, known_sets) list
+        +enforce_set_lock(card_set, active_set)
+        +assert_trade_proposal_transition(current, target)
     }
 
     class OrderSourcePort {
@@ -246,6 +311,12 @@ classDiagram
         +fetch_price_dkk(univ_kort_id, variant) Decimal?
     }
 
+    class CatalogSourcePort {
+        <<interface>>
+        +fetch_sets_index() list~CardSet~
+        +fetch_set_cards(set_code) list~CardCatalogEntry~
+    }
+
     class ShopifyAdapter {
         <<persistence adapter>>
         +fetch_orders() list~IncomingOrder~
@@ -256,13 +327,19 @@ classDiagram
         +fetch_price_dkk(univ_kort_id, variant) Decimal?
     }
 
+    class PokemonTcgCatalogAdapter {
+        <<persistence adapter>>
+        +fetch_sets_index() list~CardSet~
+        +fetch_set_cards(set_code) list~CardCatalogEntry~
+    }
+
     class PostgresRepositories {
         <<persistence>>
         +UserRepository
-        +OrderBagRepository
+        +OrderRepository
         +CatalogCardRepository
         +ShipmentRepository
-        +ConfigRepository
+        +SystemConfigRepository
     }
 
     %% Afhængigheder (streng 3-lags retning)
@@ -277,20 +354,24 @@ classDiagram
     OrderSyncService --> PostgresRepositories
     AuthService --> PostgresRepositories
     BagStreamService --> PostgresRepositories
+    BagStreamService --> CardPricingPort
+    BagStreamService --> CatalogSourcePort
+    BagStreamService ..> DomainRules : calls
     SearchOverviewService --> PostgresRepositories
     FulfillmentTradeService --> PostgresRepositories
-    BagStreamService ..> CardPricingPort : planned
+    FulfillmentTradeService ..> DomainRules : calls
 
     %% Ports & Adapters (Dependency Inversion)
     ShopifyAdapter ..|> OrderSourcePort : implements
     PokemonTcgPricingAdapter ..|> CardPricingPort : implements
+    PokemonTcgCatalogAdapter ..|> CatalogSourcePort : implements
 ```
 
 ---
 
 ## 3. Entity-Relationship Diagram (ER-Diagram – PostgreSQL 16)
 
-Fysisk databaseskema direkte afspejlet fra [schema.sql](../../../../backend/src/vault/persistence/schema.sql) (8 tabeller, sammensat PK på `shipment_items`, singleton-constraint på `system_settings` samt DB-triggere mod sletning/mutation).
+Fysisk databaseskema direkte afspejlet fra [schema.sql](../../../../backend/src/vault/persistence/schema.sql) (13 tabeller inkl. Phase 13-udvidelser: `order_items`, `card_sets` med `is_active`, `trade_proposals` + `trade_proposal_offers` og per-pose `set_code`/`order_item_id`, sammensat PK på `shipment_items` og `trade_proposal_offers`, singleton-constraint på `system_settings` samt DB-triggere mod sletning/mutation).
 
 ```mermaid
 erDiagram
@@ -316,18 +397,36 @@ erDiagram
         timestamptz created_at "DEFAULT NOW()"
     }
 
+    order_items {
+        bigserial order_item_id PK
+        bigint order_id FK "NOT NULL -> orders (ON DELETE CASCADE)"
+        varchar product_title "NOT NULL"
+        varchar set_code "NULL (udledt pr. linje fra card_sets)"
+        integer pack_count "NOT NULL, > 0"
+    }
+
     inventory_bags {
         bigint inventar_id PK "GENERATED ALWAYS AS IDENTITY"
         bigint original_order_id FK "NOT NULL -> orders"
+        bigint order_item_id FK "NULL -> order_items"
+        varchar set_code "NULL (pose-specifik sætlås; ikke placering)"
         varchar status "ACTIVE | EMPTY"
         timestamptz created_at "DEFAULT NOW()"
+    }
+
+    card_sets {
+        varchar set_code PK "fx sv3pt5, me6"
+        varchar name "NOT NULL"
+        varchar series "NOT NULL"
+        integer printed_total "NOT NULL, >= 0"
+        boolean is_active "NOT NULL DEFAULT TRUE (sortimentsstyring)"
     }
 
     card_catalog {
         varchar univ_kort_id PK "fx sv3pt5-199"
         bigint cardmarket_product_id "NULL"
         varchar name "NOT NULL"
-        varchar set_code "NOT NULL"
+        varchar set_code "NOT NULL (incl. ENERGY)"
         varchar card_number "NOT NULL"
         varchar variant "DEFAULT NORMAL"
         text image_url "NULL"
@@ -371,6 +470,21 @@ erDiagram
         timestamptz picked_at "NULL"
     }
 
+    trade_proposals {
+        bigserial proposal_id PK
+        bigint from_user_id FK "NOT NULL -> users"
+        bigint to_user_id FK "NOT NULL -> users (<> from_user_id)"
+        uuid wanted_card_id FK "NOT NULL -> card_items"
+        varchar status "PENDING | ACCEPTED | CANCELLED"
+        timestamptz created_at "DEFAULT NOW()"
+        timestamptz resolved_at "NULL"
+    }
+
+    trade_proposal_offers {
+        bigint proposal_id PK, FK "-> trade_proposals (ON DELETE CASCADE)"
+        uuid unik_kort_id PK, FK "-> card_items"
+    }
+
     system_settings {
         integer config_id PK "CHECK (config_id = 1)"
         numeric bulk_threshold_dkk "DEFAULT 10.00"
@@ -384,14 +498,22 @@ erDiagram
     users ||--o{ card_items : "owns (current_owner_id)"
     users ||--o{ shipments : "receives"
     users ||--o{ ownership_logs : "from_user / to_user / actor"
+    users ||--o{ trade_proposals : "proposes / receives"
 
+    orders ||--o{ order_items : "contains"
     orders ||--|{ inventory_bags : "produces (1..*)"
+    order_items |o--o{ inventory_bags : "opens (0..*)"
     inventory_bags ||--o{ card_items : "contains"
+    card_sets |o--o{ card_catalog : "metadata for (excl. ENERGY)"
     card_catalog ||--o{ card_items : "describes"
 
     card_items ||--o{ ownership_logs : "audited in (append-only)"
     shipments ||--|{ shipment_items : "includes"
     card_items ||--o| shipment_items : "fulfilled via (0..1)"
+
+    card_items ||--o{ trade_proposals : "wanted in"
+    trade_proposals ||--|{ trade_proposal_offers : "offers (1..*)"
+    card_items ||--o{ trade_proposal_offers : "offered in"
 
     system_settings }o--o| inventory_bags : "active_bag_id"
 ```
@@ -410,3 +532,6 @@ Direkte kobling til principperne i *Lektion 12 ("Class diagram → database")*:
 | **Generalisering** (`Bruger` → `Kunde` / `Medarbejder` / `Systemkonto`) | **Single Table Inheritance** i `users` med `role`-kolonne (`CHECK`-constraint) | Simpelt og hurtigt ved få rolle-specifikke kolonner (`twitch_name`, `password_hash`, `store_credit`). |
 | **Uforanderlighed / Ingen sletning** | DB-triggere: `prevent_card_item_delete` & `prevent_ownership_log_mutation` | Databasen håndhæver revisionssporet selv ved fejl i applikationskoden. |
 | **Global konfiguration** (`SystemSettings`) | Singleton-tabel `system_settings` (`CHECK (config_id = 1)`) | Bevarer aktiv stream-pose, sætlås og grænseværdier på tværs af container-genstarter. |
+| **Fler-sæts ordrelinjer & pose-sætlås** (`OrderItem`, `InventoryBag.set_code`) | `order_items` (FK til `orders`) + `inventory_bags.{order_item_id, set_code}` | Hver pakke-pose låses automatisk til sit eget TCG-sæt (`set_code` er en sætmarkør, ikke en fysisk placering). |
+| **Sortimentsstyring** (`CardSet.is_active`) | `card_sets` (bevidst uden hård FK fra `card_catalog`) | Styrer aktive sæt i webshop og sætlås, mens `ENERGY`-kort, manuelle kort og eksisterende kort fra deaktiverede sæt bevares i PostgreSQL. |
+| **Persisterede bytteforslag** (`TradeProposal`) | `trade_proposals` + koblingstabel `trade_proposal_offers` (`PK (proposal_id, unik_kort_id)`) | Understøtter 1-mod-N bytteforslag med atomisk låsning i `LOCKED_IN_TRADE` og `ACCEPTED`/`CANCELLED`-overgange. |

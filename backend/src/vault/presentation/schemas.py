@@ -181,6 +181,45 @@ class BagSummary(WireModel):
 # --- Catalog / settings -------------------------------------------------------
 
 
+class CardSetItem(WireModel):
+    set_code: str
+    name: str
+    series: str
+    printed_total: int
+    is_active: bool = True
+
+
+class CardSetUpdateRequest(WireModel):
+    is_active: bool
+
+
+class CatalogSetImportRequest(WireModel):
+    set_codes: list[str] = Field(default_factory=list)
+    import_all: bool = False
+    is_active: bool = False
+
+    @model_validator(mode="after")
+    def _require_target(self) -> CatalogSetImportRequest:
+        if not self.import_all and not any(s.strip() for s in self.set_codes):
+            raise ValueError("Provide at least one set_code or set import_all=true")
+        return self
+
+
+class ImportedCardSetItem(WireModel):
+    set_code: str
+    name: str
+    series: str
+    printed_total: int
+    is_active: bool
+    cards_imported: int
+
+
+class CatalogSetImportResponse(WireModel):
+    imported: list[ImportedCardSetItem]
+    total_sets: int
+    total_cards: int
+
+
 class CardCatalogItem(WireModel):
     univ_kort_id: str
     name: str
@@ -424,3 +463,24 @@ class TradeResponse(WireModel):
     type: Literal["TRADE", "BUYBACK"]
     transferred_cards: int
     credit_deltas: dict[str, int]
+
+
+TradeProposalStatusLiteral = Literal["PENDING", "ACCEPTED", "CANCELLED"]
+
+
+class TradeProposalCreateRequest(WireModel):
+    from_user_id: int
+    to_user_id: int
+    wanted_card_id: UUID
+    offered_card_ids: list[UUID] = []
+
+
+class TradeProposalResponse(WireModel):
+    proposal_id: int
+    status: TradeProposalStatusLiteral
+    from_user: UserSummary
+    to_user: UserSummary
+    wanted_card: BagCardItem
+    offered_cards: list[BagCardItem]
+    created_at: datetime
+    resolved_at: datetime | None = None
