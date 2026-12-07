@@ -18,6 +18,7 @@ import psycopg
 
 from vault.domain.errors import BadRequestError, ConflictError, NotFoundError, ValidationError
 from vault.domain.models import (
+    BagCardDetail,
     CardCatalogEntry,
     CardItem,
     CardStatus,
@@ -29,6 +30,8 @@ from vault.domain.models import (
     ShipmentOverview,
     ShipmentStatus,
     TradeOutcome,
+    TradeProposal,
+    TradeProposalStatus,
     User,
     UserRole,
 )
@@ -36,6 +39,7 @@ from vault.domain.rules import (
     assert_card_cancellable,
     assert_card_requestable,
     assert_shipment_transition,
+    assert_trade_proposal_transition,
 )
 
 _CARD_COLUMNS = (
@@ -278,6 +282,25 @@ class ShipmentRepository:
                     ).fetchall()
                 }
             self._set_status(conn, cards, CardStatus.IN_VAULT)
+            trade_locked = [c for c in cards if c.status is CardStatus.LOCKED_IN_TRADE]
+            if trade_locked:
+                locked_ids = _ids(trade_locked)
+                conn.execute(
+                    """
+                    UPDATE trade_proposals p
+                    SET status = 'CANCELLED', resolved_at = NOW()
+                    WHERE p.status = 'PENDING'
+                      AND (
+                          p.wanted_card_id = ANY(%s)
+                          OR EXISTS (
+                              SELECT 1 FROM trade_proposal_offers o
+                              WHERE o.proposal_id = p.proposal_id
+                                AND o.unik_kort_id = ANY(%s)
+                          )
+                      )
+                    """,
+                    (locked_ids, locked_ids),
+                )
             for sid in sorted(touched_shipments):
                 left = conn.execute(
                     "SELECT count(*) AS n FROM shipment_items WHERE shipment_id = %s", (sid,)
@@ -589,3 +612,292 @@ class ShipmentRepository:
                 actor_id=actor_id, reference_id=reference_id,
             )
             return RequestOutcome(outcome.cards, CardStatus.IN_VAULT, new_owner_id=company_id)
+
+    # ------------------------------------------------------- trade proposals (T091)
+
+    def _hydrate_proposals(
+        self, conn: psycopg.Connection, prop_rows: list[dict]
+    ) -> list[TradeProposal]:
+        if not prop_rows:
+            return []
+        proposal_ids = [r["proposal_id"] for r in prop_rows]
+        offer_rows = conn.execute(
+            "SELECT proposal_id, unik_kort_id FROM trade_proposal_offers "
+            "WHERE proposal_id = ANY(%s) ORDER BY proposal_id, unik_kort_id",
+            (proposal_ids,),
+        ).fetchall()
+        offers_by_prop: dict[int, list[UUID]] = {pid: [] for pid in proposal_ids}
+        for o in offer_rows:
+            offers_by_prop[o["proposal_id"]].append(o["unik_kort_id"])
+
+        all_card_ids = sorted(
+            {r["wanted_card_id"] for r in prop_rows}
+            | {o["unik_kort_id"] for o in offer_rows},
+            key=str,
+        )
+        card_rows = conn.execute(
+            f"SELECT {_CARD_COLUMNS} FROM card_items WHERE unik_kort_id = ANY(%s)",
+            (all_card_ids,),
+        ).fetchall() if all_card_ids else []
+        cards_by_id = {r["unik_kort_id"]: _to_card(r) for r in card_rows}
+
+        univ_ids = sorted({c.univ_kort_id for c in cards_by_id.values()})
+        catalog_by_id = {
+            r["univ_kort_id"]: CardCatalogEntry(
+                univ_kort_id=r["univ_kort_id"], name=r["name"], set_code=r["set_code"],
+                card_number=r["card_number"], variant=r["variant"],
+                cardmarket_product_id=r["cardmarket_product_id"], image_url=r["image_url"],
+                cached_price=r["cached_price"], price_updated_at=r["price_updated_at"],
+            )
+            for r in conn.execute(
+                "SELECT * FROM card_catalog WHERE univ_kort_id = ANY(%s)", (univ_ids,)
+            ).fetchall()
+        } if univ_ids else {}
+
+        user_ids = sorted(
+            {r["from_user_id"] for r in prop_rows}
+            | {r["to_user_id"] for r in prop_rows}
+            | {c.current_owner_id for c in cards_by_id.values()}
+        )
+        users_by_id = {
+            r["user_id"]: User(
+                user_id=r["user_id"], name=r["name"], email=r["email"], role=UserRole(r["role"]),
+                twitch_name=r["twitch_name"], store_credit=r["store_credit"],
+                created_at=r["created_at"],
+            )
+            for r in conn.execute(
+                "SELECT user_id, name, email, role, twitch_name, store_credit, created_at "
+                "FROM users WHERE user_id = ANY(%s)",
+                (user_ids,),
+            ).fetchall()
+        } if user_ids else {}
+
+        def card_detail(cid: UUID) -> BagCardDetail:
+            item = cards_by_id[cid]
+            return BagCardDetail(
+                item=item,
+                owner=users_by_id[item.current_owner_id],
+                card=catalog_by_id[item.univ_kort_id],
+            )
+
+        return [
+            TradeProposal(
+                proposal_id=r["proposal_id"],
+                from_user=users_by_id[r["from_user_id"]],
+                to_user=users_by_id[r["to_user_id"]],
+                wanted_card=card_detail(r["wanted_card_id"]),
+                offered_cards=tuple(card_detail(cid) for cid in offers_by_prop[r["proposal_id"]]),
+                status=TradeProposalStatus(r["status"]),
+                created_at=r["created_at"],
+                resolved_at=r["resolved_at"],
+            )
+            for r in prop_rows
+        ]
+
+    def list_trade_proposals(
+        self,
+        conn: psycopg.Connection,
+        *,
+        user_id: int | None = None,
+        status: TradeProposalStatus | None = None,
+    ) -> list[TradeProposal]:
+        clauses: list[str] = []
+        params: list[object] = []
+        if user_id is not None:
+            clauses.append("(from_user_id = %s OR to_user_id = %s)")
+            params.extend([user_id, user_id])
+        if status is not None:
+            clauses.append("status = %s")
+            params.append(status.value)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = conn.execute(
+            f"SELECT proposal_id, from_user_id, to_user_id, wanted_card_id, status, "
+            f"created_at, resolved_at FROM trade_proposals {where_sql} "
+            f"ORDER BY created_at DESC, proposal_id DESC",
+            params,
+        ).fetchall()
+        return self._hydrate_proposals(conn, rows)
+
+    def create_trade_proposal(
+        self,
+        conn: psycopg.Connection,
+        *,
+        from_user_id: int,
+        to_user_id: int,
+        wanted_card_id: UUID,
+        offered_card_ids: Sequence[UUID],
+    ) -> TradeProposal:
+        if from_user_id == to_user_id:
+            raise BadRequestError("Cannot create a trade proposal with yourself")
+        if wanted_card_id in offered_card_ids:
+            raise BadRequestError("wanted_card_id cannot also appear in offered_card_ids")
+        if len(set(offered_card_ids)) != len(offered_card_ids):
+            raise BadRequestError("Duplicate card in offered_card_ids")
+
+        with conn.transaction():
+            user_ids = sorted([from_user_id, to_user_id])
+            roles = {
+                r["user_id"]: UserRole(r["role"])
+                for r in conn.execute(
+                    "SELECT user_id, role FROM users WHERE user_id = ANY(%s) ORDER BY user_id FOR UPDATE",
+                    (user_ids,),
+                ).fetchall()
+            }
+            missing_users = [uid for uid in user_ids if uid not in roles]
+            if missing_users:
+                raise NotFoundError(f"Unknown user(s): {', '.join(map(str, missing_users))}")
+            for uid in user_ids:
+                if roles[uid] is not UserRole.CUSTOMER:
+                    raise ConflictError(f"User {uid} is not a customer")
+
+            all_ids = sorted([wanted_card_id, *offered_card_ids], key=str)
+            rows = conn.execute(
+                f"SELECT {_CARD_COLUMNS} FROM card_items WHERE unik_kort_id = ANY(%s) "
+                "ORDER BY unik_kort_id FOR UPDATE",
+                (all_ids,),
+            ).fetchall()
+            cards_by_id = {r["unik_kort_id"]: _to_card(r) for r in rows}
+            missing_cards = set(all_ids) - set(cards_by_id)
+            if missing_cards:
+                raise NotFoundError(f"Unknown card(s): {', '.join(sorted(map(str, missing_cards)))}")
+
+            wanted = cards_by_id[wanted_card_id]
+            if wanted.current_owner_id != to_user_id:
+                raise ConflictError(f"Card {wanted_card_id} does not belong to user {to_user_id}")
+            assert_card_requestable(wanted)
+
+            offered_cards = [cards_by_id[cid] for cid in offered_card_ids]
+            for card in offered_cards:
+                if card.current_owner_id != from_user_id:
+                    raise ConflictError(f"Card {card.unik_kort_id} does not belong to user {from_user_id}")
+                assert_card_requestable(card)
+
+            self._set_status(conn, [wanted, *offered_cards], CardStatus.LOCKED_IN_TRADE)
+            prop_row = conn.execute(
+                "INSERT INTO trade_proposals (from_user_id, to_user_id, wanted_card_id, status) "
+                "VALUES (%s, %s, %s, 'PENDING') "
+                "RETURNING proposal_id, from_user_id, to_user_id, wanted_card_id, status, "
+                "created_at, resolved_at",
+                (from_user_id, to_user_id, wanted_card_id),
+            ).fetchone()
+            if offered_card_ids:
+                with conn.cursor() as cur:
+                    cur.executemany(
+                        "INSERT INTO trade_proposal_offers (proposal_id, unik_kort_id) "
+                        "VALUES (%s, %s)",
+                        [(prop_row["proposal_id"], cid) for cid in offered_card_ids],
+                    )
+            return self._hydrate_proposals(conn, [prop_row])[0]
+
+    def accept_trade_proposal(
+        self,
+        conn: psycopg.Connection,
+        proposal_id: int,
+        *,
+        actor_id: int,
+        reference_id: str,
+    ) -> TradeProposal:
+        with conn.transaction():
+            prop = conn.execute(
+                "SELECT proposal_id, from_user_id, to_user_id, wanted_card_id, status, "
+                "created_at, resolved_at FROM trade_proposals WHERE proposal_id = %s FOR UPDATE",
+                (proposal_id,),
+            ).fetchone()
+            if prop is None:
+                raise NotFoundError(f"Trade proposal {proposal_id} not found")
+            assert_trade_proposal_transition(
+                TradeProposalStatus(prop["status"]), TradeProposalStatus.ACCEPTED
+            )
+
+            offered_ids = [
+                r["unik_kort_id"]
+                for r in conn.execute(
+                    "SELECT unik_kort_id FROM trade_proposal_offers "
+                    "WHERE proposal_id = %s ORDER BY unik_kort_id",
+                    (proposal_id,),
+                ).fetchall()
+            ]
+            all_ids = sorted([prop["wanted_card_id"], *offered_ids], key=str)
+            rows = conn.execute(
+                f"SELECT {_CARD_COLUMNS} FROM card_items WHERE unik_kort_id = ANY(%s) "
+                "ORDER BY unik_kort_id FOR UPDATE",
+                (all_ids,),
+            ).fetchall()
+            cards_by_id = {r["unik_kort_id"]: _to_card(r) for r in rows}
+
+            wanted = cards_by_id[prop["wanted_card_id"]]
+            if wanted.current_owner_id != prop["to_user_id"] or wanted.status is not CardStatus.LOCKED_IN_TRADE:
+                raise ConflictError(
+                    f"Wanted card {wanted.unik_kort_id} is no longer locked in trade for user {prop['to_user_id']}"
+                )
+            for cid in offered_ids:
+                card = cards_by_id[cid]
+                if card.current_owner_id != prop["from_user_id"] or card.status is not CardStatus.LOCKED_IN_TRADE:
+                    raise ConflictError(
+                        f"Offered card {cid} is no longer locked in trade for user {prop['from_user_id']}"
+                    )
+
+            targets: dict[UUID, int] = {prop["wanted_card_id"]: prop["from_user_id"]}
+            for cid in offered_ids:
+                targets[cid] = prop["to_user_id"]
+
+            self._transfer(
+                conn,
+                trade_type=RequestType.TRADE,
+                cards=[cards_by_id[cid] for cid in all_ids],
+                targets=targets,
+                actor_id=actor_id,
+                reference_id=reference_id,
+            )
+            updated_prop = conn.execute(
+                "UPDATE trade_proposals SET status = 'ACCEPTED', resolved_at = NOW() "
+                "WHERE proposal_id = %s "
+                "RETURNING proposal_id, from_user_id, to_user_id, wanted_card_id, status, "
+                "created_at, resolved_at",
+                (proposal_id,),
+            ).fetchone()
+            return self._hydrate_proposals(conn, [updated_prop])[0]
+
+    def cancel_trade_proposal(
+        self,
+        conn: psycopg.Connection,
+        proposal_id: int,
+    ) -> TradeProposal:
+        with conn.transaction():
+            prop = conn.execute(
+                "SELECT proposal_id, from_user_id, to_user_id, wanted_card_id, status, "
+                "created_at, resolved_at FROM trade_proposals WHERE proposal_id = %s FOR UPDATE",
+                (proposal_id,),
+            ).fetchone()
+            if prop is None:
+                raise NotFoundError(f"Trade proposal {proposal_id} not found")
+            assert_trade_proposal_transition(
+                TradeProposalStatus(prop["status"]), TradeProposalStatus.CANCELLED
+            )
+
+            offered_ids = [
+                r["unik_kort_id"]
+                for r in conn.execute(
+                    "SELECT unik_kort_id FROM trade_proposal_offers "
+                    "WHERE proposal_id = %s ORDER BY unik_kort_id",
+                    (proposal_id,),
+                ).fetchall()
+            ]
+            all_ids = sorted([prop["wanted_card_id"], *offered_ids], key=str)
+            rows = conn.execute(
+                f"SELECT {_CARD_COLUMNS} FROM card_items WHERE unik_kort_id = ANY(%s) "
+                "ORDER BY unik_kort_id FOR UPDATE",
+                (all_ids,),
+            ).fetchall()
+            locked = [_to_card(r) for r in rows if r["status"] == CardStatus.LOCKED_IN_TRADE.value]
+            if locked:
+                self._set_status(conn, locked, CardStatus.IN_VAULT)
+
+            updated_prop = conn.execute(
+                "UPDATE trade_proposals SET status = 'CANCELLED', resolved_at = NOW() "
+                "WHERE proposal_id = %s "
+                "RETURNING proposal_id, from_user_id, to_user_id, wanted_card_id, status, "
+                "created_at, resolved_at",
+                (proposal_id,),
+            ).fetchone()
+            return self._hydrate_proposals(conn, [updated_prop])[0]

@@ -18,6 +18,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from vault.config import Config
+from vault.persistence.catalog_sync import load_bundled_sets
 
 log = logging.getLogger(__name__)
 
@@ -100,6 +101,7 @@ def run_schema(pool: ConnectionPool, schema_path: Path = SCHEMA_PATH) -> None:
     with transaction(pool) as conn:
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (_SCHEMA_LOCK_ID,))
         conn.execute(sql)
+        load_bundled_sets(conn)
     log.info("Schema applied from %s", schema_path.name)
 
 

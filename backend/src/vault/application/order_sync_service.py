@@ -14,7 +14,7 @@ from datetime import datetime
 from typing import Any, Protocol
 
 from vault.domain.errors import NotFoundError, ValidationError
-from vault.domain.models import IncomingOrder, Order, OrderItem, OrderLine, User
+from vault.domain.models import CardSet, IncomingOrder, Order, OrderItem, OrderLine, User
 from vault.domain.ports import OrderSourcePort
 from vault.domain.rules import (
     anonymize_customer_name,
@@ -38,6 +38,12 @@ class OrderItemStore(Protocol):
     def insert_order_items(self, conn: Any, order_id: int,
                            lines: Sequence[OrderLine]) -> list[OrderItem]: ...
     def items_for(self, conn: Any, order_id: int) -> list[OrderItem]: ...
+
+
+class CardSetStore(Protocol):
+    """Persisted Pokémon TCG expansions (``card_sets``, Phase 13 / T088)."""
+
+    def list_card_sets(self, conn: Any) -> Sequence[CardSet]: ...
 
 
 class CustomerStore(Protocol):
@@ -76,12 +82,14 @@ def summarise_line_items(order: IncomingOrder) -> tuple[int, str]:
 class OrderSyncService:
     def __init__(self, source: OrderSourcePort, orders: OrderStore,
                  users: CustomerStore, transaction: TransactionFactory,
-                 *, items: OrderItemStore | None = None) -> None:
+                 *, items: OrderItemStore | None = None,
+                 sets: CardSetStore | None = None) -> None:
         self._source = source
         self._orders = orders
         self._users = users
         self._transaction = transaction
         self._items = items  # None: order lines are not stored (items stay empty)
+        self._sets = sets    # None: pure unit-test fallback when no set store is wired
 
     # -- commands --------------------------------------------------------------
 
@@ -90,15 +98,17 @@ class OrderSyncService:
         created_count = 0
         details: list[OrderDetails] = []
         with self._transaction() as conn:
+            known_sets = tuple(self._sets.list_card_sets(conn)) if self._sets is not None else None
             for raw in incoming:
-                item, created = self._import(conn, raw)
+                item, created = self._import(conn, raw, known_sets=known_sets)
                 created_count += created
                 details.append(item)
         return SyncResult(created_count, len(details) - created_count, details)
 
     def ingest_webhook_order(self, order: IncomingOrder) -> OrderDetails:
         with self._transaction() as conn:
-            details, _ = self._import(conn, order)
+            known_sets = tuple(self._sets.list_card_sets(conn)) if self._sets is not None else None
+            details, _ = self._import(conn, order, known_sets=known_sets)
         return details
 
     # -- queries ---------------------------------------------------------------
@@ -116,9 +126,15 @@ class OrderSyncService:
 
     # -- internals -------------------------------------------------------------
 
-    def _import(self, conn: Any, raw: IncomingOrder) -> tuple[OrderDetails, bool]:
+    def _import(
+        self,
+        conn: Any,
+        raw: IncomingOrder,
+        *,
+        known_sets: Sequence[CardSet] | None = None,
+    ) -> tuple[OrderDetails, bool]:
         pack_count, summary = summarise_line_items(raw)
-        lines = parse_order_line_items(raw.line_items)
+        lines = parse_order_line_items(raw.line_items, known_sets=known_sets)
         # GDPR: only "First L." ever leaves this method.
         full_name = anonymize_customer_name(f"{raw.first_name} {raw.last_name}")
         customer = self._users.upsert_customer(
@@ -131,7 +147,7 @@ class OrderSyncService:
             user_id=customer.user_id,
             pack_count=pack_count,
             line_summary=summary,
-            set_code=infer_order_set_code(raw.line_items),
+            set_code=infer_order_set_code(raw.line_items, known_sets=known_sets),
             created_at=raw.created_at,
         )
         if self._items is None:

@@ -19,9 +19,14 @@ from vault.presentation.schemas import (
     CardCatalogItem,
     CardHistoryResponse,
     CardSearchItem,
+    CardSetItem,
+    CardSetUpdateRequest,
     CardStatusLiteral,
+    CatalogSetImportRequest,
+    CatalogSetImportResponse,
     CorrectCardRequest,
     ErrorResponse,
+    ImportedCardSetItem,
     OwnershipLogItem,
     RegisterCardRequest,
     RegisteredCardResponse,
@@ -174,6 +179,102 @@ def get_card_history(
             for e in history.events
         ],
     )
+
+
+@router.get(
+    "/catalog/sets",
+    tags=["Catalog"],
+    response_model=list[CardSetItem],
+    responses={**_AUTH_ERRORS, 422: {"model": ErrorResponse}},
+    summary="List understøttede Pokémon TCG-udvidelser i kortkataloget (evt. kun aktive) (ADMIN)",
+)
+def list_catalog_sets(
+    _: AdminPrincipal,
+    service: BagService,
+    active_only: Annotated[bool, Query()] = False,
+) -> list[CardSetItem]:
+    sets = service.list_catalog_sets(active_only=active_only)
+    return [CardSetItem.model_validate(entry) for entry in sets]
+
+
+@router.get(
+    "/catalog/sets/upstream",
+    tags=["Catalog"],
+    response_model=list[CardSetItem],
+    responses={
+        **_AUTH_ERRORS,
+        502: {"model": ErrorResponse},
+    },
+    summary="Søg efter nye Pokémon TCG-sæt i PokemonTCG/pokemon-tcg-data som endnu ikke findes i PostgreSQL (ADMIN)",
+)
+def list_upstream_catalog_sets(
+    _: AdminPrincipal,
+    service: BagService,
+) -> list[CardSetItem]:
+    sets = service.list_upstream_catalog_sets()
+    return [CardSetItem.model_validate(entry) for entry in sets]
+
+
+@router.post(
+    "/catalog/sets/import",
+    tags=["Catalog"],
+    status_code=201,
+    response_model=CatalogSetImportResponse,
+    responses={
+        **_AUTH_ERRORS,
+        404: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        502: {"model": ErrorResponse},
+    },
+    summary="Hent og importér ét, flere eller alle nye Pokémon TCG-sæt og deres kort til PostgreSQL (ADMIN)",
+)
+def import_upstream_catalog_sets(
+    body: CatalogSetImportRequest,
+    _: AdminPrincipal,
+    service: BagService,
+) -> CatalogSetImportResponse:
+    results = service.import_upstream_catalog_sets(
+        set_codes=body.set_codes,
+        import_all=body.import_all,
+        is_active=body.is_active,
+    )
+    items = [
+        ImportedCardSetItem(
+            set_code=r.card_set.set_code,
+            name=r.card_set.name,
+            series=r.card_set.series,
+            printed_total=r.card_set.printed_total,
+            is_active=r.card_set.is_active,
+            cards_imported=r.cards_imported,
+        )
+        for r in results
+    ]
+    return CatalogSetImportResponse(
+        imported=items,
+        total_sets=len(items),
+        total_cards=sum(item.cards_imported for item in items),
+    )
+
+
+@router.patch(
+    "/catalog/sets/{set_code}",
+    tags=["Catalog"],
+    response_model=CardSetItem,
+    responses={
+        **_AUTH_ERRORS,
+        404: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+    summary="Aktivér eller deaktivér et Pokémon TCG-sæt i sortimentet uden at slette kort (ADMIN)",
+)
+def update_catalog_set(
+    set_code: str,
+    body: CardSetUpdateRequest,
+    _: AdminPrincipal,
+    service: BagService,
+) -> CardSetItem:
+    updated = service.set_catalog_set_active(set_code, is_active=body.is_active)
+    return CardSetItem.model_validate(updated)
 
 
 @router.get(

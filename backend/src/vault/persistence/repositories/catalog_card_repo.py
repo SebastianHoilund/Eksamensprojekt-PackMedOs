@@ -26,8 +26,10 @@ from vault.domain.models import (
     CardCatalogEntry,
     CardHistory,
     CardItem,
+    CardSet,
     CardStatus,
     CardWithDetails,
+    ImportedSetResult,
     ManualCardInput,
     OwnershipEventType,
     OwnershipLogDetail,
@@ -163,6 +165,126 @@ def _escape_like(term: str) -> str:
 
 
 class CatalogCardRepository:
+    def list_card_sets(
+        self, conn: psycopg.Connection, *, active_only: bool = False
+    ) -> list[CardSet]:
+        where_sql = "WHERE is_active = TRUE " if active_only else ""
+        rows = conn.execute(
+            "SELECT set_code, name, series, printed_total, is_active "
+            f"FROM card_sets {where_sql}"
+            "ORDER BY set_code ASC"
+        ).fetchall()
+        return [
+            CardSet(
+                set_code=r["set_code"],
+                name=r["name"],
+                series=r["series"],
+                printed_total=int(r["printed_total"]),
+                is_active=bool(r["is_active"]),
+            )
+            for r in rows
+        ]
+
+    def set_card_set_active(
+        self, conn: psycopg.Connection, set_code: str, *, is_active: bool
+    ) -> CardSet:
+        clean_code = sanitize_text(set_code)
+        if not clean_code:
+            raise ValidationError("set_code must not be blank")
+        row = conn.execute(
+            "UPDATE card_sets SET is_active = %s "
+            "WHERE set_code = %s "
+            "RETURNING set_code, name, series, printed_total, is_active",
+            (is_active, clean_code),
+        ).fetchone()
+        if row is None:
+            raise NotFoundError(f"Card set '{clean_code}' not found")
+        return CardSet(
+            set_code=row["set_code"],
+            name=row["name"],
+            series=row["series"],
+            printed_total=int(row["printed_total"]),
+            is_active=bool(row["is_active"]),
+        )
+
+    def upsert_card_set_with_cards(
+        self,
+        conn: psycopg.Connection,
+        card_set: CardSet,
+        cards: list[CardCatalogEntry],
+    ) -> ImportedSetResult:
+        """Upsert one ``card_sets`` row (preserving ``is_active`` if already present)
+        and bulk-insert its cards into ``card_catalog`` (``ON CONFLICT DO NOTHING``).
+        """
+        clean_code = sanitize_text(card_set.set_code)
+        if not clean_code:
+            raise ValidationError("set_code must not be blank")
+        set_row = conn.execute(
+            "INSERT INTO card_sets (set_code, name, series, printed_total, is_active) "
+            "VALUES (%s, %s, %s, %s, %s) "
+            "ON CONFLICT (set_code) DO UPDATE "
+            "SET name = EXCLUDED.name, "
+            "    series = EXCLUDED.series, "
+            "    printed_total = EXCLUDED.printed_total "
+            "RETURNING set_code, name, series, printed_total, is_active",
+            (
+                clean_code,
+                sanitize_text(card_set.name),
+                sanitize_text(card_set.series),
+                int(card_set.printed_total),
+                bool(card_set.is_active),
+            ),
+        ).fetchone()
+        assert set_row is not None
+        persisted_set = CardSet(
+            set_code=set_row["set_code"],
+            name=set_row["name"],
+            series=set_row["series"],
+            printed_total=int(set_row["printed_total"]),
+            is_active=bool(set_row["is_active"]),
+        )
+
+        before_row = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM card_catalog WHERE set_code = %s",
+            (clean_code,),
+        ).fetchone()
+        before_count = int(before_row["cnt"]) if before_row else 0
+
+        if cards:
+            now = datetime.now(timezone.utc)
+            rows = [
+                (
+                    c.univ_kort_id,
+                    c.name,
+                    c.set_code,
+                    c.card_number,
+                    c.variant,
+                    c.image_url,
+                    c.cached_price,
+                    c.price_updated_at or now,
+                )
+                for c in cards
+            ]
+            with conn.cursor() as cur:
+                cur.executemany(
+                    "INSERT INTO card_catalog "
+                    "  (univ_kort_id, name, set_code, card_number, variant, "
+                    "   image_url, cached_price, price_updated_at) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) "
+                    "ON CONFLICT (univ_kort_id) DO NOTHING",
+                    rows,
+                )
+
+        after_row = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM card_catalog WHERE set_code = %s",
+            (clean_code,),
+        ).fetchone()
+        after_count = int(after_row["cnt"]) if after_row else before_count
+        return ImportedSetResult(
+            card_set=persisted_set,
+            cards_imported=max(0, after_count - before_count),
+        )
+
     def get_catalog_entry(
         self,
         conn: psycopg.Connection,

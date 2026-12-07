@@ -582,6 +582,129 @@
         }
       }
     },
+    "/api/v1/catalog/sets": {
+      "get": {
+        "tags": ["Catalog"],
+        "summary": "List understøttede Pokémon TCG-udvidelser i kortkataloget (evt. kun aktive) (ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          {
+            "name": "active_only",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "boolean", "default": false }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Persisterede Pokémon TCG-sæt i kortkataloget",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/CardSetItem" } }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/v1/catalog/sets/upstream": {
+      "get": {
+        "tags": ["Catalog"],
+        "summary": "Søg efter nye Pokémon TCG-sæt i PokemonTCG/pokemon-tcg-data som endnu ikke findes i PostgreSQL (ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Nye Pokémon TCG-sæt i PokemonTCG/pokemon-tcg-data der endnu ikke er importeret",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/CardSetItem" } }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "502": { "$ref": "#/components/responses/UpstreamUnavailable" }
+        }
+      }
+    },
+    "/api/v1/catalog/sets/import": {
+      "post": {
+        "tags": ["Catalog"],
+        "summary": "Hent og importér ét, flere eller alle nye Pokémon TCG-sæt og deres kort til PostgreSQL (ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "set_codes": { "type": "array", "items": { "type": "string" }, "default": [] },
+                  "import_all": { "type": "boolean", "default": false },
+                  "is_active": { "type": "boolean", "default": false }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Importerede sæt og antal indsatte kort",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CatalogSetImportResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/ValidationError" },
+          "502": { "$ref": "#/components/responses/UpstreamUnavailable" }
+        }
+      }
+    },
+    "/api/v1/catalog/sets/{set_code}": {
+      "patch": {
+        "tags": ["Catalog"],
+        "summary": "Aktivér eller deaktivér et Pokémon TCG-sæt i sortimentet uden at slette kort (ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "set_code", "in": "path", "required": true, "schema": { "type": "string", "example": "sv3pt5" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["is_active"],
+                "properties": {
+                  "is_active": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Opdateret sæt-status (kort i card_catalog bevares i PostgreSQL)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CardSetItem" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
     "/api/v1/catalog/cards": {
       "get": {
         "tags": ["Catalog"],
@@ -838,6 +961,127 @@
         }
       }
     },
+    "/api/v1/trade-proposals": {
+      "get": {
+        "tags": ["Requests & Trades"],
+        "summary": "List persisterede bytteforslag med valgfrit bruger- og statusfilter (ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "user_id", "in": "query", "required": false, "schema": { "type": "integer" } },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string", "enum": ["PENDING", "ACCEPTED", "CANCELLED"] }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Liste af persisterede bytteforslag",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/TradeProposalResponse" } }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      },
+      "post": {
+        "tags": ["Requests & Trades"],
+        "summary": "Opret bytteforslag og lås involverede kort i LOCKED_IN_TRADE atomisk (ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["from_user_id", "to_user_id", "wanted_card_id"],
+                "properties": {
+                  "from_user_id": { "type": "integer" },
+                  "to_user_id": { "type": "integer" },
+                  "wanted_card_id": { "type": "string", "format": "uuid" },
+                  "offered_card_ids": {
+                    "type": "array",
+                    "default": [],
+                    "items": { "type": "string", "format": "uuid" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Bytteforslag oprettet og alle involverede kort låst i LOCKED_IN_TRADE",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TradeProposalResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/v1/trade-proposals/{proposal_id}/accept": {
+      "post": {
+        "tags": ["Requests & Trades"],
+        "summary": "Acceptér afventende bytteforslag og overdrag ejerskab atomisk (ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "proposal_id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bytteforslag gennemført atomisk med TRADE-poster i OwnershipLog",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TradeProposalResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
+    "/api/v1/trade-proposals/{proposal_id}/cancel": {
+      "post": {
+        "tags": ["Requests & Trades"],
+        "summary": "Annullér/afvis afventende bytteforslag og frigiv låste kort til IN_VAULT (ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "proposal_id", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bytteforslag annulleret og låste kort frigivet tilbage til IN_VAULT",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TradeProposalResponse" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/ValidationError" }
+        }
+      }
+    },
     "/api/v1/shipments": {
       "get": {
         "tags": ["Shipments"],
@@ -1019,6 +1263,10 @@
       "ValidationError": {
         "description": "Inputvalidering fejlede",
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+      },
+      "UpstreamUnavailable": {
+        "description": "Ekstern datakilde (fx PokemonTCG/pokemon-tcg-data) er midlertidigt utilgængelig",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
       }
     },
     "schemas": {
@@ -1136,6 +1384,38 @@
           "active_bag_id": { "type": "integer", "nullable": true, "example": 734 },
           "active_set_code": { "type": "string", "example": "sv3pt5" },
           "active_bag": { "$ref": "#/components/schemas/BagDetailResponse", "nullable": true }
+        }
+      },
+      "CardSetItem": {
+        "type": "object",
+        "required": ["set_code", "name", "series", "printed_total"],
+        "properties": {
+          "set_code": { "type": "string", "example": "sv3pt5" },
+          "name": { "type": "string", "example": "151" },
+          "series": { "type": "string", "example": "Scarlet & Violet" },
+          "printed_total": { "type": "integer", "example": 165 },
+          "is_active": { "type": "boolean", "default": true }
+        }
+      },
+      "ImportedCardSetItem": {
+        "type": "object",
+        "required": ["set_code", "name", "series", "printed_total", "is_active", "cards_imported"],
+        "properties": {
+          "set_code": { "type": "string", "example": "xy12" },
+          "name": { "type": "string", "example": "Evolutions" },
+          "series": { "type": "string", "example": "XY" },
+          "printed_total": { "type": "integer", "example": 108 },
+          "is_active": { "type": "boolean", "example": false },
+          "cards_imported": { "type": "integer", "example": 108 }
+        }
+      },
+      "CatalogSetImportResponse": {
+        "type": "object",
+        "required": ["imported", "total_sets", "total_cards"],
+        "properties": {
+          "imported": { "type": "array", "items": { "$ref": "#/components/schemas/ImportedCardSetItem" } },
+          "total_sets": { "type": "integer", "example": 1 },
+          "total_cards": { "type": "integer", "example": 108 }
         }
       },
       "CardCatalogItem": {
@@ -1320,6 +1600,20 @@
           "user": { "$ref": "#/components/schemas/UserSummary" },
           "in_vault": { "type": "array", "items": { "$ref": "#/components/schemas/CardSearchItem" } },
           "history": { "type": "array", "items": { "$ref": "#/components/schemas/CardSearchItem" } }
+        }
+      },
+      "TradeProposalResponse": {
+        "type": "object",
+        "required": ["proposal_id", "status", "from_user", "to_user", "wanted_card", "offered_cards", "created_at"],
+        "properties": {
+          "proposal_id": { "type": "integer", "example": 1 },
+          "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "CANCELLED"] },
+          "from_user": { "$ref": "#/components/schemas/UserSummary" },
+          "to_user": { "$ref": "#/components/schemas/UserSummary" },
+          "wanted_card": { "$ref": "#/components/schemas/BagCardItem" },
+          "offered_cards": { "type": "array", "items": { "$ref": "#/components/schemas/BagCardItem" } },
+          "created_at": { "type": "string", "format": "date-time" },
+          "resolved_at": { "type": "string", "format": "date-time", "nullable": true }
         }
       }
     }

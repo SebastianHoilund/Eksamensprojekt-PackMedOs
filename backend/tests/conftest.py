@@ -29,6 +29,8 @@ from vault.main import create_app
 from vault.persistence import db
 
 APP_TABLES = (
+    "trade_proposal_offers",
+    "trade_proposals",
     "shipment_items",
     "shipments",
     "ownership_logs",
@@ -37,6 +39,7 @@ APP_TABLES = (
     "inventory_bags",
     "orders",
     "card_catalog",
+    "card_sets",
     "users",
 )
 

@@ -15,13 +15,13 @@ from datetime import datetime, timedelta, timezone
 import bcrypt
 
 from vault.config import load_config
-from vault.persistence.catalog_sync import load_bundled_catalog
+from vault.persistence.catalog_sync import SUPPORTED_SETS, load_bundled_catalog, load_bundled_sets
 from vault.persistence.db import init_database, transaction
 
 DEMO_CUSTOMER_PASSWORD = "Customer123!"
 
-# The multi-set catalog (5 sets + 9 basic Energy cards) is seeded by schema.sql.
-DEMO_SET_CODES = ("sv3pt5", "sv7", "sv8", "sv6", "sv4pt5", "ENERGY")
+# The multi-set catalog (all SUPPORTED_SETS + 9 basic Energy cards).
+DEMO_SET_CODES = (*SUPPORTED_SETS, "ENERGY")
 
 
 def seed_demo() -> None:
@@ -44,7 +44,8 @@ def seed_demo() -> None:
                 "WHERE config_id = 1"
             )
             conn.execute(
-                "TRUNCATE TABLE shipment_items, shipments, ownership_logs, "
+                "TRUNCATE TABLE trade_proposal_offers, trade_proposals, "
+                "shipment_items, shipments, ownership_logs, "
                 "card_items, inventory_bags, orders RESTART IDENTITY CASCADE"
             )
             conn.execute("DELETE FROM users WHERE role = 'CUSTOMER'")
@@ -62,6 +63,7 @@ def seed_demo() -> None:
             # 3. Load 100% of cards for the 5 demo sets from the bundled offline
             #    catalog snapshot, then mark seeded catalog prices fresh so the
             #    demo stream does not depend on the external pricing API.
+            load_bundled_sets(conn, reset_active=True)
             catalog_loaded = load_bundled_catalog(conn, mark_fresh=True)
             conn.execute(
                 "UPDATE card_catalog SET name = 'Cinderace ex' WHERE univ_kort_id = 'sv7-028'"

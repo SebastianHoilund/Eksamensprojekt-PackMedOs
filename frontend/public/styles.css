@@ -1170,6 +1170,16 @@ button.grid-card.energy-card .grid-card-name { font-size: 0.66rem; text-align: c
 .history-event.type-shipment::before { background: var(--muted); }
 .history-event time { font-size: 0.74rem; color: var(--muted); }
 
+/* --- Kort-sortiment modal (US3 / US5 / T092) --------------------------------------- */
+
+.assortment-table-wrap { max-height: 28rem; overflow-y: auto; }
+#assortment-table tr.is-inactive td { color: var(--muted); }
+.pill-inactive {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
 /* --- "Håndtér kundekort" (US6 / D4) -------------------------------------------------- */
 
 .card.wide.request-card { max-width: 52rem; }
@@ -1273,5 +1283,29 @@ button.grid-card.energy-card .grid-card-name { font-size: 0.66rem; text-align: c
   gap: 0.75rem;
   border-top: 1px solid var(--border);
   padding-top: 0.6rem;
+}
+
+/* --- Upstream Set Discovery & Import (T093) ----------------------------------- */
+
+.upstream-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.upstream-controls input[type="search"] {
+  flex: 1 1 14rem;
+  min-width: 12rem;
+}
+.upstream-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.upstream-prompt-text {
+  font-size: 0.8rem;
+  color: var(--fg);
 }
 

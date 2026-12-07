@@ -12,11 +12,13 @@ from vault.domain.models import (
     ALL_SETS,
     ENERGY_SET_CODE,
     CardItem,
+    CardSet,
     CardStatus,
     IncomingLineItem,
     OrderLine,
     PicklistGroup,
     ShipmentStatus,
+    TradeProposalStatus,
 )
 
 PRICE_CACHE_TTL_SECONDS = 1800
@@ -61,58 +63,116 @@ def anonymize_customer_name(full_name: str) -> str:
     return f"{first_name} {words[-1][0].upper()}."
 
 
-# --- Order -> set code (FR-001, FR-006) --------------------------------------
+# --- Order -> set code (FR-001, FR-006, T088) --------------------------------
 
-# Normalised keyword in a product title -> Pokémon TCG set code.
-_SET_KEYWORDS: tuple[tuple[str, str], ...] = (
-    ("pokemon 151", "sv3pt5"),
-    ("stellar crown", "sv7"),
-    ("surging sparks", "sv8"),
-    ("twilight masquerade", "sv6"),
-    ("paldean fates", "sv4pt5"),
+# Fallback used ONLY when pure unit-test callers omit ``known_sets``.
+# In production ``OrderSyncService`` always passes the persisted ``card_sets`` rows.
+_DEFAULT_UNIT_SETS: tuple[CardSet, ...] = (
+    CardSet("sv3pt5", "151", "Scarlet & Violet", 165),
+    CardSet("sv4pt5", "Paldean Fates", "Scarlet & Violet", 91),
+    CardSet("sv6", "Twilight Masquerade", "Scarlet & Violet", 167),
+    CardSet("sv7", "Stellar Crown", "Scarlet & Violet", 142),
+    CardSet("sv8", "Surging Sparks", "Scarlet & Violet", 191),
 )
 MAX_SET_CODE_LENGTH = 32        # VARCHAR(32)
 MAX_PRODUCT_TITLE_LENGTH = 200  # order_items.product_title VARCHAR(200)
 
 
-def _normalise_title(title: str) -> str:
-    """Lower-case, strip accents and collapse whitespace."""
+def _tokenize_title(title: str) -> tuple[str, ...]:
+    """Lower-case, strip accents and split into alphanumeric word tokens."""
     decomposed = unicodedata.normalize("NFKD", title)
     stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-    return " ".join(stripped.casefold().split())
+    folded = stripped.casefold()
+    cleaned = "".join(ch if ch.isalnum() else " " for ch in folded)
+    return tuple(cleaned.split())
 
 
-def infer_line_set_code(title: str) -> str | None:
-    """Set code of one product title; ``None`` if unknown or ambiguous."""
+def _contains_phrase(haystack: tuple[str, ...], needle: tuple[str, ...]) -> bool:
+    """Return ``True`` iff non-empty ``needle`` appears contiguously in ``haystack``."""
+    if not needle or len(needle) > len(haystack):
+        return False
+    span = len(needle)
+    return any(haystack[i : i + span] == needle for i in range(len(haystack) - span + 1))
+
+
+def infer_line_set_code(
+    title: str,
+    known_sets: Iterable[CardSet] | None = None,
+) -> str | None:
+    """Set code of one product title against ``known_sets``; ``None`` if unknown or ambiguous."""
     if not isinstance(title, str):
         return None
-    normalised = _normalise_title(title)
-    matches = {code for keyword, code in _SET_KEYWORDS if keyword in normalised}
-    return matches.pop() if len(matches) == 1 else None
+    title_tokens = _tokenize_title(title)
+    if not title_tokens:
+        return None
+
+    candidates = _DEFAULT_UNIT_SETS if known_sets is None else tuple(known_sets)
+    if not candidates:
+        return None
+
+    matched: list[tuple[CardSet, tuple[str, ...], tuple[str, ...]]] = []
+    for card_set in candidates:
+        name_tokens = _tokenize_title(card_set.name)
+        if name_tokens and _contains_phrase(title_tokens, name_tokens):
+            matched.append((card_set, name_tokens, _tokenize_title(card_set.series)))
+
+    if not matched:
+        return None
+
+    # Disambiguate series-prefix and sub-phrase titles:
+    # 1. Drop sets whose name is a strict sub-phrase of another matched set's name.
+    pruned = [
+        (cs, n_tok, s_tok)
+        for cs, n_tok, s_tok in matched
+        if not any(
+            len(n_tok) < len(other_n) and _contains_phrase(other_n, n_tok)
+            for _, other_n, _ in matched
+        )
+    ]
+    # 2. Drop base sets named identically to their series (e.g. "Scarlet & Violet" or
+    #    "Mega Evolution") when a specific expansion of that series also matched.
+    specific = [
+        (cs, n_tok, s_tok)
+        for cs, n_tok, s_tok in pruned
+        if not (
+            n_tok == s_tok
+            and any(other_cs.set_code != cs.set_code and other_s == s_tok for other_cs, _, other_s in pruned)
+        )
+    ]
+    codes = {cs.set_code for cs, _, _ in specific}
+    return codes.pop() if len(codes) == 1 else None
 
 
-def infer_order_set_code(line_items: Iterable[IncomingLineItem]) -> str | None:
-    """Derive the set lock for an order from its product titles.
+def infer_order_set_code(
+    line_items: Iterable[IncomingLineItem],
+    known_sets: Iterable[CardSet] | None = None,
+) -> str | None:
+    """Derive the set lock for an order from its product titles and ``known_sets``.
 
     Returns a set code only if every line item belongs to the same known set.
     An empty order, an unknown line, or lines from different sets give ``None``
     (the streamer then chooses the set manually).
     """
+    sets_seq = None if known_sets is None else tuple(known_sets)
     found: set[str] = set()
     for item in line_items:
-        code = infer_line_set_code(item.title)
+        code = infer_line_set_code(item.title, known_sets=sets_seq)
         if code is None:  # unknown title, or ambiguous
             return None
         found.add(code)
     return found.pop() if len(found) == 1 else None
 
 
-def parse_order_line_items(line_items: Iterable[IncomingLineItem]) -> tuple[OrderLine, ...]:
+def parse_order_line_items(
+    line_items: Iterable[IncomingLineItem],
+    known_sets: Iterable[CardSet] | None = None,
+) -> tuple[OrderLine, ...]:
     """One ``OrderLine`` per line item, in the order given, each with its own set code.
 
     Raises ``ValidationError`` for an empty order, a blank title or a
     non-positive quantity.
     """
+    sets_seq = None if known_sets is None else tuple(known_sets)
     lines: list[OrderLine] = []
     for item in line_items:
         title = sanitize_text(item.title)[:MAX_PRODUCT_TITLE_LENGTH]
@@ -120,7 +180,7 @@ def parse_order_line_items(line_items: Iterable[IncomingLineItem]) -> tuple[Orde
             raise ValidationError("Order line title must not be blank")
         if isinstance(item.quantity, bool) or not isinstance(item.quantity, int) or item.quantity <= 0:
             raise ValidationError(f"Order line '{title}' must have a positive quantity")
-        lines.append(OrderLine(title, infer_line_set_code(title), item.quantity))
+        lines.append(OrderLine(title, infer_line_set_code(title, known_sets=sets_seq), item.quantity))
     if not lines:
         raise ValidationError("Order contains no lines")
     return tuple(lines)
@@ -302,6 +362,11 @@ _SHIPMENT_TRANSITIONS = frozenset({
     (ShipmentStatus.PICKING, ShipmentStatus.CANCELLED),
 })
 
+_TRADE_PROPOSAL_TRANSITIONS = frozenset({
+    (TradeProposalStatus.PENDING, TradeProposalStatus.ACCEPTED),
+    (TradeProposalStatus.PENDING, TradeProposalStatus.CANCELLED),
+})
+
 
 def assert_card_requestable(card: CardItem) -> None:
     """Only ``IN_VAULT`` cards may get a new request (409 otherwise)."""
@@ -319,6 +384,14 @@ def assert_shipment_transition(current: ShipmentStatus, target: ShipmentStatus) 
     """REQUESTED -> PICKING -> SHIPPED, or -> CANCELLED before shipping (409 otherwise)."""
     if (current, target) not in _SHIPMENT_TRANSITIONS:
         raise ConflictError(f"Shipment cannot go from {current.value} to {target.value}")
+
+
+def assert_trade_proposal_transition(
+    current: TradeProposalStatus, target: TradeProposalStatus
+) -> None:
+    """PENDING -> ACCEPTED or CANCELLED only (409 otherwise)."""
+    if (current, target) not in _TRADE_PROPOSAL_TRANSITIONS:
+        raise ConflictError(f"Trade proposal cannot go from {current.value} to {target.value}")
 
 
 def validate_aging_days(days: int) -> int:

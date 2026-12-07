@@ -65,6 +65,20 @@ ALTER TABLE inventory_bags
     ADD COLUMN IF NOT EXISTS set_code VARCHAR(32) NULL;
 
 -- ---------------------------------------------------------------------
+-- card_sets (added Phase 13 / T088, is_active added T092): persisted Pokémon TCG expansions
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS card_sets (
+    set_code       VARCHAR(32)  PRIMARY KEY,
+    name           VARCHAR(160) NOT NULL,
+    series         VARCHAR(120) NOT NULL,
+    printed_total  INTEGER      NOT NULL CHECK (printed_total >= 0),
+    is_active      BOOLEAN      NOT NULL DEFAULT TRUE
+);
+
+ALTER TABLE card_sets
+    ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- ---------------------------------------------------------------------
 -- card_catalog
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS card_catalog (
@@ -207,6 +221,27 @@ CREATE TABLE IF NOT EXISTS shipment_items (
 );
 
 -- ---------------------------------------------------------------------
+-- trade_proposals & trade_proposal_offers (added Phase 13 / T091)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS trade_proposals (
+    proposal_id     BIGSERIAL   PRIMARY KEY,
+    from_user_id    BIGINT      NOT NULL REFERENCES users(user_id),
+    to_user_id      BIGINT      NOT NULL REFERENCES users(user_id),
+    wanted_card_id  UUID        NOT NULL REFERENCES card_items(unik_kort_id),
+    status          VARCHAR(16) NOT NULL DEFAULT 'PENDING'
+                    CHECK (status IN ('PENDING', 'ACCEPTED', 'CANCELLED')),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    resolved_at     TIMESTAMPTZ NULL,
+    CONSTRAINT trade_proposals_distinct_users CHECK (from_user_id <> to_user_id)
+);
+
+CREATE TABLE IF NOT EXISTS trade_proposal_offers (
+    proposal_id   BIGINT NOT NULL REFERENCES trade_proposals(proposal_id) ON DELETE CASCADE,
+    unik_kort_id  UUID   NOT NULL REFERENCES card_items(unik_kort_id),
+    PRIMARY KEY (proposal_id, unik_kort_id)
+);
+
+-- ---------------------------------------------------------------------
 -- system_settings (singleton row, config_id = 1)
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS system_settings (
@@ -230,6 +265,9 @@ CREATE INDEX IF NOT EXISTS idx_users_name_lower             ON users (LOWER(name
 CREATE INDEX IF NOT EXISTS idx_users_twitch_lower           ON users (LOWER(twitch_name));
 CREATE INDEX IF NOT EXISTS idx_order_items_order           ON order_items (order_id, order_item_id);
 CREATE INDEX IF NOT EXISTS idx_inventory_bags_order_item   ON inventory_bags (order_item_id);
+CREATE INDEX IF NOT EXISTS idx_trade_proposals_status_users ON trade_proposals (status, from_user_id, to_user_id);
+CREATE INDEX IF NOT EXISTS idx_trade_proposals_wanted_card  ON trade_proposals (wanted_card_id);
+CREATE INDEX IF NOT EXISTS idx_trade_proposal_offers_card   ON trade_proposal_offers (unik_kort_id);
 
 -- ---------------------------------------------------------------------
 -- Seed: singleton settings row
@@ -244,6 +282,17 @@ INSERT INTO users (name, email, password_hash, role) VALUES
     ('Pack Med Os (Firma)',    'system-company@packmedos.invalid',  NULL, 'SYSTEM_COMPANY'),
     ('Pack Med Os (Donation)', 'system-donation@packmedos.invalid', NULL, 'SYSTEM_DONATION')
 ON CONFLICT (email) DO NOTHING;
+
+-- ---------------------------------------------------------------------
+-- Seed: card_sets (official PokemonTCG/pokemon-tcg-data sets/en.json metadata)
+-- ---------------------------------------------------------------------
+INSERT INTO card_sets (set_code, name, series, printed_total, is_active) VALUES
+    ('sv3pt5', '151',                 'Scarlet & Violet', 165, TRUE),
+    ('sv4pt5', 'Paldean Fates',       'Scarlet & Violet',  91, FALSE),
+    ('sv6',    'Twilight Masquerade', 'Scarlet & Violet', 167, TRUE),
+    ('sv7',    'Stellar Crown',       'Scarlet & Violet', 142, TRUE),
+    ('sv8',    'Surging Sparks',      'Scarlet & Violet', 191, TRUE)
+ON CONFLICT (set_code) DO NOTHING;
 
 -- ---------------------------------------------------------------------
 -- Seed: card catalog (offline fallback; prices in DKK, synthetic/indicative)
