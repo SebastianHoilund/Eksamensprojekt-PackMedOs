@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pack Med Os – Webshop &amp; Portefølje</title>
+  <link rel="stylesheet" href="shop.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-logo">Pack Med Os</span>
+    </div>
+
+    <nav id="main-nav" class="nav-links" aria-label="Hovednavigation" hidden>
+      <button type="button" class="nav-btn" data-page="shop" aria-current="page">Shop</button>
+      <button type="button" class="nav-btn" data-page="portfolio">Portefølje</button>
+      <button type="button" class="nav-btn" data-page="trade">
+        Byt <span id="nav-trade-badge" class="nav-badge" hidden>0</span>
+      </button>
+    </nav>
+
+    <div id="nav-controls" class="nav-right" hidden>
+      <div class="customer-picker">
+        <label class="sr-only" for="nav-customer-select">Simuleret bruger</label>
+        <select id="nav-customer-select" title="Vælg simuleret bruger"></select>
+        <span id="nav-credit-pill" class="credit-pill" title="Store credit">0 cr</span>
+      </div>
+      <button type="button" id="open-log-btn" class="btn ghost small">
+        API-log <span id="log-count-badge" class="mini-count">0</span>
+      </button>
+      <a class="btn ghost small" href="/" target="_blank" rel="noopener" title="Åbn Pack Med Os Business Frontend">Business ↗</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Minimal connect screen (shown only if no token in sessionStorage) -->
+    <section id="login-screen" class="login-wrap" hidden>
+      <form id="admin-login-form" class="card login-card" novalidate>
+        <h2>Forbind til Pack Med Os</h2>
+        <p class="hint">Log ind én gang med din lokale <code>ADMIN</code>-konto (fra <code>.env</code>), så mock-hjemmesiden kan kalde Vault API'et.</p>
+        <div class="field">
+          <label for="admin-email">E-mail</label>
+          <input id="admin-email" type="email" required autocomplete="username">
+        </div>
+        <div class="field">
+          <label for="admin-password">Adgangskode</label>
+          <input id="admin-password" type="password" required autocomplete="current-password">
+        </div>
+        <p id="auth-error" class="alert alert-error" role="alert" hidden></p>
+        <button type="submit" class="btn">Forbind</button>
+      </form>
+    </section>
+
+    <div id="app" hidden>
+      <p id="toast-ok" class="alert alert-ok" role="status" aria-live="polite" hidden></p>
+      <p id="toast-err" class="alert alert-error" role="alert" aria-live="assertive" hidden></p>
+
+      <!-- ==================== PAGE 1: SHOP ==================== -->
+      <section id="page-shop" class="page">
+        <div class="shop-layout">
+          <div>
+            <div class="page-head">
+              <h1>Booster Packs</h1>
+              <p class="hint">Vælg pakker til kurven og send ordren — opdatér derefter ordrelisten på Streamer frontend.</p>
+            </div>
+            <div id="shop-products" class="product-grid"></div>
+          </div>
+
+          <aside class="card cart-card">
+            <h2>Kurv <span id="cart-total-badge" class="pill pill-muted">0 pakker</span></h2>
+            <div id="cart-items" class="cart-list"></div>
+            <p id="cart-empty" class="hint">Din kurv er tom. Tilføj pakker fra listen.</p>
+
+            <div id="new-customer-fields" class="new-customer-box">
+              <h3 id="customer-form-heading">Kundeoplysninger</h3>
+              <div class="field">
+                <label for="new-first">Fornavn *</label>
+                <input id="new-first" type="text" placeholder="fx Jonas">
+              </div>
+              <div class="field">
+                <label for="new-last">Efternavn *</label>
+                <input id="new-last" type="text" placeholder="fx Hansen">
+              </div>
+              <div class="field">
+                <label for="new-email">E-mail *</label>
+                <input id="new-email" type="email" placeholder="fx jonas@example.dk">
+              </div>
+              <div class="field">
+                <label for="new-twitch">Twitch-navn (valgfri)</label>
+                <input id="new-twitch" type="text" placeholder="fx JonasLive">
+              </div>
+            </div>
+
+            <div class="cart-footer">
+              <p id="cart-customer-note" class="hint"></p>
+              <button type="button" id="place-order-btn" class="btn full" disabled>Send ordre</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 2: PORTFOLIO ==================== -->
+      <section id="page-portfolio" class="page" hidden>
+        <div class="page-head row-between">
+          <div>
+            <h1 id="portfolio-heading">Min portefølje</h1>
+            <p class="hint">Vælg kort på lager for at bestille forsendelse eller sælge til store credit (+1 pr. kort).</p>
+          </div>
+          <div class="summary-pills">
+            <span class="stat-chip">Store credit: <strong id="pf-credit">0</strong></span>
+            <span class="stat-chip">På lager: <strong id="pf-vault-count">0</strong></span>
+            <span class="stat-chip">Afsendt: <strong id="pf-shipped-count">0</strong></span>
+          </div>
+        </div>
+
+        <div id="pf-new-customer-notice" class="card" hidden>
+          <p class="hint">Du har valgt <strong>Ny kunde</strong>. Bestil en pakke i <strong>Shop</strong> og synkronisér ordren på Business Frontend, eller vælg en eksisterende kunde i toppen.</p>
+        </div>
+
+        <div id="pf-content">
+          <!-- Pending Shipment compact bar (only visible when user has PENDING_SHIPMENT cards) -->
+          <div id="pf-pending-section" class="compact-bar pending-ship-card" hidden>
+            <div class="compact-bar-left">
+              <strong>Afventer afsendelse</strong>
+              <span class="pill pill-locked"><span id="pf-pending-count">0</span> kort</span>
+            </div>
+            <button type="button" id="pf-pending-open-btn" class="btn secondary small">Se kort</button>
+          </div>
+
+          <div class="card action-bar">
+            <div class="action-bar-left">
+              <strong><span id="pf-selected-count">0</span> kort valgt</strong>
+              <button type="button" id="pf-select-all" class="btn ghost small">Vælg alle</button>
+              <button type="button" id="pf-clear-sel" class="btn ghost small">Ryd</button>
+            </div>
+            <div class="action-bar-right">
+              <button type="button" id="pf-ship-btn" class="btn" disabled>Anmod om forsendelse</button>
+              <button type="button" id="pf-sell-btn" class="btn secondary" disabled>Sælg til store credit (+1)</button>
+              <button type="button" id="pf-donate-btn" class="btn ghost" disabled>Donér</button>
+            </div>
+          </div>
+
+          <h2 class="section-title">Kort på lager</h2>
+          <div id="pf-vault-grid" class="cards-grid"></div>
+          <p id="pf-vault-empty" class="hint" hidden>Ingen kort på lager endnu.</p>
+
+          <div id="pf-history-section" class="compact-bar history-bar" hidden>
+            <div class="compact-bar-left">
+              <strong>Tidligere afsendt</strong>
+              <span class="pill pill-muted"><span id="pf-history-count">0</span> kort</span>
+            </div>
+            <button type="button" id="pf-history-open-btn" class="btn ghost small">Se kort</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 3: TRADE (BYT) ==================== -->
+      <section id="page-trade" class="page" hidden>
+        <div class="page-head">
+          <h1>Byt kort med andre brugere</h1>
+          <p class="hint">Anmod om bytte på en anden brugers kort — skift derefter til den anden bruger i toppen for at se og bekræfte handlen.</p>
+        </div>
+
+        <div id="trade-new-customer-notice" class="card" hidden>
+          <p class="hint">Vælg en eksisterende kunde i toppen for at bytte kort.</p>
+        </div>
+
+        <div id="trade-content">
+          <!-- Incoming Trade Requests -->
+          <section id="incoming-trades-section" class="card highlight-card" hidden>
+            <h2>Indgående bytteanmodninger (<span id="incoming-trades-count">0</span>)</h2>
+            <div id="incoming-trades-list" class="trade-req-list"></div>
+          </section>
+
+          <!-- Outgoing Trade Requests -->
+          <section id="outgoing-trades-section" class="card" hidden>
+            <h2>Dine sendte bytteanmodninger (<span id="outgoing-trades-count">0</span>)</h2>
+            <div id="outgoing-trades-list" class="trade-req-list"></div>
+          </section>
+
+          <!-- Other Users' Cards -->
+          <div class="row-between section-head">
+            <h2 class="section-title">Kort andre brugere ejer</h2>
+            <button type="button" id="trade-refresh-btn" class="btn ghost small">Opdatér</button>
+          </div>
+          <div id="other-cards-grid" class="cards-grid"></div>
+          <p id="other-cards-empty" class="hint" hidden>Ingen tilgængelige kort hos andre brugere lige nu.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Modal: Propose Trade (Target Card + Value vs Offered Cards + Value + Multi-Select Grid) -->
+  <div id="trade-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="trade-modal-title" hidden>
+    <div class="modal-card modal-wide">
+      <div class="row-between">
+        <h2 id="trade-modal-title">Anmod om byt</h2>
+        <button type="button" id="trade-modal-close" class="btn ghost small">Luk</button>
+      </div>
+
+      <div class="trade-compare">
+        <div class="trade-side">
+          <div class="trade-side-head">
+            <span>Anmodet kort</span>
+            <strong id="trade-wanted-value" class="value-tag">0,00 kr.</strong>
+          </div>
+          <div id="trade-wanted-preview" class="trade-card-preview"></div>
+        </div>
+
+        <div class="trade-vs" aria-hidden="true">⇄</div>
+
+        <div class="trade-side">
+          <div class="trade-side-head">
+            <span>Dit modbud (<span id="trade-offer-count">0</span> kort)</span>
+            <strong id="trade-offer-value" class="value-tag">0,00 kr.</strong>
+          </div>
+          <div id="trade-offer-summary" class="trade-offer-summary">
+            <p class="hint">Vælg ét eller flere af dine kort nedenfor (eller send som 1-vejs anmodning).</p>
+          </div>
+        </div>
+      </div>
+
+      <h3 class="mini-grid-heading">Vælg dine egne kort at byde med</h3>
+      <div id="trade-my-cards-grid" class="mini-cards-grid"></div>
+      <p id="trade-my-cards-empty" class="hint" hidden>Du har ingen ledige kort på lager at byde med.</p>
+
+      <div class="modal-actions">
+        <button type="button" id="trade-modal-cancel" class="btn ghost">Annullér</button>
+        <button type="button" id="trade-modal-submit" class="btn">Send bytteanmodning</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Review Existing Trade ("Se handel") -->
+  <div id="review-trade-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="review-trade-title" hidden>
+    <div class="modal-card modal-wide">
+      <div class="row-between">
+        <h2 id="review-trade-title">Se handel</h2>
+        <button type="button" id="review-trade-close" class="btn ghost small">Luk</button>
+      </div>
+      <p id="review-trade-sub" class="hint"></p>
+
+      <div class="trade-compare">
+        <div class="trade-side">
+          <div class="trade-side-head">
+            <span id="review-wanted-label">Anmodet kort</span>
+            <strong id="review-wanted-value" class="value-tag">0,00 kr.</strong>
+          </div>
+          <div id="review-wanted-preview" class="trade-card-preview"></div>
+        </div>
+
+        <div class="trade-vs" aria-hidden="true">⇄</div>
+
+        <div class="trade-side">
+          <div class="trade-side-head">
+            <span id="review-offer-label">Modbud</span>
+            <strong id="review-offer-value" class="value-tag">0,00 kr.</strong>
+          </div>
+          <div id="review-offer-grid" class="review-offer-grid"></div>
+        </div>
+      </div>
+
+      <div id="review-trade-actions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Portfolio Card List (Afventer afsendelse / Tidligere afsendt) -->
+  <div id="cards-list-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="cards-list-modal-title" hidden>
+    <div class="modal-card modal-wide">
+      <div class="row-between">
+        <h2 id="cards-list-modal-title">Kort</h2>
+        <button type="button" id="cards-list-modal-close" class="btn ghost small">Luk</button>
+      </div>
+      <div id="cards-list-modal-grid" class="cards-grid cards-grid-compact" style="margin-top: 0.75rem;"></div>
+    </div>
+  </div>
+
+  <!-- Modal: API Log -->
+  <div id="log-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="log-modal-title" hidden>
+    <div class="modal-card modal-wide">
+      <div class="row-between">
+        <h2 id="log-modal-title">API-log</h2>
+        <div class="btn-row">
+          <button type="button" id="clear-log-btn" class="btn ghost small">Ryd</button>
+          <button type="button" id="log-modal-close" class="btn ghost small">Luk</button>
+        </div>
+      </div>
+      <p class="hint">Viser alle live HTTP-kald fra denne side til eksisterende Vault- og Shopify-mock endpoints.</p>
+      <ul id="api-log-list" class="api-log-list"></ul>
+      <p id="api-log-empty" class="hint">Ingen API-kald endnu.</p>
+    </div>
+  </div>
+
+  <script src="shop.js"></script>
+</body>
+</html>

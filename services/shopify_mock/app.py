@@ -10,10 +10,21 @@ All data is synthetic (GDPR, constitution principle VI).
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 
 app = FastAPI(title="shopify-mock", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:8080", "http://127.0.0.1:8080"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["Content-Type"],
+)
 
 _state = {"fault": False}
 
@@ -95,6 +106,49 @@ ORDERS: list[dict] = [
 
 class FaultToggle(BaseModel):
     enabled: bool
+
+
+class MockCustomerIn(BaseModel):
+    first_name: str = Field(min_length=1)
+    last_name: str = ""
+    email: str = Field(min_length=3)
+
+
+class MockLineItemIn(BaseModel):
+    title: str = Field(min_length=1)
+    quantity: int = Field(ge=1)
+
+
+class MockOrderCreate(BaseModel):
+    customer: MockCustomerIn
+    twitch_name: str | None = None
+    line_items: list[MockLineItemIn] = Field(min_length=1)
+
+
+@app.post("/__admin/orders", status_code=201)
+def create_mock_order(body: MockOrderCreate) -> dict:
+    """Append a synthetic order to the mock Shopify store (for dev webshop testing)."""
+    next_id = max((o["id"] for o in ORDERS), default=5182934011) + 1
+    next_num = max((o["order_number"] for o in ORDERS), default=1041) + 1
+    note_attrs = (
+        [{"name": "twitch_name", "value": body.twitch_name.strip()}]
+        if body.twitch_name and body.twitch_name.strip()
+        else []
+    )
+    order = {
+        "id": next_id,
+        "order_number": next_num,
+        "created_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "customer": {
+            "first_name": body.customer.first_name.strip(),
+            "last_name": body.customer.last_name.strip(),
+            "email": body.customer.email.strip(),
+        },
+        "note_attributes": note_attrs,
+        "line_items": [{"title": li.title.strip(), "quantity": li.quantity} for li in body.line_items],
+    }
+    ORDERS.append(order)
+    return order
 
 
 @app.get("/admin/api/2024-10/orders.json")
