@@ -409,6 +409,8 @@ def test_is_frame_sharp_boundary(pipeline_mod, score, expected):
         ("Illus. AKIRA EGAWA  199 / 165 ★", "199"),         # embedded in card footer text
         ("12/99", "12"),                                    # 2-digit set total keeps 2 digits
         ("TG01/TG30", "TG01"),                              # subset prefix preserved
+        ("SVIEN095/091", "095"),                            # OCR glued set code onto the number
+        ("SV1EN 4/165", "004"),
         (None, None),
         ("", None),
         ("   ", None),

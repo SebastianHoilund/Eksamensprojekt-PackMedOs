@@ -44,6 +44,9 @@ DEFAULT_MIN_VISUAL_CONFIDENCE: float = 0.85
 _COLLECTOR_NUMBER_RE = re.compile(
     r"(?<![\w/])([A-Za-z]{0,4}[0-9]{1,4}[A-Za-z]?)\s*/\s*([A-Za-z]{0,4}[0-9]{1,4}[A-Za-z]?)(?![\w/])"
 )
+# Fallback: OCR often glues the set code onto the number ("SVI EN 095/091" ->
+# "SVIEN095/091"); accept plain digit/digit directly after a letter.
+_GLUED_COLLECTOR_NUMBER_RE = re.compile(r"[A-Za-z]([0-9]{1,4})\s*/\s*([0-9]{1,4})(?![\w/])")
 
 
 class PipelineStatus(StrEnum):
@@ -140,7 +143,7 @@ def parse_collector_number(ocr_text: str | None) -> str | None:
     if not text:
         return None
 
-    matches = _COLLECTOR_NUMBER_RE.findall(text)
+    matches = _COLLECTOR_NUMBER_RE.findall(text) or _GLUED_COLLECTOR_NUMBER_RE.findall(text)
     if not matches:
         return None
 
