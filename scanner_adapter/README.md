@@ -95,6 +95,13 @@ python3 scanner_adapter/collectorvision_adapter.py \
   --min-visual-confidence 0.85
 ```
 
+**OCR af samlernummeret:**
+
+- Kameraet åbnes i `1920x1080` (`--camera-resolution`), da webcams ellers starter i `640x480`, hvor samlernummeret kun er få pixels højt. Den opløsning, kameraet faktisk leverer, står i `[LIVE]`-linjen ved opstart.
+- OCR kører på en separat udretning af kortet i dets reelle pixelstørrelse (op til 3× `252×352`). Den lille udretning bruges stadig til skarphed og visuelle embeddings.
+- Bundteksten læses først som den er. Findes der intet `X/Y`, prøves varianter i rækkefølge: mørk tekst på farvet baggrund (max-kanal), sort tekst med hvid kontur (full-art/ex-kort, illustrationen fjernes), og lys tekst på mørk baggrund.
+- Læser et kort dårligt, kan du gemme de bundtekst-udsnit, OCR så, samt hvad den læste: `--ocr-debug-dir ./ocr_debug` (maks. 200 frames, kun frames uden samlernummer).
+
 ### C. Live kamera-preview til Streamer-UI'et (`--preview-port`, Phase 13)
 
 Med `--preview-port` starter adapteren en lille MJPEG-server (ren Python stdlib, [preview_server.py](preview_server.py)) i samme lokale proces, så Streamer-UI'et kan vise kamerabilledet med kortramme og streak-status:

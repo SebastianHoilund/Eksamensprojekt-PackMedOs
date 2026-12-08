@@ -63,6 +63,7 @@ from scanner_adapter.pipeline import (  # noqa: E402
     StreamState,
     VisualMatch,
     cosine_similarity,
+    parse_collector_number,
 )
 from scanner_adapter.preview_server import (  # noqa: E402
     DEFAULT_PREVIEW_PORT,
@@ -83,6 +84,16 @@ LIVE_DEFAULT_POLL_INTERVAL = 0.05
 SIMULATED_SHARP_SCORE = 165.0
 SIMULATED_BLUR_SCORE = 35.0
 _UNSET = object()
+
+# OCR runs on a separate warp of the card at its real pixel size in the camera frame
+# (up to OCR_MAX_DEWARP_SCALE x DEWARPED_SIZE): at DEWARPED_SIZE the collector number
+# is only ~5 px tall, too small to read reliably on busy artwork.
+OCR_MAX_DEWARP_SCALE = 3.0
+DEFAULT_CAMERA_RESOLUTION = (1920, 1080)
+OCR_FOOTER_TOP = 0.82   # footer strip (collector number) = bottom 18% of the card
+OCR_HEADER_BOTTOM = 0.18
+_OCR_PAD_PX = 12
+_SEPARATOR_LOOKALIKES = str.maketrans({"|": "/", "\\": "/", "／": "/"})
 
 
 # ---------------------------------------------------------------------------
@@ -515,6 +526,54 @@ DEFAULT_REGISTRATION_ATTEMPTS = 3
 DEFAULT_REGISTRATION_BACKOFF_SECONDS = 0.5
 
 
+def footer_ocr_variants(cv2: object, np: object, crop: object) -> list[tuple[str, object]]:
+    """Preprocessed versions of the footer strip, tried in order until one yields ``X/Y``.
+
+    * ``raw``: the colour crop as-is (cheap, works on plain white/yellow borders).
+    * ``dark_text``: per-pixel max of B,G,R. Saturated backgrounds become bright
+      while black text stays dark, so black numbers on coloured art separate cleanly.
+    * ``outlined``: keeps only dark pixels lying next to near-white pixels, i.e.
+      black text drawn with a thin white outline over artwork (full-art/ex cards),
+      rendered as black-on-white with the artwork removed.
+    * ``light_text``: inverted per-pixel min, for white numbers on dark/coloured art.
+    """
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(4, 8))  # type: ignore[attr-defined]
+    scale = max(1.0, crop.shape[1] / DEWARPED_SIZE[0])  # type: ignore[attr-defined]
+    radius = max(2, int(round(4 * scale)))  # outline + half a stroke, in pixels
+    mx = crop.max(axis=2)  # type: ignore[attr-defined]
+    mn = crop.min(axis=2)  # type: ignore[attr-defined]
+
+    white = ((mn > 160) & ((mx.astype("int16") - mn) < 70)).astype("uint8") * 255
+    kernel = cv2.getStructuringElement(  # type: ignore[attr-defined]
+        cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1)  # type: ignore[attr-defined]
+    )
+    near_white = cv2.dilate(white, kernel) > 0  # type: ignore[attr-defined]
+    outlined = np.full(mx.shape, 255, dtype="uint8")  # type: ignore[attr-defined]
+    outlined[(mx < 120) & near_white] = 0
+
+    variants: list[tuple[str, object]] = [
+        ("raw", crop),
+        ("dark_text", clahe.apply(mx)),  # type: ignore[attr-defined]
+        ("outlined", outlined),
+        ("light_text", clahe.apply(255 - mn)),  # type: ignore[attr-defined]
+    ]
+    padded: list[tuple[str, object]] = []
+    for name, image in variants:
+        if image.ndim == 2:  # type: ignore[attr-defined]
+            image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)  # type: ignore[attr-defined]
+        image = cv2.copyMakeBorder(  # type: ignore[attr-defined]
+            image, _OCR_PAD_PX, _OCR_PAD_PX, _OCR_PAD_PX, _OCR_PAD_PX,
+            cv2.BORDER_CONSTANT, value=(255, 255, 255),  # type: ignore[attr-defined]
+        )
+        padded.append((name, image))
+    return padded
+
+
+def _ocr_result_text(result: object) -> str | None:
+    text = " ".join(item[1] for item in (result or []) if len(item) >= 2)  # type: ignore[union-attr]
+    return text.translate(_SEPARATOR_LOOKALIKES) or None
+
+
 def detection_to_pixel_corners(
     detection: object,
     width: int,
@@ -614,8 +673,10 @@ class CollectorVisionLiveAdapter:
         self,
         camera_index: int = 0,
         reference_embeddings: dict[str, tuple[float, ...]] | None = None,
+        camera_resolution: tuple[int, int] | None = DEFAULT_CAMERA_RESOLUTION,
     ) -> None:
         self.camera_index = camera_index
+        self.camera_resolution = camera_resolution
         self.reference_embeddings = reference_embeddings or {}
         self._cv2: object | None = None
         self._cap: object | None = None
@@ -624,6 +685,9 @@ class CollectorVisionLiveAdapter:
         self._ocr_engine: object | None = None
         self.last_frame: object | None = None    # raw BGR frame (preview only)
         self.last_corners: object | None = None  # ordered card corners or None
+        self.last_ocr_dewarped: object | None = None  # high-res warp used for OCR
+        self.ocr_debug_dir: Path | None = None   # dump footer variants when no number is read
+        self._ocr_debug_count = 0
 
     def open(self) -> None:
         try:
@@ -663,7 +727,21 @@ class CollectorVisionLiveAdapter:
             raise ScannerClientError(f"Could not open webcam index {self.camera_index}.")
         if hasattr(cap, "set") and hasattr(cv2, "CAP_PROP_BUFFERSIZE"):
             cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        if self.camera_resolution is not None and hasattr(cap, "set"):
+            # Webcams default to 640x480, leaving the collector number only a few pixels
+            # tall; the driver picks the nearest supported mode to the one requested.
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, self.camera_resolution[0])
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, self.camera_resolution[1])
         self._cap = cap
+
+    def frame_size_label(self) -> str:
+        """Actual capture resolution reported by the driver, e.g. ``"1920x1080"``."""
+        cv2 = self._cv2
+        if self._cap is None or cv2 is None or not hasattr(self._cap, "get"):
+            return "unknown resolution"
+        width = int(self._cap.get(cv2.CAP_PROP_FRAME_WIDTH))  # type: ignore[attr-defined]
+        height = int(self._cap.get(cv2.CAP_PROP_FRAME_HEIGHT))  # type: ignore[attr-defined]
+        return f"{width}x{height}"
 
     def close(self) -> None:
         if self._cap is not None:
@@ -694,7 +772,8 @@ class CollectorVisionLiveAdapter:
         gray = cv2.cvtColor(dewarped, cv2.COLOR_BGR2GRAY)  # type: ignore[attr-defined]
         sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())  # type: ignore[attr-defined]
 
-        ocr_text, ocr_name = self._extract_ocr(dewarped)
+        ocr_source = self.last_ocr_dewarped if self.last_ocr_dewarped is not None else dewarped
+        ocr_text, ocr_name = self._extract_ocr(ocr_source)
         embedding: tuple[float, ...] | None = None
         if self._embedder is not None:
             embedding = self._embed_dewarped(cv2, dewarped)
@@ -742,6 +821,7 @@ class CollectorVisionLiveAdapter:
 
     def _isolate_and_dewarp(self, cv2: object, frame: object) -> object | None:
         np = importlib.import_module("numpy")
+        self.last_ocr_dewarped = None
         corners = None
         if self._corner_detector is not None:
             detection = self._corner_detector.detect(frame)
@@ -782,6 +862,21 @@ class CollectorVisionLiveAdapter:
         w, h = DEWARPED_SIZE
         dst = np.array([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]], dtype="float32")
         matrix = cv2.getPerspectiveTransform(ordered, dst)  # type: ignore[attr-defined]
+
+        card_h_px = max(
+            float(np.linalg.norm(ordered[3] - ordered[0])),
+            float(np.linalg.norm(ordered[2] - ordered[1])),
+        )
+        ocr_scale = min(OCR_MAX_DEWARP_SCALE, card_h_px / h)
+        if self._ocr_engine is not None and ocr_scale > 1.25:
+            hi_w, hi_h = int(round(w * ocr_scale)), int(round(h * ocr_scale))
+            dst_hi = np.array(
+                [[0, 0], [hi_w - 1, 0], [hi_w - 1, hi_h - 1], [0, hi_h - 1]], dtype="float32"
+            )
+            matrix_hi = cv2.getPerspectiveTransform(ordered, dst_hi)  # type: ignore[attr-defined]
+            self.last_ocr_dewarped = cv2.warpPerspective(  # type: ignore[attr-defined]
+                frame, matrix_hi, (hi_w, hi_h), flags=cv2.INTER_LINEAR  # type: ignore[attr-defined]
+            )
         return cv2.warpPerspective(frame, matrix, (w, h))  # type: ignore[attr-defined]
 
     def render_preview_jpeg(
@@ -833,16 +928,40 @@ class CollectorVisionLiveAdapter:
     def _extract_ocr(self, dewarped: object) -> tuple[str | None, str | None]:
         if self._ocr_engine is None:
             return None, None
+        cv2 = self._cv2
+        np = importlib.import_module("numpy")
         h, w = dewarped.shape[:2]  # type: ignore[attr-defined]
-        footer_crop = dewarped[int(h * 0.82) : h, 0:w]  # type: ignore[index]
-        header_crop = dewarped[0 : int(h * 0.18), 0:w]  # type: ignore[index]
+        footer_crop = dewarped[int(h * OCR_FOOTER_TOP) : h, 0:w]  # type: ignore[index]
+        header_crop = dewarped[0 : int(h * OCR_HEADER_BOTTOM), 0:w]  # type: ignore[index]
 
-        footer_res, _ = self._ocr_engine(footer_crop)  # type: ignore[misc]
+        footer_text: str | None = None
+        tried: list[tuple[str, object, str | None]] = []
+        for name, variant in footer_ocr_variants(cv2, np, footer_crop):
+            text = _ocr_result_text(self._ocr_engine(variant)[0])  # type: ignore[misc]
+            tried.append((name, variant, text))
+            if footer_text is None:
+                footer_text = text  # keep the raw read as fallback
+            if parse_collector_number(text) is not None:
+                footer_text = text
+                break
+        else:
+            self._dump_ocr_debug(tried)
+
         header_res, _ = self._ocr_engine(header_crop)  # type: ignore[misc]
+        return footer_text, _ocr_result_text(header_res)
 
-        footer_text = " ".join(item[1] for item in (footer_res or []) if len(item) >= 2) or None
-        header_text = " ".join(item[1] for item in (header_res or []) if len(item) >= 2) or None
-        return footer_text, header_text
+    def _dump_ocr_debug(self, tried: Sequence[tuple[str, object, str | None]]) -> None:
+        """Save footer variants that produced no collector number (``--ocr-debug-dir``)."""
+        if self.ocr_debug_dir is None or self._cv2 is None or self._ocr_debug_count >= 200:
+            return
+        self._ocr_debug_count += 1
+        self.ocr_debug_dir.mkdir(parents=True, exist_ok=True)
+        stamp = f"{int(time.time() * 1000)}"
+        with (self.ocr_debug_dir / "ocr_log.txt").open("a", encoding="utf-8") as log:
+            for name, image, text in tried:
+                filename = f"{stamp}_{name}.png"
+                self._cv2.imwrite(str(self.ocr_debug_dir / filename), image)  # type: ignore[attr-defined]
+                log.write(f"{filename}\t{text!r}\n")
 
 
 def run_live_camera_loop(
@@ -857,6 +976,8 @@ def run_live_camera_loop(
     grace_frames: int = LIVE_DEFAULT_GRACE_FRAMES,
     preview_port: int | None = None,
     preview_fps: float = DEFAULT_PREVIEW_FPS,
+    ocr_debug_dir: Path | None = None,
+    camera_resolution: tuple[int, int] | None = DEFAULT_CAMERA_RESOLUTION,
     out: TextIO = sys.stdout,
 ) -> int:
     """Continuously capture frames from a host webcam and register confirmed cards.
@@ -866,7 +987,10 @@ def run_live_camera_loop(
     while the scanner/OCR pipeline runs independently at its own pace on the
     latest captured frame.
     """
-    adapter = CollectorVisionLiveAdapter(camera_index=camera_index)
+    adapter = CollectorVisionLiveAdapter(
+        camera_index=camera_index, camera_resolution=camera_resolution
+    )
+    adapter.ocr_debug_dir = ocr_debug_dir
     adapter.open()
     preview_state: PreviewState | None = None
     preview: PreviewServer | None = None
@@ -888,7 +1012,7 @@ def run_live_camera_loop(
     )
     print(
         f"[LIVE] CollectorVision host process started on camera #{camera_index} "
-        f"-> {client.base_url}",
+        f"({adapter.frame_size_label()}) -> {client.base_url}",
         file=out,
     )
 
@@ -988,6 +1112,16 @@ def run_live_camera_loop(
 # ---------------------------------------------------------------------------
 # CLI Entry Point
 # ---------------------------------------------------------------------------
+
+
+def _parse_resolution(raw: str) -> tuple[int, int]:
+    try:
+        width, height = (int(part) for part in raw.lower().split("x"))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected WxH, e.g. 1920x1080, got {raw!r}") from None
+    if width <= 0 or height <= 0:
+        raise argparse.ArgumentTypeError(f"resolution must be positive, got {raw!r}")
+    return width, height
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -1117,6 +1251,26 @@ def build_arg_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--camera-resolution",
+        type=_parse_resolution,
+        default=DEFAULT_CAMERA_RESOLUTION,
+        metavar="WxH",
+        help=(
+            "Capture resolution to request from the webcam in --camera mode; higher keeps the "
+            "collector number readable (default: 1920x1080)."
+        ),
+    )
+    parser.add_argument(
+        "--ocr-debug-dir",
+        type=Path,
+        default=None,
+        metavar="DIR",
+        help=(
+            "In --camera mode, save the footer OCR crops (and what OCR read) for frames where "
+            "no collector number was found; useful for tuning hard-to-read cards."
+        ),
+    )
+    parser.add_argument(
         "--timeout",
         type=float,
         default=DEFAULT_HTTP_TIMEOUT_SECONDS,
@@ -1195,6 +1349,8 @@ def main(
             grace_frames=args.grace_frames,
             preview_port=args.preview_port,
             preview_fps=args.preview_fps,
+            ocr_debug_dir=args.ocr_debug_dir,
+            camera_resolution=args.camera_resolution,
             out=out,
         )
     except OSError as exc:  # e.g. preview port already in use
