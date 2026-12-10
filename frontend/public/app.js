@@ -483,9 +483,10 @@ function createOrdersTableElement(rows) {
   return wrap;
 }
 
-function renderOrders(orders) {
-  ordersCache = orders;
-  for (const order of orders) {
+function renderOrders(orders = ordersCache) {
+  const list = Array.isArray(orders) ? orders : [];
+  ordersCache = list;
+  for (const order of list) {
     if (order.set_code) discoveredSetCodes.add(order.set_code);
     for (const line of order.items ?? []) {
       if (line.set_code) discoveredSetCodes.add(line.set_code);
@@ -495,7 +496,7 @@ function renderOrders(orders) {
 
   const queueEntries = [];
   const completedEntries = [];
-  for (const order of orders) {
+  for (const order of list) {
     const progress = orderProgress(order);
     if (progress.remaining > 0) {
       queueEntries.push({ order, progress });
@@ -1313,7 +1314,7 @@ async function loadCatalogSets() {
     if (e.status !== 401) setStreamError(describeStreamError(e));
   }
   renderSetOptions();
-  renderOrders();
+  if (ordersCache.length > 0) renderOrders(ordersCache);
   renderAssortmentSummary();
   if (!el("assortment-modal").hidden) renderAssortmentTable();
   return catalogSets;
@@ -3552,7 +3553,7 @@ function renderAssortmentSummary() {
   }
   const activeCount = catalogSets.filter((s) => s.is_active !== false).length;
   summary.textContent =
-    `${activeCount} af ${catalogSets.length} sæt aktive i Streamer-sætlås og webshop.`;
+    `${activeCount} af ${catalogSets.length} sæt aktive i sortiment`;
 }
 
 function renderAssortmentTable() {
