@@ -112,3 +112,67 @@
 ### Economic Infrastructure
 - Gode digitale betalinger: MobilePay, Klarna, Stripe
 - Stabil fragt i Danmark (GLS, PostNord)
+
+
+---
+
+## 5. Arbejdsnoter fra FigJam (Konkurrentoverblik, Kilder & Interviewfund 25/11)
+
+> *Overført fra side-noterne på FigJam-siden **BME** (`19:33`) som baggrundsmateriale til omverdensanalysen.*
+
+### 5.1 Konkurrentoverblik *(tjekket 23/11-2026)*
+Ingen af de danske *rip-and-ship*-aktører, vi har fundet, tilbyder en portefølje, hvor kunden kan se sine opbevarede kort, eller mulighed for at bytte dem. Det er netop det hul, Pack Med Os' idé rammer. Whatnot og Cardmarket har handel og auktion, men ingen af dem opbevarer kort for kunden, og danske sælgere kan ikke sælge på Whatnot. Alt er tjekket på aktørernes egne sider d. 23/11-2026; priserne er fra deres webshops, og gebyrerne for platformene er fra hjælpesider og tredjepartskilder.
+
+### 5.2 Kilder *(besøgt 23/11-2026)*
+*Bemærk: Gebyrer ændrer sig ofte, så tjek dem igen, før de kommer i rapporten. Cardmarkets sælgergebyrer stammer fra tredjepartsberegnere, fordi deres officielle gebyrside ikke blev læst.*
+- Pack Med Os – forside
+- Evolution Cards – forside
+- PackNu – forside *(kun søgeresultat)*
+- Cappai – forside
+- TCGM – oversigt over danske rip-and-ship-aktører
+- Card-Binder – Rip & Ship Live Stream
+- Whatnot Help – *Where can I apply to sell on Whatnot?* & *Application Rejection Reasons*
+- Export Your Store – Whatnot-gebyrer i UK og Europa
+- Lengow – *What is Whatnot?*
+- Cardmarket – *New User Guide (trustee-service)*
+- Calcmatic – *Cardmarket fee structure*
+- CardNexus – gebyrsammenligning med Cardmarket
+
+### 5.3 Interviewfund 25/11 – input til BMC, omverdensanalyse og VPC
+*Bygger på transskriptet (fra 36:56) og gruppens interviewnoter 25/11. Optagelsen er utydelig flere steder.*
+
+- **Indtægter:**
+  - Indtægten kommer stort set kun fra salg af pakker.
+  - Twitch-subs og donationer fravælges bevidst – kunderne skal hellere bruge pengene i shoppen; gift-subs går tilbage som giveaways.
+- **Omkostninger:**
+  - Husleje og forsikring for kontoret er nye faste udgifter.
+  - System- og ordregebyrer er steget fra ca. 300 til ca. 2.000 kr./md. i takt med flere ordrer *(tjek tallet – utydelig optagelse)*.
+  - Ikke i minus, men de faste udgifter kan mærkes.
+- **Værdiforslag og kunderelationer:**
+  - Skiller sig ud på community: to personer med humor og *"ping-pong"* på stream samt fysiske møder.
+  - Prøver hele tiden nye formater (fx *pack-pot*) – konkurrenterne kopierer dem.
+  - Markedsføring via Instagram-stories.
+- **TO-BE / fremtid:**
+  - Ejerne foretrækker opkøb af kort for *store credit* frem for et byttesystem.
+  - Forventer få byt – mange kort er kun ca. 20 øre værd, så et gebyr på 10 % giver næsten intet.
+  - Kunder med store hits sælger dem ofte videre selv.
+  - Kortværdier svinger – prisdata skal hentes live fra Cardmarket-API eller PriceCharting, når der handles.
+  - Kunder skriver i dag på Discord om deres kort, og kort flyttes nogle gange mellem kunders poser *(utydeligt i optagelsen)*.
+- **Make-or-buy og praktisk:**
+  - Købt kortgenkendelse (ca. 400 kr./md.) giver ikke mening ved deres nuværende omsætning.
+  - Næste møde: torsdag d. 3/12 – vi viser et udkast.
+  - Små spørgsmål stilles i en Q&A-kanal på Discord; Elliot kan rykke via Messenger.
+- **Virksomhed og mål:**
+  - Hobbyprojekt – alt, hvad der tjenes, går tilbage i firmaet.
+  - Vil ikke være meget større: en stor dag er 17 pakker, og de vil ikke streame mere.
+  - Streamer man., tors. og fre. i ulige uger, 1–2 timer; varierer og er i lavsæson nu.
+- **Proces og lager:**
+  - Køsystem lavet af en ven viser ordrer som overlay i OBS – ordrer skrives altså ikke manuelt ind.
+  - Poser mærkes med kundenavn, Twitch-navn og ordrenummer; hver kunde har sin egen kasse i Billy-reolen.
+  - Der er aldrig sket fejl – men de dobbelttjekker op til 10 gange.
+  - De ved ikke, hvor mange kort og kunder der ligger på lager.
+  - Ca. 20 min. efterarbejde pr. stream – de synes ikke, det er meget.
+- **Krav og data:**
+  - Eneste krav til et nyt system: det skal virke sammen med OBS.
+  - Ønsker bevidst IKKE et dashboard – det skal handle om hygge.
+  - Vi må få et anonymiseret udtræk af ordrer fra Shopify.
