@@ -48,6 +48,36 @@ _COLLECTOR_NUMBER_RE = re.compile(
 # "SVIEN095/091"); accept plain digit/digit directly after a letter.
 _GLUED_COLLECTOR_NUMBER_RE = re.compile(r"[A-Za-z]([0-9]{1,4})\s*/\s*([0-9]{1,4})(?![\w/])")
 
+# Basic Energy cards in Scarlet & Violet (SVE) and Mega Evolution (MEE) print a
+# set code + 1..8 number without a "/Y" denominator (e.g. "SVE EN 002", "MEE 005").
+_BASIC_ENERGY_FOOTER_RE = re.compile(
+    r"(?<![A-Za-z])(?:SVE|MEE)\s*(?:[A-Z]{2}\s*)?0*([1-8])(?![0-9/])",
+    re.IGNORECASE,
+)
+
+# Header text on Basic Energy cards (e.g. "Basic Grass Energy", "Fairy Energy").
+_BASIC_ENERGY_TYPES: tuple[str, ...] = (
+    "grass",
+    "fire",
+    "water",
+    "lightning",
+    "psychic",
+    "fighting",
+    "darkness",
+    "metal",
+    "fairy",
+)
+_BASIC_ENERGY_HEADER_RE = re.compile(
+    r"(?<![A-Za-z])(?:basic\s+)?(" + "|".join(_BASIC_ENERGY_TYPES) + r")\s+energy(?![A-Za-z])",
+    re.IGNORECASE,
+)
+# Markers that unambiguously identify a Pokémon, Trainer, or Special Energy card,
+# used to prevent a glared normal card from falling into Basic Energy visual/header matching.
+_NON_BASIC_ENERGY_HEADER_RE = re.compile(
+    r"(?<![A-Za-z])(?:hp|trainer|supporter|item|stadium|tool|special|stage\s*[12]|vmax|vstar|gx|ex)(?![A-Za-z])",
+    re.IGNORECASE,
+)
+
 
 class PipelineStatus(StrEnum):
     """Deterministic per-frame decision states of the 4-step scanner pipeline."""
@@ -78,6 +108,7 @@ class CatalogCandidate:
     set_code: str
     card_number: str
     variant: str = "NORMAL"
+    image_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -158,6 +189,46 @@ def parse_collector_number(ocr_text: str | None) -> str | None:
             return numerator.zfill(len(denominator))
         return numerator
     return numerator
+
+
+def parse_basic_energy_number(ocr_text: str | None) -> str | None:
+    """Extract zero-padded number ``"001"``..``"008"`` from an ``SVE``/``MEE`` Basic Energy footer.
+
+    Returns ``None`` if ``ocr_text`` already contains an ``X/Y`` collector number or
+    does not match a Basic Energy footer code.
+    """
+    if ocr_text is None or not isinstance(ocr_text, str):
+        return None
+    text = ocr_text.strip()
+    if not text or parse_collector_number(text) is not None:
+        return None
+    match = _BASIC_ENERGY_FOOTER_RE.search(text)
+    if match is None:
+        return None
+    return match.group(1).zfill(3)
+
+
+def parse_basic_energy_type(ocr_name: str | None) -> str | None:
+    """Extract the Basic Energy type (e.g. ``"fire"``) from header OCR text.
+
+    Returns ``None`` for Pokémon, Trainer, or Special Energy headers.
+    """
+    if ocr_name is None or not isinstance(ocr_name, str):
+        return None
+    text = ocr_name.strip()
+    if not text or _NON_BASIC_ENERGY_HEADER_RE.search(text):
+        return None
+    match = _BASIC_ENERGY_HEADER_RE.search(text)
+    if match is None:
+        return None
+    return match.group(1).casefold()
+
+
+def is_non_energy_header(ocr_name: str | None) -> bool:
+    """Return ``True`` when header OCR clearly indicates a Pokémon, Trainer, or Special Energy card."""
+    if ocr_name is None or not isinstance(ocr_name, str):
+        return False
+    return _NON_BASIC_ENERGY_HEADER_RE.search(ocr_name) is not None
 
 
 def cosine_similarity(vec_a: Sequence[float], vec_b: Sequence[float]) -> float:
@@ -244,6 +315,7 @@ class SetLockedScannerPipeline:
         self._streak: int = 0
         self._grace_misses: int = 0
         self._latched_univ_kort_id: str | None = None
+        self._energy_pool_cache: tuple[CatalogCandidate, ...] | None = None
 
     def reset(self) -> None:
         """Clear pending multi-frame streak and post-confirmation card latch."""
@@ -315,6 +387,51 @@ class SetLockedScannerPipeline:
             return None
         return candidate
 
+    def _get_energy_candidates(self) -> tuple[CatalogCandidate, ...]:
+        """Return Basic Energy catalog candidates (cached once non-empty)."""
+        if self._energy_pool_cache is not None:
+            return self._energy_pool_cache
+        raw = self._catalog_lookup(ENERGY_SET_CODE, None)
+        energy = tuple(c for c in raw if c.set_code.upper() == ENERGY_SET_CODE)
+        if energy:
+            self._energy_pool_cache = energy
+        return energy
+
+    def _try_basic_energy_ocr(self, frame: FrameObservation) -> CatalogCandidate | None:
+        """Identify a Basic Energy card via ``SVE``/``MEE`` footer code or header type name."""
+        energy_num = parse_basic_energy_number(frame.ocr_text)
+        energy_type = parse_basic_energy_type(frame.ocr_name)
+        if energy_num is None and energy_type is None:
+            return None
+
+        energy_pool = self._get_energy_candidates()
+        if not energy_pool:
+            return None
+
+        by_num = (
+            tuple(c for c in energy_pool if c.card_number == energy_num)
+            if energy_num is not None
+            else ()
+        )
+        by_type = (
+            tuple(
+                c
+                for c in energy_pool
+                if parse_basic_energy_type(c.name) == energy_type
+            )
+            if energy_type is not None
+            else ()
+        )
+
+        if energy_num is not None and energy_type is not None:
+            overlap = tuple(c for c in by_num if c in by_type)
+            return overlap[0] if len(overlap) == 1 else None
+        if len(by_num) == 1:
+            return by_num[0]
+        if len(by_type) == 1:
+            return by_type[0]
+        return None
+
     def _identify_card(
         self,
         frame: FrameObservation,
@@ -347,15 +464,44 @@ class SetLockedScannerPipeline:
                     return visual_hit, "VISUAL", ()
                 return None, None, narrowed
 
+        # Step 3b (Option A): Basic Energy cards have no X/Y collector number;
+        # match via SVE/MEE footer code or "Basic <Type> Energy" header text.
+        if card_number is None:
+            energy_ocr_hit = self._try_basic_energy_ocr(frame)
+            if energy_ocr_hit is not None:
+                return energy_ocr_hit, "OCR", ()
+
         # OCR failed to parse a collector number or yielded 0 matches in the locked set:
         # restrict visual & manual fallback strictly to candidates in effective_set.
         set_pool = self._filter_to_set(
             self._catalog_lookup(effective_set, None),
             effective_set,
         )
-        visual_hit = self._try_visual_match(frame, set_pool, effective_set)
+        non_energy_header = is_non_energy_header(frame.ocr_name)
+        visual_pool = (
+            tuple(c for c in set_pool if c.set_code.upper() != ENERGY_SET_CODE)
+            if non_energy_header
+            else set_pool
+        )
+        visual_hit = self._try_visual_match(frame, visual_pool, effective_set)
         if visual_hit is not None:
             return visual_hit, "VISUAL", ()
+
+        # Step 4b (Option B): visual fallback against the 9 Basic Energy cards
+        # (covers SWSH/SM era Energy cards with no number or type name in text),
+        # guarded so cards with Pokémon/Trainer headers are never misclassified.
+        if (
+            card_number is None
+            and effective_set is not None
+            and self._visual_matcher is not None
+            and not non_energy_header
+        ):
+            energy_pool = self._get_energy_candidates()
+            if energy_pool:
+                energy_visual_hit = self._try_visual_match(frame, energy_pool, effective_set)
+                if energy_visual_hit is not None:
+                    return energy_visual_hit, "VISUAL", ()
+
         return None, None, set_pool
 
     def process_frame(
