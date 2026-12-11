@@ -230,3 +230,48 @@ Prompten nedbryder de godkendte designartefakter (`spec.md`, `plan.md`, `data-mo
 ### 3. Rød tråd og metodebidrag
 - **Kobling til Spec Kit & arkitektur:**  
   Med `T073` bestået er hele Spec Kit-kæden (`constitution.md` `v1.1.0` → `spec.md` → `plan.md` → `tasks.md` `T001`–`T073`) lukket og verificeret i kørende Docker-drift — med direkte dokumentation af V-modellens testniveauer (unit, API/DB-integration, OpenAPI-kontrakt og system-E2E) samt alle SWA-fokusområder.
+
+
+---
+
+## 2026-12-03–11 — Fase: `implement` (Phase 13–15: `T074`–`T095` — Produktgennemgang, Live-scanning, Kort-sortiment & Persisterede Bytteforslag)
+
+### 1. Udvalgte nøgleprompts / brugerintention
+> *"Implementér forbedringer fra manuel produktgennemgang (fler-sæts ordrelinjer, energikort, forenklet stream-flow, MJPEG-preview, korthistorik, søgbar kundedropdown), tilføj dynamisk `card_sets`-katalog med PackMedOs' 29 aktive sæt og upstream-import, persister bytteforslag i PostgreSQL, og forbedr full-art/ex OCR-præcision."*
+
+**Kort forklaring på valg:**  
+Efter den første fulde MVP-verifikation (`T073`) afdækkede gruppens manuelle gennemgang konkrete driftsbehov i både stream- og lagerarbejdsgangen. Denne udvidelsesrunde (`T074`–`T095`) viser, hvordan systemet videreudvikles styret og arkitekturkonsistent uden at bryde 3-lags grænser, AGPL-3.0-isolation eller eksisterende tests.
+
+### 2. AI-forslag vs. gruppens beslutning og verifikation
+- **Hvad der blev drøftet og besluttet af gruppen:**  
+  1. **Sletning af fejlscannede kort under aktiv stream-pose vs. Princip III (`constitution.md` `v1.1.0` → `v1.2.0`):** Under live-test viste der sig behov for at kunne slette et fejl- eller dobbeltscannet kort, mens posen stadig er åben på streamen. I stedet for at svække den generelle sletningsbeskyttelse på lagerkort besluttede gruppen en præcis database-håndhævet grænse: `DELETE /api/v1/cards/{unik_kort_id}` samt PostgreSQL-triggerne `prevent_card_item_delete` og `prevent_ownership_log_mutation` tillader *udelukkende* sletning af et `IN_VAULT`-kort (og dets `INIT`-log), mens posen stadig er aktiv i `system_settings.active_bag_id` og kortet ingen efterfølgende ejerskabshændelser har. Så snart posen lukkes post-scanning, er kort og ejerskabslog permanent uforanderlige. Præciseringen blev eksplicit godkendt af gruppen og indskrevet i `constitution.md` (`v1.2.0`).
+  2. **Dynamisk kortkatalog og ny `CatalogSourcePort` (`T088`, `T092`, `T093`):** I stedet for hardkodede sæt-lister i frontend blev udvidelser flyttet til `card_sets` (med `is_active` sortimentsstyring for PackMedOs' 29 aktive booster-sæt) og en ny udskiftelig domæneport `CatalogSourcePort` (`PokemonTcgCatalogAdapter` mod `PokemonTCG/pokemon-tcg-data`), mens bundlet offline-data (`card_sets.json`/`catalog_sets.json`) sikrer offline Docker-drift.
+  3. **Persisterede bytteforslag (`T091`) & lokal dev/demo-testharness (`shop.html`):** Afventende bytteforslag blev flyttet fra browser-`localStorage` til ACID-sikrede PostgreSQL-tabeller (`trade_proposals` & `trade_proposal_offers`), og `frontend/public/shop.html` blev afgrænset som et lokalt dev/demo-testværktøj (på `ADMIN`-JWT) til afprøvning af `US7`/`US8`-endpoints uden at ændre MVP'ens produktionsscope.
+- **Hvordan vi tjekkede, at implementeringen holdt:**  
+  Verificeret gennem `T095`: `docker compose up --build -d`, `docker compose exec -T backend pytest -v` (**732 passed, 1 skipped, 0 failed** inkl. 6/6 OpenAPI-paritetstests i `test_openapi_sync.py`), AST-verifikation af 3-lags imports og AGPL-3.0-grænsen (`0` overtrædelser), `node --check` på `frontend/public/app.js` og `shop.js`, samt fuld `docker compose run --rm --build seed`-kørsel.
+
+### 3. Rød tråd og metodebidrag
+- **Kobling til Spec Kit & arkitektur:**  
+  Udvidelserne demonstrerer, hvordan Ports & Adapters (`CatalogSourcePort`) og en eksplicit OpenAPI-kontrakt (`contracts/swagger.json` ↔ `spec/swagger.json`) gør det muligt at tilføje nye tabeller, endpoints og UI-flows (Kort-sortiment, upstream import, bytteforslag, full-art OCR) uden arkitekturskred og med fuld automatisk regressionsdækning.
+
+
+---
+
+## 2026-12-11 — Fase: `converge` (Før-aflevering synkronisering & konvergenskontrol)
+
+### 1. Udvalgte nøgleprompts / brugerintention
+> *"Before converging check if any of the changes to the system (see phase 13, etc) requires changes to plan.md, spec.md or other speckit documents."* → *"/speckit-converge"*
+
+**Kort forklaring på valg:**  
+Inden endelig konvergenskontrol bad gruppen om en fuld afvigelseskontrol mellem den opdaterede kodebase og samtlige Spec Kit-dokumenter, så dokumentation og kode er 100 % synkroniserede før eksamensaflevering.
+
+### 2. AI-forslag vs. gruppens beslutning og verifikation
+- **Afvigelser opdaget og løst før/under `converge`:**  
+  1. **Spec Kit-synkronisering:** `spec.md`, `plan.md`, `data-model.md`, `contracts/external-integrations.md`, `quickstart.md` og `constitution.md` (`v1.2.0`) blev opdateret konsistent for `card_sets`/`FR-023`, `CatalogSourcePort`, `trade_proposals`, `shop.html` som dev-testharness, full-art/ex OCR og Princip III's præcisering for åben vs. lukket stream-pose.
+  2. **Konvergensfund (`Phase 14: Convergence`, `T096`–`T097`):** `/speckit-converge` kontrollerede alle 23 `FR`-krav, 9 User Stories, 9 succeskriterier og alle 9 kerneprincipper i `constitution.md` (100 % bestået i kode og tests) og fangede to konkrete resterende punkter: manglende `prompt_log.md`-indlæg for Phase 13–15/converge (`T096`, Constitution Workflow Gate) samt en forældet konsoltekst (`"5 saet"`) i `seed_demo.py` (`T097`).
+- **Hvordan vi tjekkede, at alt stemte:**  
+  Begge konvergensopgaver (`T096`–`T097`) blev implementeret og verificeret mod kørende Docker-seed (`docker compose run --rm --build seed`), hvorefter alle opgaver i `tasks.md` (`T001`–`T097`) er afkrydset og kodebasen konvergeret 100 % mod specifikation, plan og constitution.
+
+### 3. Rød tråd og metodebidrag
+- **Kobling til Spec Kit & arkitektur:**  
+  `/speckit-converge` lukker hele Spec Kit-livscyklussen (`constitution` → `specify` → `clarify` → `plan` → `checklist` → `tasks` → `analyze` → `implement` ↔ `converge`) og dokumenterer konkret, hvordan en uafhængig konvergenskontrol fanger selv mindre governance- og dokumentationsafvigelser, som ellers let overses ved manuel gennemgang.

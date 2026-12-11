@@ -24,16 +24,22 @@ erDiagram
     users ||--o{ card_items : "owns (current_owner_id)"
     users ||--o{ shipments : "requests"
     users ||--o{ ownership_logs : "from_user / to_user"
+    users ||--o{ trade_proposals : "from_user / to_user"
 
     orders ||--|{ order_items : "contains pack lines (1..*)"
     orders ||--o{ inventory_bags : "produces (0..*)"
     order_items ||--o{ inventory_bags : "opened into (0..*)"
     inventory_bags ||--o{ card_items : "contains"
+    card_sets ||--o{ card_catalog : "groups (logical set_code)"
     card_catalog ||--o{ card_items : "describes"
 
     card_items ||--o{ ownership_logs : "audited in"
     shipments ||--|{ shipment_items : "includes"
     card_items ||--o| shipment_items : "fulfilled via (0..1)"
+
+    trade_proposals ||--o{ trade_proposal_offers : "offers (0..*)"
+    card_items ||--o{ trade_proposals : "wanted_card_id"
+    card_items ||--o{ trade_proposal_offers : "offered card"
 
     system_settings }o--o| inventory_bags : "points to active_bag_id"
 ```
@@ -204,6 +210,8 @@ Singleton-række (`config_id = 1`) som persisterer konfiguration og live stream-
 - `idx_card_items_status_created_at ON card_items (status, created_at)` — hurtigt lageroverblik og liggetidsfilter (`US-07`).
 - `idx_ownership_logs_card_created ON ownership_logs (unik_kort_id, created_at)` — fuld historik pr. kort.
 - `idx_users_name_lower ON users (LOWER(name))` og `idx_users_twitch_lower ON users (LOWER(twitch_name))` — hurtig kundesøgning.
+- `idx_order_items_order ON order_items (order_id, order_item_id)` og `idx_inventory_bags_order_item ON inventory_bags (order_item_id)` — hurtig kobling mellem fler-sæts ordrelinjer og poser.
+- `idx_trade_proposals_status_users ON trade_proposals (status, from_user_id, to_user_id)`, `idx_trade_proposals_wanted_card ON trade_proposals (wanted_card_id)` og `idx_trade_proposal_offers_card ON trade_proposal_offers (unik_kort_id)` — hurtigt opslag og konfliktkontrol på persisterede bytteforslag.
 
 ---
 
@@ -237,5 +245,5 @@ stateDiagram-v2
 
 ## 6. Mapping mellem Domænemodel (`domain/`) og Database (`persistence/`)
 
-- **Ren Python-domænemodel (`backend/src/vault/domain/models.py`)**: Definerer `@dataclass(frozen=True)`-klasser (`User`, `Order`, `InventoryBag`, `CardCatalogEntry`, `CardItem`, `OwnershipLogEntry`, `Shipment`, `PicklistGroup`, `SystemSettings`) samt `StrEnum`-typer (`UserRole`, `BagStatus`, `CardStatus`, `OwnershipEventType`, `ShipmentStatus`) og `Decimal` til priser/grænser — uden Pydantic-, FastAPI- eller `psycopg`-imports.
+- **Ren Python-domænemodel (`backend/src/vault/domain/models.py`)**: Definerer `@dataclass(frozen=True)`-klasser (`User`, `Order`, `OrderItem`, `InventoryBag`, `CardSet`, `CardCatalogEntry`, `CardItem`, `OwnershipLogEntry`, `OwnershipLogDetail`, `Shipment`, `PicklistGroup`, `TradeProposal`, `SystemSettings`) samt `StrEnum`-typer (`UserRole`, `BagStatus`, `CardStatus`, `OwnershipEventType`, `ShipmentStatus`, `TradeProposalStatus`) og `Decimal` til priser/grænser — uden Pydantic-, FastAPI- eller `psycopg`-imports.
 - **Repository-mapping (`backend/src/vault/persistence/repositories/`)**: Oversætter SQL-rækker til domæne-dataclasses ved læsning og håndterer eksplicitte `with conn.transaction():`-blokke med `SELECT ... FOR UPDATE` ved ejerskabs-, rettelses-, annullerings- og forsendelsesændringer.
