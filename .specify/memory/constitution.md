@@ -1,14 +1,12 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.0 -> 1.1.0
-- Modified principles: None
-- Modified sections:
-  - Udviklingsworkflow og Kvalitets-Gates: expanded documentation requirement into mandatory ongoing AI prompt & decision logging in eksamensarbejde/team/prompt_log.md
+- Version change: 1.1.0 -> 1.2.0
+- Modified principles:
+  - III. Uforanderlig Sporbarhed og ACID-transaktioner: clarified that permanent delete protection on CardItem and OwnershipLog applies to cards in closed/finalized bags once they enter the inventory (post-scanning), whereas mis- or double-scanned IN_VAULT cards may be deleted while their bag is still open as the active stream bag (system_settings.active_bag_id) and has no subsequent ownership events.
+- Modified sections: None
 - Added sections: None
 - Removed sections: None
-- Follow-up items for downstream Spec Kit phases (no unfinished constitution TODOs):
-  - Resolve exact RBAC role enum names (Streamer vs. Lageransvarlig/Admin) during /speckit-specify & /speckit-clarify
-  - Confirm per-card CardItem registration vs. bulk counts during /speckit-specify & /speckit-clarify
+- Affected downstream artifacts: specs/001-digital-card-vault/spec.md (FR-010), plan.md (Constitution Check & Phase 14), data-model.md (prevent_card_item_delete & prevent_ownership_log_mutation triggers), backend/src/vault/persistence/schema.sql.
 -->
 # Pack Med Os – Digitalt Kortlager Constitution
 
@@ -41,9 +39,14 @@ og OBS-samspil uden afbrydelser er ejernes eneste ufravigelige driftskrav.
 
 Ingen oprettelse eller ændring af ejerskab må gennemføres uden en samtidig append-only registrering
 i `OwnershipLog` (hvem, hvad, hvornår og hændelsestype) udført i én samlet ACID-databasetransaktion
-i PostgreSQL. Rækker i `OwnershipLog` samt registrerede kort i lageret MÅ ALDRIG slettes eller
+i PostgreSQL. Så snart en pose er lukket efter scanning, og kortene er endeligt indgået i lageret
+(post-scanning), MÅ rækker i `OwnershipLog` samt registrerede kort i lageret ALDRIG slettes eller
 overskrives historisk; afsendte kort bevares med afsendt status, og virksomhedens opkøbte samt
-donerede kort ejes af dedikerede systemkonti.
+donerede kort ejes af dedikerede systemkonti. *Præcisering for live-registrering:* Mens en pose
+stadig er åben som den aktuelt aktive stream-pose under indscanning (`active_bag_id`), må en `ADMIN`
+slette et fejl- eller dobbeltscannet `IN_VAULT`-kort (samt dets oprindelige `INIT`-post), såfremt
+kortet ikke har øvrige ejerskabshændelser — så snart posen lukkes, er både kort og ejerskabslog
+permanent uforanderlige og sletningsbeskyttede på databaseniveau.
 
 *Rationale:* Erstatter op til 10 manuelle dobbelttjek med dokumenterbar dataintegritet og
 garanterer, at fejl midt i et ejerskifte eller store-credit-opkøb ruller hele transaktionen tilbage
@@ -181,4 +184,4 @@ skabeloner og ad hoc-beslutninger. Enhver tilføjelse eller fravigelse kræver:
 4. Ved hvert review, `/speckit-analyze` og `/speckit-converge` kontrolleres overholdelse af samtlige
    9 kerneprincipper.
 
-**Version**: 1.1.0 | **Ratified**: 2026-11-30 | **Last Amended**: 2026-11-30
+**Version**: 1.2.0 | **Ratified**: 2026-11-30 | **Last Amended**: 2026-12-11

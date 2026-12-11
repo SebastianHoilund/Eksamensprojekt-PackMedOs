@@ -298,7 +298,7 @@
 
 ### Phase 13 Verification
 
-- [ ] T095 Run full regression & contract verification (`docker compose up --build -d`, `docker compose exec backend pytest -v`, `test_openapi_sync.py`, 3-layer AST import check, AGPL boundary check, `node --check frontend/public/app.js`, and `docker compose run --rm --build seed` walkthrough check)
+- [X] T095 Run full regression & contract verification (`docker compose up --build -d`, `docker compose exec backend pytest -v`, `test_openapi_sync.py`, 3-layer AST import check, AGPL boundary check, `node --check frontend/public/app.js`, and `docker compose run --rm --build seed` walkthrough check)
 
 ---
 
@@ -376,3 +376,11 @@ Task: "T044 [P] [US3] Implement standalone 4-step scanner pipeline in scanner_ad
 - `[P]` = paralleliserbar opgave (forskellige filer, ingen blokerende afhængighed).
 - `[US#]` = sporing til User Story i [spec.md](./spec.md).
 - Kør `/speckit-analyze` efter opgavelisten er genereret for at verificere 100 % konsistens mellem `spec.md`, `plan.md`, `data-model.md`, `contracts/swagger.json` og `tasks.md`, før `/speckit-implement` startes.
+
+
+---
+
+## Phase 14: Convergence
+
+- [X] T096 Update `eksamensarbejde/team/prompt_log.md` with AI prompt and architectural decision entries covering Phase 13–15 (`T074`–`T095`), `constitution.md` `v1.2.0` Princip III clarification, and convergence per Constitution Workflow Gate (CRITICAL) (partial)
+- [X] T097 Update the demo seed console summary in `backend/src/vault/persistence/seed_demo.py` to report the actual loaded `SUPPORTED_SETS` / active set count instead of the hardcoded `"5 saet"` message per T092 / plan: Phase 15 (partial)
