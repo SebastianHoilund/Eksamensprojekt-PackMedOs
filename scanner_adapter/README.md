@@ -123,6 +123,19 @@ python3 scanner_adapter/collectorvision_adapter.py --camera 0 --preview-port 809
 
 Trin-for-trin opsætning på en Windows-vært står i [manual_test_guide.md](../manual_test_guide.md) under **Del 3**.
 
+### D. Windows 1-kliks genvej & TkInter GUI-kontrolpanel (`start_packmedos.bat` / `launcher.py`)
+
+For daglig brug uden PowerShell-kommandoer kan hele systemet og kortscanneren styres via det indbyggede TkInter-kontrolpanel ([launcher.py](launcher.py), 100 % Python stdlib):
+
+- **Windows-genvej:** Dobbeltklik på [start_packmedos.bat](../start_packmedos.bat) i projektroden (finder automatisk `%USERPROFILE%\.venvs\pmo-scanner\Scripts\pythonw.exe` uden et sort konsolvindue).
+- **Manuel start (Windows/macOS/Linux):** `python scanner_adapter/launcher.py`
+- **Funktioner:**
+  - **▶ Start alt** starter Docker (`docker compose up -d`), venter på `/api/v1/health` og starter derefter scanneren på det valgte kamera.
+  - **Find kameraer** auto-detekterer tilsluttede kameraer (`0`–`5`) og opløsning via OpenCV i scanner-venv'et; skift i kamera-dropdown'en mens scanneren kører genstarter automatisk scanneren på det nye kamera.
+  - Hurtigknapper til **Frontend (`:8080`)**, **Swagger UI (`:8081`)** og **Demo-shop (`:8080/shop.html`)**.
+  - Foldbare paneler til **Avancerede indstillinger** (preview-port, opløsning, `required-frames`, `min-sharpness`, Backend URL, Scanner Python-sti) og **Live log** for både Docker og scanner.
+  - Ved lukning af vinduet spørger en dialog hvilke kørende dele (kortscanner og/eller `docker compose down`) der skal stoppes.
+
 Vis alle tilgængelige CLI-indstillinger med:
 
 ```bash

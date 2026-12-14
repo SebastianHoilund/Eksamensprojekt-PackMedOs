@@ -31,7 +31,7 @@ Denne guide beskriver, hvordan hele systemet startes lokalt med Docker Compose, 
 
 ## 2. Opstart af Alle Services (`docker compose up --build`)
 
-Start hele stakken med én kommando fra repository-roden:
+Start hele stakken med én kommando fra repository-roden (eller på Windows: dobbeltklik på **`start_packmedos.bat`** i projektroden for at styre både Docker og lokal kamera-scanner via TkInter-kontrolpanelet `scanner_adapter/launcher.py`):
 
 ```bash
 docker compose up --build -d
