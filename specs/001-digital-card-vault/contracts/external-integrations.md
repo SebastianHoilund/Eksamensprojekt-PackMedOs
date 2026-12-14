@@ -38,10 +38,11 @@
 
 ### Transformations- og Fejlregler
 1. **GDPR-dataminimering ved grænsen (`FR-002`)**: `last_name` gemmes aldrig i fuld længde; domænereglen omdanner `"Mads"` + `"Kristensen"` til `"Mads K."` før persistens.
-2. **Deterministisk sæt-udledning (`FR-001`, `FR-006`)**: Domænereglen udleder `orders.set_code` fra `line_items` (fx `"Pokémon 151 Booster Pack"` → `"sv3pt5"`, `"Stellar Crown"` → `"sv7"`). Hvis ordren blander flere udvidelser eller ikke matcher en kendt udvidelse, sættes `set_code = NULL` (falder tilbage til `"ALL"`).
+2. **Deterministisk sæt-udledning (`FR-001`, `FR-006`, `FR-023`)**: Domænereglen udleder både per-linje `order_items.set_code` og samlet `orders.set_code` fra `line_items` dynamisk ud fra persisterede udvidelser i `card_sets` (fx `"Pokémon 151 Booster Pack"` → `"sv3pt5"`, `"Stellar Crown"` → `"sv7"`). Hvis ordren blander flere udvidelser eller ikke matcher en kendt udvidelse, sættes `orders.set_code = NULL` (mens hver `order_items`-linje stadig beholder sin egen `set_code`).
 3. **Idempotens (`FR-001`)**: `shopify_order_id` (`id`) er `UNIQUE`; gentagen synkronisering opretter ikke dubletter.
 4. **Nedetidshåndtering (`NFR-08`)**: Hvis `shopify-mock` svarer med timeout (`> 3.0s`) eller HTTP `5xx`, returnerer `POST /api/v1/orders/sync` HTTP `502 Bad Gateway` uden manuel ordre-fallback.
-5. **Udskiftelighed**: Skift til rigtig Shopify kræver kun opdatering af `SHOPIFY_BASE_URL` og `SHOPIFY_ACCESS_TOKEN` i `.env`.
+5. **Dev-testendpoint (`POST /__admin/orders`)**: Til lokal test og demonstration (bl.a. fra `frontend/public/shop.html`) eksponerer `shopify-mock` desuden `POST /__admin/orders`, som tilføjer en ny syntetisk ordre til mock-butikkens in-memory liste, før `POST /api/v1/orders/sync` henter den.
+6. **Udskiftelighed**: Skift til rigtig Shopify kræver kun opdatering af `SHOPIFY_BASE_URL` og `SHOPIFY_ACCESS_TOKEN` i `.env`.
 
 ---
 
@@ -100,4 +101,18 @@ Content-Type: application/json
 ```
 
 - Hvis OCR fejler på et skarpt udrettet kort, falder adapteren tilbage til `CollectorVision` `NeuralEmbedder` visuel cosine-matching **strengt begrænset til kandidater i `active_set_code`** — og ved fortsat lav sikkerhed sendes kortkandidaterne til hurtigt manuelt valg fra det låste sæt i browser-UI'et (`FR-008`, `SC-005`).
-- Serveren afviser med `409 Conflict`, hvis ingen aktiv pose er valgt, eller hvis `univ_kort_id`'s sæt ikke matcher `system_settings.active_set_code` (når `active_set_code != "ALL"` og `enforce_set_lock = true`).
+- Serveren afviser med `409 Conflict`, hvis ingen aktiv pose er valgt, eller hvis `univ_kort_id`'s sæt ikke matcher `system_settings.active_set_code` (når `active_set_code != "ALL"` og `enforce_set_lock = true`). Basis-energikort (`set_code = 'ENERGY'`) er altid undtaget sætlåsen både i adapter og backend.
+- **Full-art/ex OCR, lav-latens preview & fejlsøgning**: Kameraet åbnes i `1920x1080` (`--camera-resolution`), OCR kører på en separat højopløst udretning (op til 3× `252×352`) med flertrins-forbehandling (inkl. sort tekst med hvid kontur til full-art/ex-kort), `grace_frames` tolererer kortvarige slørede frames under live-scanning, og `--ocr-debug-dir` gemmer ugenkendte bundtekst-udsnit til fejlsøgning. Med `--preview-port 8090` starter `scanner_adapter/preview_server.py` en lokal MJPEG-preview-server (`http://127.0.0.1:8090/stream.mjpg` og `/status` med localhost-CORS) direkte til Streamer-UI'et uden at bryde AGPL-3.0-grænsen.
+
+---
+
+## 4. `CatalogSourcePort` ↔ Upstream Pokémon TCG Katalog (`PokemonTCG/pokemon-tcg-data`)
+
+### Arkitekturgrænse og Formål (`T088`, `T092`, `T093`, `FR-023`)
+- **Port i domænelaget**: `CatalogSourcePort` (`backend/src/vault/domain/ports.py`) med metoderne:
+  - `fetch_sets_index() -> list[CardSet]` (henter opdateret indeks over alle tilgængelige Pokémon TCG-udvidelser med `is_active = False`)
+  - `fetch_set_cards(set_code: str) -> list[CardCatalogEntry]` (henter og normaliserer samtlige kort i ét valgt sæt)
+- **Adapter i persistenslaget**: `PokemonTcgCatalogAdapter` (`backend/src/vault/persistence/adapters/pokemon_tcg_catalog_adapter.py`) bruger `catalog_sync.py` mod `PokemonTCG/pokemon-tcg-data` (`sets/en.json` og `cards/en/{set_code}.json`).
+- **Fejlhåndtering og offline-robusthed**:
+  - Alle netværks-, timeout-, HTTP- og JSON-parsefejl mappes til `UpstreamUnavailableError` (HTTP `502 Bad Gateway` på `GET /api/v1/catalog/sets/upstream` og `POST /api/v1/catalog/sets/import`).
+  - Ved opstart og i offline Docker-drift seedes de 29 aktive PackMedOs-sæt fra bundlet data (`backend/src/vault/persistence/data/card_sets.json` og `catalog_sets.json`), så live-stream og lagerdrift aldrig afhænger af ekstern GitHub-adgang.

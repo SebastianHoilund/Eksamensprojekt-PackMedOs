@@ -61,7 +61,8 @@ flowchart LR
 │   └── src/vault/               # presentation/, application/, domain/, persistence/, main.py, config.py
 ├── frontend/                    # Statisk OBS-venlig intern browser-UI (nginx:alpine, :8080)
 ├── services/shopify_mock/       # Simuleret Shopify Admin REST API + /__admin/fault (:8001)
-├── scanner_adapter/             # Selvstændig lokal 4-trins sæt-låst kortscanner (AGPL-3.0 isoleret)
+├── scanner_adapter/             # Selvstændig lokal 4-trins kortscanner + TkInter GUI-launcher (AGPL-3.0 isoleret)
+├── start_packmedos.bat          # Windows 1-kliks genvej til TkInter-kontrolpanelet (Docker + kamera-scanner)
 ├── spec/swagger.json            # OpenAPI 3.0.3-kontrakt serveret i Swagger UI (:8081)
 ├── specs/001-digital-card-vault/# Spec Kit designartefakter (spec, plan, data-model, contracts, quickstart)
 ├── docker-compose.yml           # Samlet lokal container-topologi
@@ -110,7 +111,18 @@ Udfyld variablerne i `.env` (backenden er **fail-closed** via `backend/src/vault
 
 ---
 
-## 3. Opstart og drift med `docker compose up --build`
+## 3. Opstart og drift med `docker compose up --build` (eller 1-kliks GUI på Windows)
+
+### Hurtig opstart på Windows (`start_packmedos.bat`)
+
+Dobbeltklik på **[start_packmedos.bat](start_packmedos.bat)** i projektroden for at åbne det lokale TkInter-kontrolpanel (`scanner_adapter/launcher.py`):
+
+- **▶ Start alt:** Starter hele Docker-stakken (`docker compose up -d`), venter på at backenden svarer `200 OK`, og starter derefter den lokale kortscanner på det valgte kamera.
+- **Separate Docker- & Scanner-kontroller:** Start/stop Docker og kortscanner uafhængigt, find tilsluttede kameraer (**Find kameraer**) og skift kamera live uden at genstarte GUI eller Docker.
+- **Hurtiglinks & foldbare paneler:** Åbn Frontend (`:8080`), Swagger UI (`:8081`) og Demo-shop (`:8080/shop.html`) med ét klik, samt foldbare paneler til **Avancerede indstillinger** (preview-port, opløsning, `required-frames`, `min-sharpness`, Python-sti) og **Live log**.
+- **Smart nedlukning:** Når vinduet lukkes, spørger en dialog hvilke kørende dele (kortscanner og/eller Docker) der skal stoppes.
+
+### Manuel opstart via terminal (macOS / Linux / Windows)
 
 Start hele løsningen lokalt med én kommando fra repository-roden:
 
@@ -244,7 +256,7 @@ python3 scanner_adapter/collectorvision_adapter.py --simulate sv3pt5-199 --blur
 python3 scanner_adapter/collectorvision_adapter.py --simulate sv3pt5-199 --frames 1
 ```
 
-### Live webcam-tilstand (`--camera`)
+### Live webcam-tilstand (`start_packmedos.bat` eller `--camera`)
 
 Installer valgfrie CV/OCR-pakker i et separat lokalt virtuelt miljø på værten (aldrig i `backend/`-containeren):
 
@@ -253,9 +265,16 @@ python3 -m venv ~/.venvs/pmo-scanner
 source ~/.venvs/pmo-scanner/bin/activate
 pip install opencv-python numpy pillow rapidocr-onnxruntime onnxruntime
 pip install "collectorvision @ git+https://github.com/HanClinto/CollectorVision.git"
+```
 
+**Anbefalet til daglig brug (Windows):** Dobbeltklik på `start_packmedos.bat` i projektroden (eller kør `python scanner_adapter/launcher.py`), vælg kamera og klik **Start scanner** (eller **▶ Start alt**).
+
+**Alternativt via CLI:**
+
+```bash
 python3 scanner_adapter/collectorvision_adapter.py \
   --camera 0 \
+  --preview-port 8090 \
   --base-url http://localhost:8000 \
   --required-frames 3 \
   --min-sharpness 100.0 \

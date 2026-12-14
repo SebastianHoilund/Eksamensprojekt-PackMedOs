@@ -377,13 +377,16 @@ Kameraet kan ikke sendes ind i Docker Desktop-containere. Derfor kører scannere
 
    *(Mangler `collector_vision`, falder adapteren tilbage til OpenCV-konturdetektion og skriver en `[WARN]`.)*
 3. **Login:** Adapteren læser `ADMIN_EMAIL`/`ADMIN_PASSWORD` fra miljøet eller fra `.env` (`--env-file .env`). Du kan også angive `--email`/`--password`.
-4. **Start scanneren med live preview:**
+4. **Start systemet & scanneren (nemmeste måde — 1-kliks GUI):**
+   - Dobbeltklik på **[start_packmedos.bat](start_packmedos.bat)** i projektroden (kan også lægges som genvej på skrivebordet).
+   - Klik **Find kameraer** for at vælge mellem tilsluttede kameraer (`0`, `1`, ...), og klik **▶ Start alt** (starter Docker + venter på backend + starter scanner med live preview på `:8090`) eller brug de separate **Start Docker** / **Start scanner**-knapper. Skifter du kamera i dropdown'en mens scanneren kører, genstarter den automatisk på det nye kamera.
+   - *(Manuel PowerShell-kommando hvis du foretrækker terminalen):*
 
-   ```powershell
-   python scanner_adapter/collectorvision_adapter.py --camera 0 --preview-port 8090 --base-url http://localhost:8000 --env-file .env
-   ```
+     ```powershell
+     python scanner_adapter/collectorvision_adapter.py --camera 0 --preview-port 8090 --base-url http://localhost:8000 --env-file .env
+     ```
 
-   Forventet output: `[LIVE] CollectorVision host process started on camera #0` og `[PREVIEW] Live preview on http://localhost:8090/stream.mjpg`.
+   Forventet output (vises også under **▸ Live log** i GUI'en): `[LIVE] CollectorVision host process started on camera #0` og `[PREVIEW] Live preview on http://localhost:8090/stream.mjpg`.
 5. **Tjek preview'et:** Åbn `http://localhost:8090/status` i browseren. Du skal se JSON med `"status": "PAUSED_NO_ACTIVE_BAG"`, indtil en pose er aktiv.
 6. **Brug det i UI'et:** Gå til `http://localhost:8080` → **Stream** → **▶ Start kø** → vælg ordre og pakke. Kamerapanelet viser billedet med kortramme (grøn/gul/rød) og streak. Kort, der bekræftes over skarpe frames, dukker op i posen automatisk.
 

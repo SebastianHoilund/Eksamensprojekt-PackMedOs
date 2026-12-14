@@ -31,7 +31,7 @@ Denne guide beskriver, hvordan hele systemet startes lokalt med Docker Compose, 
 
 ## 2. Opstart af Alle Services (`docker compose up --build`)
 
-Start hele stakken med én kommando fra repository-roden:
+Start hele stakken med én kommando fra repository-roden (eller på Windows: dobbeltklik på **`start_packmedos.bat`** i projektroden for at styre både Docker og lokal kamera-scanner via TkInter-kontrolpanelet `scanner_adapter/launcher.py`):
 
 ```bash
 docker compose up --build -d
@@ -45,7 +45,7 @@ docker compose ps
 
 | Service | Host-port | Formål |
 |---|---|---|
-| `frontend` | `http://localhost:8080` | Intern browser-UI til Stream og Lager (egnet ved siden af OBS) |
+| `frontend` | `http://localhost:8080` | Intern browser-UI til Stream og Lager (egnet ved siden af OBS) + valgfri dev/demo-testharness på `/shop.html` |
 | `backend` | `http://localhost:8000` | FastAPI REST API (`/api/v1/health`) |
 | `swagger-ui` | `http://localhost:8081` | Interaktiv OpenAPI-dokumentation (`spec/swagger.json`) |
 | `shopify-mock` | `http://localhost:8001` | Simuleret Shopify-ordrekilde med syntetiske testordrer |
@@ -96,18 +96,19 @@ docker compose ps
    *Forventet*: Pipelinen henter `active_set_code="sv3pt5"` via `GET /api/v1/stream/state`, slår op via `GET /api/v1/catalog/cards?set_code=sv3pt5&card_number=199` og registrerer automatisk mod serverens aktive pose via `POST /api/v1/stream/cards` (`201 Created`, `is_hit: true`, `IN_VAULT`, `OwnershipLog: INIT`).
 2. Test afvisning af **kryds-sæt genoptryk** (fx kort fra andet sæt `sv7-001` mod `active_set_code="sv3pt5"`) samt **uskarp/enkeltstående frame** (`--blur` / `--frames 1`) → **Forventet**: `0` falske registreringer (`409 Conflict` på serveren ved sætlås-mismatch).
 3. Test skift til `"All Sets / Auto"` via `PUT /api/v1/stream/active-set` (`{"set_code": "ALL"}`) samt manuel fallback-registrering i UI'et (`POST /api/v1/bags/{inventar_id}/cards`).
-4. Ret et fejlregistreret `IN_VAULT`-kort via `PATCH /api/v1/cards/{unik_kort_id}` (opdatér `univ_kort_id` eller flyt `inventar_id` til en anden `ACTIVE` pose) → **Forventet**: `200 OK`, ingen sletning og ingen ekstra `OwnershipLog`-række (`FR-010`).
-5. Luk stream-posen via `DELETE /api/v1/stream/active-bag` → **Forventet**: `200 OK` (`active_bag_id = null`, `active_set_code = "ALL"`, mens posen forbliver `ACTIVE` på lageret).
+4. Ret et fejlregistreret `IN_VAULT`-kort via `PATCH /api/v1/cards/{unik_kort_id}` (opdatér `univ_kort_id` eller flyt `inventar_id` til en anden `ACTIVE` pose) → **Forventet**: `200 OK`, ingen sletning og ingen ekstra `OwnershipLog`-række (`FR-010`). Test også `DELETE /api/v1/cards/{unik_kort_id}` mens posen er åben som `active_bag_id` → **Forventet**: `204 No Content`.
+5. Luk stream-posen via `DELETE /api/v1/stream/active-bag` → **Forventet**: `200 OK` (`active_bag_id = null`, `active_set_code = "ALL"`, mens posen forbliver `ACTIVE` på lageret). Forsøg derefter `DELETE /api/v1/cards/{unik_kort_id}` på et kort i den lukkede pose → **Forventet**: `409 Conflict` (permanent sletningsbeskyttet efter lukning).
 
 ### Scenarie 5: Søgning (delt ejerskab) & Lageroverblik med Persisterede Grænser (`US-06`, `US-07` / `SC-002`)
-1. Søg via `GET /api/v1/bags/{inventar_id}` → **Forventet**: Viser `status`, `shopify_order_number` samt alle kort og deres individuelle ejere.
-2. Søg via `GET /api/v1/cards?customer=Mads` → **Forventet**: Viser udelukkende kundens egne kort og tilhørende `inventar_id`.
+1. Søg via `GET /api/v1/bags/{inventar_id}` → **Forventet**: Viser `status`, `shopify_order_number`, `original_owner` samt alle kort og deres individuelle ejere. Klik på et kort (eller kald `GET /api/v1/cards/{unik_kort_id}/history`) → **Forventet**: Returnerer kortets fulde append-only `OwnershipLog`.
+2. Søg via `GET /api/v1/cards?customer=Mads` (eller via den søgbare kundedropdown `GET /api/v1/users?role=CUSTOMER&q=Mads`) → **Forventet**: Viser udelukkende kundens egne kort og tilhørende `inventar_id`.
 3. Opdatér `vault_aging_days` globalt via `PATCH /api/v1/settings`, genstart backend (`docker compose restart backend`) og tjek `GET /api/v1/settings` → **Forventet**: Den opdaterede grænse overlever genstart. Kald derefter `GET /api/v1/vault/overview?older_than_days=30` → **Forventet**: Ad-hoc override virker uden at ændre den globale standard, og `EMPTY`-poser udelades altid.
+4. Test **Kort-sortiment** (`GET /api/v1/catalog/sets`, `PATCH /api/v1/catalog/sets/{set_code}`) samt upstream sæt-opdagelse/import (`GET /api/v1/catalog/sets/upstream`, `POST /api/v1/catalog/sets/import`) → **Forventet**: Deaktivering skjuler sættet fra `?active_only=true` uden at slette kort i `card_catalog`.
 
 ### Scenarie 6: Digitale Ejerskift, Annullering & ACID (`US-08`, `US-11` / `SC-003`)
 1. Gennemfør `DONATION` via `POST /api/v1/requests` → **Forventet**: Ejer bliver `SYSTEM_DONATION`, kortstatus forbliver `IN_VAULT`, og `OwnershipLog` logger `DONATION`.
 2. Gennemfør `BUYBACK` via `POST /api/v1/requests` (eller `POST /api/v1/trades`) → **Forventet**: Ejer bliver `SYSTEM_COMPANY`, kundens `store_credit` stiger med `+1`, og posen røres ikke.
-3. Registrér en `TRADE`-anmodning (`LOCKED_IN_TRADE`), afprøv annullering via `POST /api/v1/requests/cancel` → **Forventet**: Kortet returnerer til `IN_VAULT`. Gennemfør derefter et `TRADE` via `POST /api/v1/trades` → **Forventet**: Ny ejer sat, kortstatus returnerer til `IN_VAULT` og `OwnershipLog` (`TRADE`) skrevet i én ACID-transaktion.
+3. Registrér en `TRADE`-anmodning (`LOCKED_IN_TRADE`), afprøv annullering via `POST /api/v1/requests/cancel` → **Forventet**: Kortet returnerer til `IN_VAULT`. Gennemfør derefter et `TRADE` via `POST /api/v1/trades` (eller test det persisterede bytteforslagsflow via `POST /api/v1/trade-proposals` → `POST /api/v1/trade-proposals/{id}/accept` eller `/cancel`) → **Forventet**: Ny ejer sat, kortstatus returnerer til `IN_VAULT` og `OwnershipLog` (`TRADE`) skrevet i én ACID-transaktion.
 
 ### Scenarie 7: Forsendelse, Plukliste, Annullering & Automatisk `EMPTY` (`US-09` / `SC-004`)
 1. Registrér `SHIPMENT` via `POST /api/v1/requests` → Kortene får status `PENDING_SHIPMENT`. Test at en ikke-afsendt forsendelse kan annulleres tilbage til `IN_VAULT` via `POST /api/v1/requests/cancel`.

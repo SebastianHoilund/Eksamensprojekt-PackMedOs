@@ -30,8 +30,10 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import io
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -55,6 +57,7 @@ from scanner_adapter.pipeline import (  # noqa: E402
     DEFAULT_MIN_VISUAL_CONFIDENCE,
     DEFAULT_REQUIRED_FRAMES,
     DEWARPED_SIZE,
+    ENERGY_SET_CODE,
     CatalogCandidate,
     FrameObservation,
     PipelineDecision,
@@ -63,6 +66,7 @@ from scanner_adapter.pipeline import (  # noqa: E402
     StreamState,
     VisualMatch,
     cosine_similarity,
+    parse_basic_energy_number,
     parse_collector_number,
 )
 from scanner_adapter.preview_server import (  # noqa: E402
@@ -75,6 +79,7 @@ from scanner_adapter.preview_server import (  # noqa: E402
 
 DEFAULT_BASE_URL = "http://localhost:8000"
 DEFAULT_HTTP_TIMEOUT_SECONDS = 5.0
+DEFAULT_ENERGY_CACHE_DIR = Path.home() / ".cache" / "pmo-scanner" / "energy_refs"
 DEFAULT_PREVIEW_FPS = 30.0
 PREVIEW_MAX_WIDTH = 960
 LIVE_DEFAULT_REQUIRED_FRAMES = 2
@@ -355,6 +360,7 @@ class VaultHttpClient:
                     set_code=str(row["set_code"]),
                     card_number=str(row["card_number"]),
                     variant=str(row.get("variant") or "NORMAL"),
+                    image_url=str(row["image_url"]) if row.get("image_url") else None,
                 )
             )
         return results
@@ -941,7 +947,7 @@ class CollectorVisionLiveAdapter:
             tried.append((name, variant, text))
             if footer_text is None:
                 footer_text = text  # keep the raw read as fallback
-            if parse_collector_number(text) is not None:
+            if parse_collector_number(text) is not None or parse_basic_energy_number(text) is not None:
                 footer_text = text
                 break
         else:
@@ -962,6 +968,84 @@ class CollectorVisionLiveAdapter:
                 filename = f"{stamp}_{name}.png"
                 self._cv2.imwrite(str(self.ocr_debug_dir / filename), image)  # type: ignore[attr-defined]
                 log.write(f"{filename}\t{text!r}\n")
+
+
+def load_energy_reference_embeddings(
+    client: VaultHttpClient,
+    adapter: CollectorVisionLiveAdapter,
+    *,
+    cache_dir: Path | None = DEFAULT_ENERGY_CACHE_DIR,
+    timeout: float = DEFAULT_HTTP_TIMEOUT_SECONDS,
+    urlopen_fn: OpenerFn = _default_urlopen,
+    out: TextIO = sys.stdout,
+) -> dict[str, tuple[float, ...]]:
+    """Pre-compute (and disk-cache) visual embeddings for the Basic Energy catalog cards.
+
+    Runs once at ``--camera`` startup when CollectorVision's ``NeuralEmbedder`` is
+    available. Degrades gracefully when offline or when individual images fail so
+    normal scanning is never blocked.
+    """
+    if adapter._embedder is None:
+        return {}
+    try:
+        pil_image_mod = importlib.import_module("PIL.Image")
+    except ModuleNotFoundError:
+        return {}
+    try:
+        energy_cards = client.lookup_catalog(set_code=ENERGY_SET_CODE)
+    except ScannerClientError as exc:
+        print(f"[WARN] Could not fetch Basic Energy catalog for visual refs: {exc}", file=out)
+        return {}
+    if not energy_cards:
+        return {}
+
+    loaded: dict[str, tuple[float, ...]] = {}
+    for card in energy_cards:
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", card.univ_kort_id)
+        cache_file = (cache_dir / f"{safe_name}.png") if cache_dir is not None else None
+        raw_bytes: bytes | None = None
+        if cache_file is not None and cache_file.is_file():
+            try:
+                raw_bytes = cache_file.read_bytes()
+            except OSError:
+                raw_bytes = None
+        if raw_bytes is None and card.image_url:
+            try:
+                req = urllib.request.Request(
+                    url=card.image_url,
+                    headers={"User-Agent": "PackMedOs-Scanner/1.0"},
+                )
+                with urlopen_fn(req, timeout) as resp:  # type: ignore[attr-defined]
+                    raw_bytes = resp.read()
+                if raw_bytes and cache_file is not None:
+                    try:
+                        cache_file.parent.mkdir(parents=True, exist_ok=True)
+                        cache_file.write_bytes(raw_bytes)
+                    except OSError:
+                        pass
+            except Exception as exc:  # noqa: BLE001 - network/SSL/offline fallback
+                print(
+                    f"[WARN] Skipping visual ref for {card.univ_kort_id} ({exc})",
+                    file=out,
+                )
+                continue
+        if not raw_bytes:
+            continue
+        try:
+            with pil_image_mod.open(io.BytesIO(raw_bytes)) as img:  # type: ignore[attr-defined]
+                rgb_img = img.convert("RGB").resize(DEWARPED_SIZE)
+                raw_vec = adapter._embedder.embed(rgb_img)  # type: ignore[union-attr]
+            loaded[card.univ_kort_id] = tuple(float(x) for x in raw_vec)
+        except Exception as exc:  # noqa: BLE001 - corrupt image / embedder error
+            print(f"[WARN] Could not embed visual ref for {card.univ_kort_id}: {exc}", file=out)
+
+    if loaded:
+        adapter.reference_embeddings.update(loaded)
+        print(
+            f"[LIVE] Loaded {len(loaded)}/{len(energy_cards)} Basic Energy visual reference embeddings.",
+            file=out,
+        )
+    return loaded
 
 
 def run_live_camera_loop(
@@ -992,6 +1076,7 @@ def run_live_camera_loop(
     )
     adapter.ocr_debug_dir = ocr_debug_dir
     adapter.open()
+    load_energy_reference_embeddings(client, adapter, out=out)
     preview_state: PreviewState | None = None
     preview: PreviewServer | None = None
     if preview_port is not None:

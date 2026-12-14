@@ -15,7 +15,13 @@ from datetime import datetime, timedelta, timezone
 import bcrypt
 
 from vault.config import load_config
-from vault.persistence.catalog_sync import SUPPORTED_SETS, load_bundled_catalog, load_bundled_sets
+from vault.persistence.catalog_sync import (
+    ACTIVE_PACKMEDOS_SETS,
+    INACTIVE_LEGACY_SETS,
+    SUPPORTED_SETS,
+    load_bundled_catalog,
+    load_bundled_sets,
+)
 from vault.persistence.db import init_database, transaction
 
 DEMO_CUSTOMER_PASSWORD = "Customer123!"
@@ -60,9 +66,10 @@ def seed_demo() -> None:
             company_id = roles["SYSTEM_COMPANY"]
             donation_id = roles["SYSTEM_DONATION"]
 
-            # 3. Load 100% of cards for the 5 demo sets from the bundled offline
-            #    catalog snapshot, then mark seeded catalog prices fresh so the
-            #    demo stream does not depend on the external pricing API.
+            # 3. Load 100% of cards for the bundled PackMedOs assortment sets
+            #    (+ inactive legacy sets) from the offline catalog snapshot, then
+            #    mark seeded catalog prices fresh so the demo stream does not
+            #    depend on the external pricing API.
             load_bundled_sets(conn, reset_active=True)
             catalog_loaded = load_bundled_catalog(conn, mark_fresh=True)
             conn.execute(
@@ -272,7 +279,10 @@ def seed_demo() -> None:
         pool.close()
 
     print("=== DEMO SEED FAERDIG ===")
-    print(f"Katalog:        {catalog_loaded} kort indlaest for 5 saet (sv3pt5, sv7, sv8, sv6, sv4pt5) + 9 ENERGY")
+    print(
+        f"Katalog:        {catalog_loaded} kort indlaest for {len(SUPPORTED_SETS)} saet "
+        f"({len(ACTIVE_PACKMEDOS_SETS)} aktive + {len(INACTIVE_LEGACY_SETS)} inaktivt) + 9 ENERGY"
+    )
     print("Kunder:")
     print(f"  Mads K.       user_id={mads_id}  twitch=MadsTCG      login=mads@example.dk / {DEMO_CUSTOMER_PASSWORD}  (store_credit=2)")
     print(f"  Anna J.       user_id={anna_id}  twitch=AnnaDraws    login=anna@example.dk / {DEMO_CUSTOMER_PASSWORD}  (store_credit=0)")

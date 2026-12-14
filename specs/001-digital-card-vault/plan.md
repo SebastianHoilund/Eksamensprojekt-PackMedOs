@@ -34,11 +34,11 @@ Løsningen bygges som en lokalt kørende Docker Compose-applikation med en **Pyt
 
 *GATE: Evalueret før Phase 0 research og gen-evalueret efter Phase 1 design (`research.md`, `data-model.md`, `contracts/`, `quickstart.md`).*
 
-| Princip / Gate | Krav i `constitution.md` (`v1.1.0`) | Hvordan designet opfylder gaten (Pre-Research & Post-Design) | Status |
+| Princip / Gate | Krav i `constitution.md` (`v1.2.0`) | Hvordan designet opfylder gaten (Pre-Research & Post-Design) | Status |
 |---|---|---|---|
 | **I. Vaulting-mønster** | Logisk ejerskab på `CardItem`; strengt fortløbende `InventarID`; intet `placering`/`box_id`-felt på `InventoryBag` | `inventory_bags.inventar_id GENERATED ALWAYS AS IDENTITY`, ingen placeringskolonner; `current_owner_id` og `status` ligger på `card_items` | **PASS** |
 | **II. Streamen kommer først** | Browser-UI ved siden af OBS; graceful degradation + manuel fallback hvis scanner/pris-API fejler | Kompakt 2-faners UI (`:8080`) med auto-sætlås, `2.5s` timeout + cache/manuel fallback (`manual_card` / `is_hit_override`), server-persisteret 1 aktiv stream-pose i `system_settings` | **PASS** |
-| **III. Uforanderlig sporbarhed & ACID** | Append-only `OwnershipLog` i samme PostgreSQL ACID-transaktion; ingen sletning; systemkonti | `with conn.transaction():` + `SELECT ... FOR UPDATE`, DB-triggere blokerer `UPDATE`/`DELETE` på `ownership_logs` og `DELETE` på `card_items`, faste konti `SYSTEM_COMPANY` & `SYSTEM_DONATION`, `FR-010`-rettelser rører ikke `ownership_logs` | **PASS** |
+| **III. Uforanderlig sporbarhed & ACID** | Append-only `OwnershipLog` i samme PostgreSQL ACID-transaktion; permanent sletningsbeskyttelse efter lukning af stream-pose (kun fejlscannede `IN_VAULT`-kort i aktiv stream-pose uden øvrig historik må slettes); systemkonti | `with conn.transaction():` + `SELECT ... FOR UPDATE`, DB-triggere blokerer `UPDATE`/`DELETE` på `ownership_logs` og `DELETE` på `card_items` for alle lukkede poser (tillader kun oprydning af fejlscannet `IN_VAULT`-kort + dets `INIT`-log mens `inventar_id = system_settings.active_bag_id`), faste konti `SYSTEM_COMPANY` & `SYSTEM_DONATION`, `FR-010`-rettelser rører ikke `ownership_logs` | **PASS** |
 | **IV. 3-lags Python, Ports & Adapters & REST** | `presentation` → `application`/`domain` → `persistence`; stdlib-`domain`; OpenAPI (`/api/v1/...`) | Streng mappeopdeling under `backend/src/vault/`, `Protocol`-ports i `domain/ports.py`, `grep`-verificerede imports, OpenAPI 3.0.3 i `contracts/swagger.json` → `spec/swagger.json` | **PASS** |
 | **V. Sikkerhed & Secrets** | Fail-closed JWT (`401`/`403`), inputvalidering, alle secrets i `.env` + `.env.example` | `PyJWT` (`HS256`) + `bcrypt`, `ADMIN` vs `CUSTOMER` RBAC, Pydantic-validering med ensartet `ErrorResponse`, `.env` i `.gitignore` | **PASS** |
 | **VI. Dataminimering (GDPR)** | Kun `fornavn + efternavns forbogstav`, Twitch-navn, e-mail; kun syntetiske data | Domæneregel trunkerer efternavn før persistens (`Mads Kristensen` → `Mads K.`); `shopify-mock`, seed og tests bruger kun syntetiske data | **PASS** |
@@ -79,6 +79,7 @@ flowchart LR
     DB[("PostgreSQL 16<br/>(db:5432 + volume postgres_data)")]
     Shopify["shopify-mock<br/>(:8001 / Admin REST JSON)"]
     TCG["PokémonTCG.io API v2<br/>(Cardmarket EUR-priser)"]
+    TCGData["PokemonTCG/pokemon-tcg-data<br/>(Upstream sæt- & kortkatalog)"]
 
     Scanner -- "1. GET /api/v1/stream/state<br/>2. GET /api/v1/catalog/cards?set_code=...<br/>3. POST /api/v1/stream/cards" --> Pres
     Browser -- "HTTP /api/v1/...<br/>(Bearer JWT)" --> Pres
@@ -86,6 +87,7 @@ flowchart LR
     Pers -- "TCP / rå SQL" --> DB
     Pers -- "HTTP GET orders.json" --> Shopify
     Pers -- "HTTPS GET /v2/cards/{id}" --> TCG
+    Pers -- "HTTPS GET sets/en.json & cards/en/{set}.json" --> TCGData
 ```
 
 **Request-spor fra ende til anden (`Sæt-låst scanning ind i aktiv pose`):**
@@ -132,8 +134,8 @@ backend/
 │       │       ├── orders.py
 │       │       ├── bags.py
 │       │       ├── stream.py            # /stream/state, /stream/active-bag, /stream/active-set, /stream/cards
-│       │       ├── cards.py             # /bags/{id}/cards, PATCH /cards/{id} (FR-010), GET /cards, /catalog/cards
-│       │       ├── requests_trades.py   # /requests, /requests/cancel (FR-014), /trades
+│       │       ├── cards.py             # /bags/{id}/cards, PATCH/DELETE /cards/{id} (FR-010), /cards/{id}/history, /catalog/sets*, /catalog/cards
+│       │       ├── requests_trades.py   # /requests, /requests/cancel (FR-014), /trades, /trade-proposals*
 │       │       ├── shipments.py
 │       │       ├── users.py
 │       │       └── vault_settings.py
@@ -151,6 +153,11 @@ backend/
 │       └── persistence/                 # Lag 3: Rå parametriseret SQL (psycopg) & eksterne HTTP-adaptere
 │           ├── db.py                    # ConnectionPool, retry & transaktions-helper
 │           ├── schema.sql               # Idempotent DDL, indekser, append-only triggere & seed-data
+│           ├── catalog_sync.py          # Pokémon TCG katalog-sync & upstream sæt-/korthentning (pokemon-tcg-data)
+│           ├── seed_demo.py             # Syntetisk demo-seed & fuldt 29-sæts sortiment
+│           ├── data/
+│           │   ├── card_sets.json       # Bundlet sæt-metadata fra sets/en.json
+│           │   └── catalog_sets.json    # Bundlet offline kortkatalog til de 29 aktive sæt
 │           ├── repositories/
 │           │   ├── user_repo.py
 │           │   ├── order_bag_repo.py
@@ -159,7 +166,8 @@ backend/
 │           │   └── config_repo.py
 │           └── adapters/
 │               ├── shopify_adapter.py
-│               └── pricing_adapter.py
+│               ├── pricing_adapter.py
+│               └── pokemon_tcg_catalog_adapter.py  # Implementerer CatalogSourcePort (T093)
 └── tests/
     ├── conftest.py
     ├── unit/                            # Pure domain, service & scanner_adapter pipeline unit-tests
@@ -170,18 +178,22 @@ frontend/
 ├── Dockerfile                           # nginx:alpine statisk server (:8080)
 ├── nginx.conf
 └── public/
-    ├── index.html                       # Kompakt Stream- & Lager-UI (auto-sætlås + manuel fallback + plukliste)
+    ├── index.html                       # Kompakt Stream- & Lager-UI (auto-sætlås + manuel fallback + plukliste + Kort-sortiment)
     ├── styles.css                       # Inkl. @page 50.8mm x 38.1mm Zebra label print stylesheet
-    └── app.js                           # Kalder http://localhost:8000/api/v1/... med sessionStorage JWT
+    ├── app.js                           # Kalder http://localhost:8000/api/v1/... med sessionStorage JWT
+    ├── shop.html                        # Lokal dev/demo-testharness til US7/US8-endpoints og shopify-mock (ikke produktions-UI)
+    ├── shop.css
+    └── shop.js
 
 services/
 └── shopify_mock/
     ├── Dockerfile
-    └── app.py                           # Simuleret Shopify Admin REST API + /__admin/fault-toggle
+    └── app.py                           # Simuleret Shopify Admin REST API + /__admin/fault + /__admin/orders
 
 scanner_adapter/
 ├── README.md                            # CollectorVision (AGPL-3.0) setup, OCR & procesgrænse-dokumentation
 ├── pipeline.py                          # Ren 4-trins pipeline-logik (blur gate, OCR set-lookup, N-frame buffer, set-fallback)
+├── preview_server.py                    # Ren Python stdlib lokal MJPEG-preview-server (--preview-port 8090)
 └── collectorvision_adapter.py           # Selvstændig HTTP-klient + CollectorVision/webcam + --simulate CLI-mode
 
 spec/
@@ -200,7 +212,7 @@ docker-compose.yml                       # Services: frontend (:8080), backend (
 
 ## Complexity Tracking
 
-Ingen overtrædelser af `constitution.md` (`v1.1.0`) kræver begrundelse. De to hjælpekomponenter uden for `backend/` (`services/shopify_mock/` og `scanner_adapter/`) er direkte begrundet i funktionelle krav (`FR-001`, `FR-007a`–`FR-007c`), isolering af eksterne systemer (`Princip IV` & `VII`) samt AGPL-3.0-licensgrænsen for `HanClinto/CollectorVision`.
+Ingen overtrædelser af `constitution.md` (`v1.2.0`) kræver begrundelse. De to hjælpekomponenter uden for `backend/` (`services/shopify_mock/` og `scanner_adapter/`) er direkte begrundet i funktionelle krav (`FR-001`, `FR-007a`–`FR-007c`), isolering af eksterne systemer (`Princip IV` & `VII`) samt AGPL-3.0-licensgrænsen for `HanClinto/CollectorVision`.
 
 ---
 
@@ -239,4 +251,18 @@ På baggrund af fuld manuel gennemgang af MVP'en tilføjes en målrettet **Phase
    - Færdigåbnede ordrer (`remaining === 0`) flyttes automatisk ned i en separat **Ordrehistorik**-sektion, sorteret nyeste først og grupperet efter systemdatoen hvor pakkerne blev åbnet på stream (`bags.created_at`).
    - Under **Lager → Søg pose eller kunde** bruges nu samme søgbare kundedropdown (`GET /api/v1/users?role=CUSTOMER&q=...` med kunde-chip + tastaturnavigation) som under **Forsendelser og donationer**.
 4. **Lav-latens webcam-preview (`scanner_adapter/`)**:
-   - Kameracapture og MJPEG-preview kører i en separat baggrundstråd ved 30–60 FPS uafhængigt af OCR/CollectorVision-pipelinen, med `grace_frames`-tolerance over for kortvarige slørede frames under live-scanning.
+   - Kameracapture og MJPEG-preview (`preview_server.py`) kører i en separat baggrundstråd ved 30–60 FPS uafhængigt af OCR/CollectorVision-pipelinen, med `grace_frames`-tolerance over for kortvarige slørede frames under live-scanning.
+
+## Phase 15 / Revisions 2 Note (Catalog Assortment, Persisted Trade Proposals, Dev Harness & Full-Art OCR 2026-12-07–08)
+
+1. **Dynamisk `card_sets`-katalog, sortimentsstyring og upstream sæt-import (`T088`–`T090`, `T092`–`T093`, `FR-023`)**:
+   - Ny tabel `card_sets` (`set_code`, `name`, `series`, `printed_total`, `is_active`) seedes med PackMedOs' 29 aktive booster-sæt (`is_active = TRUE`, inkl. `me6` Delta Reign) via `catalog_sync.py` og `data/card_sets.json`/`catalog_sets.json`, mens inaktive sæt (fx `sv4pt5`) bevares i PostgreSQL med `is_active = FALSE`.
+   - Ny domæneport `CatalogSourcePort` (`domain/ports.py`) implementeret af `PokemonTcgCatalogAdapter` (`persistence/adapters/pokemon_tcg_catalog_adapter.py`) mod `PokemonTCG/pokemon-tcg-data`.
+   - Nye `ADMIN`-endpoints (spejlet 1:1 i `contracts/swagger.json` og `spec/swagger.json`): `GET /api/v1/catalog/sets?active_only=...`, `PATCH /api/v1/catalog/sets/{set_code}`, `GET /api/v1/catalog/sets/upstream`, `POST /api/v1/catalog/sets/import`.
+   - Alle hardkodede sæt- og kortlister er fjernet fra `frontend/public/`; **"Kort-sortiment"** i `Lager` giver modal til aktivering/deaktivering af sæt samt **"Søg efter nye sæt"** med import pr. sæt eller samlet.
+2. **Persisterede bytteforslag i PostgreSQL (`T091`, `FR-018`)**:
+   - Nye tabeller `trade_proposals` og `trade_proposal_offers` med `ADMIN`-endpoints `GET /api/v1/trade-proposals`, `POST /api/v1/trade-proposals`, `POST /api/v1/trade-proposals/{id}/accept` og `POST /api/v1/trade-proposals/{id}/cancel` (erstatter tidligere `localStorage`-tilstand).
+3. **Lokal dev/demo-testharness (`frontend/public/shop.{html,css,js}` & `POST /__admin/orders`)**:
+   - `frontend/public/shop.html` er tilføjet som et lokalt test- og demoværktøj (kører på `ADMIN`-JWT) til at afprøve kundeportefølje (`US7`), digitale bytteforslag/buyback (`US8`) og ny ordreoprettelse i `shopify-mock` (`POST /__admin/orders`). Produktionsklare kundevendte UI'er forbliver uden for MVP-scope.
+4. **Forbedret OCR-præcision på full-art/ex-kort (`scanner_adapter/`, 2026-12-08)**:
+   - Kameraet åbnes i `1920x1080` (`--camera-resolution`), og OCR kører på en højopløst udretning (op til 3× `252×352`) med flertrins-forbehandling (rå, max-kanal, sort tekst med hvid kontur til full-art/ex-kort, og lys tekst på mørk baggrund) samt valgfrit fejlfindingsflag `--ocr-debug-dir`.
